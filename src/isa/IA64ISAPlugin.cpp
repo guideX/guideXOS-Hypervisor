@@ -3516,7 +3516,12 @@ ISADecodeResult IA64ISAPlugin::decode(IMemory& memory) {
         // Fetch bundle if needed
         if (!state_.bundleValid_ || state_.currentSlot_ >= state_.currentBundle_.instructions.size()) {
             fetchBundle(memory);
-            state_.currentSlot_ = 0;
+            // RFI invalidates the cached bundle but restores IPSR.RI into the
+            // execution cursor. Preserve a valid nonzero restart slot across
+            // that refetch; only normalize an exhausted/out-of-range cursor.
+            if (state_.currentSlot_ >= state_.currentBundle_.instructions.size()) {
+                state_.currentSlot_ = 0;
+            }
         }
         
         // Check if we have instructions
@@ -10542,13 +10547,28 @@ bool IA64ISAPlugin::servicePendingInterrupt() {
     // destructive operation for this pending vector.
     interruptInService_ = true;
     inServiceVector_ = vector;
-    const uint64_t interruptedPsr = cpu.GetPSR();
-    cpu.SetCR(IA64_CR_IIP, cpu.GetIP());
+    // currentSlot_ is the next instruction to execute. PSR.RI is not kept in
+    // sync with this private cursor, so collect it explicitly when entering
+    // the interrupt frame. After slot 2, the executor has already advanced
+    // IP to the next bundle and leaves currentSlot_ == 3 as its internal
+    // exhausted-bundle sentinel; architecturally that boundary is slot zero
+    // at the next bundle address.
+    size_t restartSlot = state_.currentSlot_;
+    if (restartSlot >= 3) {
+        restartSlot = 0;
+        state_.currentSlot_ = 0;
+    }
+    const uint64_t interruptedPsr =
+        (cpu.GetPSR() & ~IA64_PSR_RI_MASK) |
+        (static_cast<uint64_t>(restartSlot) << IA64_PSR_RI_SHIFT);
+    const uint64_t interruptedIP = cpu.GetIP();
+    cpu.SetCR(IA64_CR_IIP, interruptedIP);
     cpu.SetCR(IA64_CR_IPSR, interruptedPsr);
     if ((interruptedPsr & IA64_PSR_IC) != 0) {
         cpu.SetCR(23, cpu.GetCR(23) & ~(1ULL << 63));
     }
-    cpu.SetPSR(interruptedPsr & ~(IA64_PSR_I | IA64_PSR_IC | IA64_PSR_BN_MASK));
+    cpu.SetPSR(interruptedPsr & ~(IA64_PSR_I | IA64_PSR_IC |
+                                  IA64_PSR_RI_MASK | IA64_PSR_BN_MASK));
     const uint64_t iva = cpu.GetCR(IA64_CR_IVA);
     // External interrupts enter through the architectural external interrupt
     // vector, not the CR.IVR device vector.  Using the device vector here
