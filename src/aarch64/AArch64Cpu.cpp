@@ -464,8 +464,10 @@ void Cpu::reset(uint64_t entryPoint, ExceptionLevel initialLevel) {
     vbarEl1_ = 0;
     esrEl1_ = 0;
     farEl1_ = 0;
-    sctlrEl1_ = tcrEl1_ = ttbr0El1_ = ttbr1El1_ = mairEl1_ = 0;
-    effectiveSctlrEl1_ = effectiveTcrEl1_ = effectiveTtbr0El1_ =
+    sctlrEl1_ = kSctlrEl1FixedOneMask;
+    tcrEl1_ = ttbr0El1_ = ttbr1El1_ = mairEl1_ = 0;
+    effectiveSctlrEl1_ = kSctlrEl1FixedOneMask;
+    effectiveTcrEl1_ = effectiveTtbr0El1_ =
         effectiveTtbr1El1_ = effectiveMairEl1_ = 0;
     exceptionVectorPending_ = false;
     clearExclusiveMonitor();
@@ -2177,13 +2179,18 @@ Fault Cpu::executeSystemRegister(const Decoded& decoded) {
 
     if (!isRead && key == sctlrKey) {
         const uint64_t source = decoded.rd == 31 ? 0 : x_[decoded.rd];
-        constexpr uint64_t supportedSctlr = (1ULL << 0) | (1ULL << 15) |
-                                           (1ULL << 19); // M, UCT, WXN
-        if ((source & ~supportedSctlr) != 0) {
-            lastError_ = "SCTLR_EL1 fields outside M/WXN are unsupported by this memory profile";
+        if ((source & ~kSctlrEl1WriteAcceptedMask) != 0) {
+            lastError_ = "SCTLR_EL1 requests a writable control outside the implemented M/C/I/WXN/UCT profile";
             return Fault::UnsupportedFeature;
         }
-        sctlrEl1_ = source;
+        // RES0 and RAZ/WI fields read as zero; fixed RES1 and RAO/WI fields
+        // read as one.
+        // C/I are retained as cacheability controls in this cacheless,
+        // coherent memory model; implemented controls become effective at the
+        // next context synchronization.
+        sctlrEl1_ = (source & ~(kSctlrEl1ProfileRes0Mask |
+                                kSctlrEl1RazWiMask)) |
+                    kSctlrEl1FixedOneMask;
     } else if (!isRead && key == tcrKey) {
         const uint64_t source = decoded.rd == 31 ? 0 : x_[decoded.rd];
         std::string reason;

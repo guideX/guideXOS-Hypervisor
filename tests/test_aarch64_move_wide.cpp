@@ -174,7 +174,7 @@ void executeVector(bool is64, MoveOp op, unsigned hw, uint16_t immediate,
     CHECK_EQ(spsrBefore, cpu.spsrEl1());
     CHECK_EQ(esrBefore, cpu.esrEl1());
     CHECK_EQ(farBefore, cpu.farEl1());
-    CHECK_EQ(0, cpu.sctlrEl1());
+    CHECK_EQ(kSctlrEl1FixedOneMask, cpu.sctlrEl1());
     CHECK_EQ(tcrBefore, cpu.tcrEl1());
     CHECK_EQ(ttbr0Before, cpu.ttbr0El1());
     CHECK_EQ(ttbr1Before, cpu.ttbr1El1());

@@ -132,6 +132,36 @@ inline constexpr uint32_t kPstateSpsel = 1u;
 inline constexpr uint32_t kPstateElMask = 3u << 2;
 inline constexpr uint32_t kPstateModeMask = 0x1Fu;
 
+// This AArch64-only profile does not implement AArch32, FEAT_PAN,
+// FEAT_LSMAOC, FEAT_CSV2_2 / FEAT_CSV2_1p2, FEAT_ExS, FEAT_MixedEnd,
+// FEAT_MixedEndEL0, FEAT_PAuth_EnhCtl, FEAT_SPECRES, or FEAT_LSE2.
+// Data access and translation-table byte order are little-endian only, so
+// SCTLR_EL1.EE/E0E are RES0; absent FEAT_IESB is RES1 and absent ITD is RAZ/WI.
+// The corresponding SCTLR_EL1 fields have the architecture-defined RES0,
+// RES1, RAZ/WI, or RAO/WI behavior below. CP15BEN is absent and RAO/WI;
+// ITD is absent and RAZ/WI in this profile.
+inline constexpr uint64_t kSctlrEl1Res1Mask =
+    (uint64_t{1} << 29) | (uint64_t{1} << 28) | (uint64_t{1} << 23) |
+    (uint64_t{1} << 22) | (uint64_t{1} << 21) | (uint64_t{1} << 20) |
+    (uint64_t{1} << 11) | (uint64_t{1} << 8);
+inline constexpr uint64_t kSctlrEl1RaoWiMask = uint64_t{1} << 5;
+inline constexpr uint64_t kSctlrEl1RazWiMask = uint64_t{1} << 7;
+inline constexpr uint64_t kSctlrEl1FixedOneMask =
+    kSctlrEl1Res1Mask | kSctlrEl1RaoWiMask;
+inline constexpr uint64_t kSctlrEl1ProfileRes0Mask =
+    UINT64_C(0xFFFFFFFF00000000) | (uint64_t{1} << 31) |
+    (uint64_t{1} << 30) | (uint64_t{1} << 27) | (uint64_t{1} << 25) |
+    (uint64_t{1} << 24) | (uint64_t{1} << 17) | (uint64_t{1} << 13) |
+    (uint64_t{1} << 10) | (uint64_t{1} << 6);
+// The accepted MSR/snapshot mask includes implemented controls and fields
+// whose reserved or fixed read/write behavior is defined by this CPU profile.
+// Other writable controls are rejected until their effects are implemented.
+inline constexpr uint64_t kSctlrEl1WriteAcceptedMask =
+    kSctlrEl1FixedOneMask | kSctlrEl1ProfileRes0Mask |
+    kSctlrEl1RazWiMask |
+    (uint64_t{1} << 19) | (uint64_t{1} << 15) | (uint64_t{1} << 12) |
+    (uint64_t{1} << 2) | (uint64_t{1} << 0); // WXN, UCT, I, C, M
+
 enum class ExceptionLevel : uint8_t { EL0 = 0, EL1 = 1 };
 
 // Canonical NOP encoding (HINT #0): 1101010100 0000011001 000000 11111 11111.
@@ -431,7 +461,11 @@ public:
     void setSctlrEl1(uint64_t value) {
         std::lock_guard<std::recursive_mutex> lock(executionMutex_);
         if (snapshotBoundaryActive_) return;
-        sctlrEl1_ = effectiveSctlrEl1_ = value;
+        // Direct test/debug initialization, not the guest MSR validation path.
+        // Reserved fields still have their profile-defined readback behavior.
+        sctlrEl1_ = effectiveSctlrEl1_ =
+            (value & ~(kSctlrEl1ProfileRes0Mask | kSctlrEl1RazWiMask)) |
+            kSctlrEl1FixedOneMask;
     }
     void setTcrEl1(uint64_t value) {
         std::lock_guard<std::recursive_mutex> lock(executionMutex_);
@@ -533,12 +567,12 @@ private:
     uint64_t vbarEl1_ = 0;
     uint32_t esrEl1_ = 0;
     uint64_t farEl1_ = 0;
-    uint64_t sctlrEl1_ = 0;
+    uint64_t sctlrEl1_ = kSctlrEl1FixedOneMask;
     uint64_t tcrEl1_ = 0;
     uint64_t ttbr0El1_ = 0;
     uint64_t ttbr1El1_ = 0;
     uint64_t mairEl1_ = 0;
-    uint64_t effectiveSctlrEl1_ = 0;
+    uint64_t effectiveSctlrEl1_ = kSctlrEl1FixedOneMask;
     uint64_t effectiveTcrEl1_ = 0;
     uint64_t effectiveTtbr0El1_ = 0;
     uint64_t effectiveTtbr1El1_ = 0;

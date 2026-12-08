@@ -249,10 +249,10 @@ void testEl0PermissionsAndReadonlyBehavior() {
     Cpu controlled(0, ExceptionLevel::EL1);
     controlled.writeX(0, 1ULL << 15);
     CHECK(controlled.step(controlMemory) == Fault::None);
-    CHECK_EQ(1ULL << 15, controlled.sctlrEl1());
-    CHECK_EQ(0, controlled.effectiveSctlrEl1());
+    CHECK_EQ(kSctlrEl1FixedOneMask | (1ULL << 15), controlled.sctlrEl1());
+    CHECK_EQ(kSctlrEl1FixedOneMask, controlled.effectiveSctlrEl1());
     CHECK(controlled.step(controlMemory) == Fault::None);
-    CHECK_EQ(1ULL << 15, controlled.effectiveSctlrEl1());
+    CHECK_EQ(kSctlrEl1FixedOneMask | (1ULL << 15), controlled.effectiveSctlrEl1());
     controlled.setPstate(0); // EL0t
     CHECK(controlled.step(controlMemory) == Fault::None);
     CHECK_EQ(expectedCtrFromFields(), controlled.readX(3));

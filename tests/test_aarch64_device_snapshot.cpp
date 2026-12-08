@@ -548,13 +548,38 @@ void testDeviceReplayAndAtomicRestore() {
     // The original partial AARCH64-9 build emitted this exact v2 payload with
     // its nonstandard SHA-256 round constant. Keep a fixture for that durable
     // artifact format while requiring all new captures to use standard SHA.
+    // Recreate its pre-profile SCTLR values (M only) in the embedded v3 CPU
+    // record; restoring it upgrades the fixed RES1 and RAO/WI fields.
     auto historicalSnapshot = snapshot;
+    constexpr std::size_t oldCpuRecordOffset = 128 + 16 + 128;
+    CHECK(get64(historicalSnapshot.data() + oldCpuRecordOffset + 320) ==
+          (kSctlrEl1FixedOneMask | 1));
+    CHECK(get64(historicalSnapshot.data() + oldCpuRecordOffset + 360) ==
+          (kSctlrEl1FixedOneMask | 1));
+    put64(historicalSnapshot.data() + oldCpuRecordOffset + 320, 1);
+    put64(historicalSnapshot.data() + oldCpuRecordOffset + 360, 1);
+    CHECK(get64(historicalSnapshot.data() + oldCpuRecordOffset + 320) == 1);
+    CHECK(get64(historicalSnapshot.data() + oldCpuRecordOffset + 360) == 1);
+    const std::size_t oldMachineOffset = 128 + 16;
+    const std::size_t oldMachineBytes = static_cast<std::size_t>(
+        get64(historicalSnapshot.data() + 128 + 8));
+    std::vector<uint8_t> historicalMachine(
+        historicalSnapshot.begin() + static_cast<std::ptrdiff_t>(oldMachineOffset),
+        historicalSnapshot.begin() + static_cast<std::ptrdiff_t>(oldMachineOffset + oldMachineBytes));
+    const auto historicalMachineDigest = fixtureDigest(historicalMachine);
+    std::copy(historicalMachineDigest.begin(), historicalMachineDigest.end(),
+              historicalMachine.begin() + 88);
+    std::copy(historicalMachine.begin(), historicalMachine.end(),
+              historicalSnapshot.begin() + static_cast<std::ptrdiff_t>(oldMachineOffset));
     constexpr std::array<uint8_t, 32> historicalDigest{{
         0x41,0xf4,0x84,0xee,0x8d,0xcb,0xff,0xa4,0xab,0xe2,0x7f,0x2a,0x17,0x5b,0xa0,0x4e,
         0x00,0xe7,0xf2,0x72,0x56,0xf2,0xe4,0xb9,0x06,0xa5,0x78,0xe9,0xa4,0xcb,0x4a,0x53}};
     std::copy(historicalDigest.begin(), historicalDigest.end(), historicalSnapshot.begin() + 88);
     AArch64DeviceSnapshotInfo historicalInfo;
-    CHECK(AArch64DeviceSnapshot::validate(historicalSnapshot, &historicalInfo, &error));
+    const bool historicalValid = AArch64DeviceSnapshot::validate(
+        historicalSnapshot, &historicalInfo, &error);
+    if (!historicalValid) std::cerr << "historical snapshot rejection: " << error << '\n';
+    CHECK(historicalValid);
     CHECK(historicalInfo.sha256 == historicalDigest);
     Machine historicalRestore;
     CHECK(AArch64DeviceSnapshot::restore(historicalRestore.cpu, historicalRestore.ram,
@@ -644,7 +669,8 @@ void testGuestDrivenMmuDeviceReplay() {
     const uint64_t syncBoundaryPc = initialPc + program.syncBoundaryIndex * 4;
     const uint64_t snapshotPc = initialPc + program.snapshotIndex * 4;
     const uint64_t finalPc = initialPc + program.words.size() * 4;
-    CHECK(source.cpu.cpu().sctlrEl1() == 0 && source.cpu.cpu().effectiveSctlrEl1() == 0);
+    CHECK(source.cpu.cpu().sctlrEl1() == kSctlrEl1FixedOneMask &&
+          source.cpu.cpu().effectiveSctlrEl1() == kSctlrEl1FixedOneMask);
 
     CHECK(runGuestSteps(source.cpu, source.ram, program.mmuEnableIndex));
     CHECK(source.cpu.getPC() == mmuEnablePc);
@@ -1211,7 +1237,7 @@ void testLifecycleAndInterruptSources() {
     AArch64SnapshotInfo legacyInfo;
     CHECK(AArch64ExecutionSnapshot::validate(legacy,&legacyInfo,&error));
     CHECK(snapshotDigestMatches(legacy));
-    CHECK(hexDigest(legacyInfo.sha256) == "41a4922957d41e8a09bcd56963264836dfa7918355173d35a954816e6def6941");
+    CHECK(hexDigest(legacyInfo.sha256) == "94dd755be5804fe0d02fcee4bcc7d25393b36ad5c8cde83903fb68679f88f24d");
     std::cout << "legacy v1 fixture sha256=" << hexDigest(legacyInfo.sha256) << '\n';
     CHECK(AArch64DeviceSnapshot::validate(legacy,nullptr,&error));
     AArch64DeviceRegistry emptyTopology;

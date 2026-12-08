@@ -565,7 +565,7 @@ void testRepeatedExceptionsAndPluginState() {
     std::vector<uint8_t> v2(snapshot.begin(), snapshot.begin() + kSerializedStateV2Size);
     v2[4] = 2;
     CHECK(restored.deserialize_state(v2));
-    CHECK_EQ(0u, restored.cpu().sctlrEl1());
+    CHECK_EQ(kSctlrEl1FixedOneMask, restored.cpu().sctlrEl1());
     CHECK_EQ(0u, restored.cpu().tcrEl1());
 
     // Version-1 records restore to the compatible EL0 profile, with the old

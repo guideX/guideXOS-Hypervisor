@@ -55,7 +55,12 @@ bool validV2Spsr(uint32_t value) {
 }
 
 bool validSctlr(uint64_t value) {
-    return (value & ~((1ULL << 0) | (1ULL << 15) | (1ULL << 19))) == 0;
+    return (value & ~kSctlrEl1WriteAcceptedMask) == 0;
+}
+
+uint64_t normalizeSctlr(uint64_t value) {
+    return (value & ~(kSctlrEl1ProfileRes0Mask | kSctlrEl1RazWiMask)) |
+           kSctlrEl1FixedOneMask;
 }
 
 ia64::ISAExecutionResult faultToResult(Fault fault) {
@@ -219,6 +224,12 @@ void AArch64State::deserialize(const uint8_t* buffer) {
             }
         }
     }
+
+    // Version 1-3 checkpoints produced before the fixed RES1 fields were
+    // modeled contain zero in these positions. Upgrade their in-memory view
+    // without changing the serialized v3 layout or the historical artifact.
+    sctlr = normalizeSctlr(sctlr);
+    effectiveSctlr = normalizeSctlr(effectiveSctlr);
 
     for (unsigned i = 0; i < 31; ++i) x_[i] = x[i];
     spEl0_ = sp0;

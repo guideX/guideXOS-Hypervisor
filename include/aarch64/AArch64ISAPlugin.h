@@ -88,12 +88,12 @@ private:
     uint64_t vbarEl1_ = 0;
     uint32_t esrEl1_ = 0;
     uint64_t farEl1_ = 0;
-    uint64_t sctlrEl1_ = 0;
+    uint64_t sctlrEl1_ = kSctlrEl1FixedOneMask;
     uint64_t tcrEl1_ = 0;
     uint64_t ttbr0El1_ = 0;
     uint64_t ttbr1El1_ = 0;
     uint64_t mairEl1_ = 0;
-    uint64_t effectiveSctlrEl1_ = 0;
+    uint64_t effectiveSctlrEl1_ = kSctlrEl1FixedOneMask;
     uint64_t effectiveTcrEl1_ = 0;
     uint64_t effectiveTtbr0El1_ = 0;
     uint64_t effectiveTtbr1El1_ = 0;

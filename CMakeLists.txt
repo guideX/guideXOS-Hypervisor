@@ -704,6 +704,7 @@ add_test(NAME AArch64MultiplyThreeSourceTests COMMAND test_aarch64_multiply_thre
 add_test(NAME AArch64ConditionalSelectTests COMMAND test_aarch64_conditional_select)
 add_test(NAME AArch64BranchRegisterTests COMMAND test_aarch64_branch_register)
 add_test(NAME AArch64CacheMaintenanceTests COMMAND test_aarch64_cache_maintenance)
+add_test(NAME AArch64SctlrProfileTests COMMAND test_aarch64_sctlr_profile)
 set_tests_properties(AArch64DeviceSnapshotTests PROPERTIES TIMEOUT 60)
 set_tests_properties(AArch64GenericTimerTests PROPERTIES TIMEOUT 120)
 set_tests_properties(AArch64GICv3Tests PROPERTIES TIMEOUT 120)
@@ -873,6 +874,25 @@ add_executable(test_aarch64_mmu
     ${ALL_SOURCES}
     ${HEADERS}
 )
+
+# AARCH64-23: SCTLR_EL1 fixed RES1 fields, Linux MMU-off initialization,
+# context-synchronized readback, and atomic rejection of unsupported controls.
+add_executable(test_aarch64_sctlr_profile
+    tests/test_aarch64_sctlr_profile.cpp
+    ${AARCH64_SOURCES}
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+
+if(WIN32)
+    target_link_libraries(test_aarch64_sctlr_profile PRIVATE ws2_32)
+endif()
+
+if(MSVC)
+    target_compile_options(test_aarch64_sctlr_profile PRIVATE /W4)
+else()
+    target_compile_options(test_aarch64_sctlr_profile PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 
 if(WIN32)
     target_link_libraries(test_aarch64_mmu PRIVATE ws2_32)
