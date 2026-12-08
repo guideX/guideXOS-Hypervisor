@@ -1,0 +1,191 @@
+guideXOS Hypervisor — RISCV-RECOVERY1 Report
+Repository Relocation Recovery and Qualification
+
+1. Outcome
+
+Outcome A — RISCV_RECOVERY1_READY, with bounded regression qualification.
+The relocated workspace is intact and ready to continue development. No source
+path correction or architecture implementation change was required. RISCV-30
+was already complete in this checkout; the phase marker correctly points to
+RISCV-31 next, and it was left unchanged.
+
+2. Host and tools
+
+Host: LEON2_RDT
+Repository root: D:\dev\guideXOSHypervisor_RISCV
+Previous repository path: D:\dev\guideXOS_Hypervisor_RISCV (not present)
+Artifact root: E:\CodexArtifacts\guideXOS_Hypervisor
+Recovery output root: E:\CodexArtifacts\guideXOS_Hypervisor\riscv-recovery1
+Free space at initial inventory: D: 778.69 GB; E: 5,039.64 GB
+Git: 2.56.1.windows.1
+CMake: 4.3.1
+Ninja: 1.13.2
+GNU C/C++ (MinGW-w64): 15.2.0
+Python: 3.12.10
+MSVC cl.exe / MSBuild: unavailable
+Clang, RISC-V GNU cross compilers, and llvm-objdump: unavailable on PATH.
+
+The accepted Linux and firmware inputs were present, so no kernel, OpenSBI,
+or guest fixture rebuild was needed.
+
+3. Repository and Git integrity
+
+The current directory is a complete, non-shallow Git clone. Its reflog records
+an initial clone from github.com; it is not the old working directory moved
+from D:. The specified prior D: directory is absent.
+
+Branch: RISCV
+Starting HEAD and tested HEAD: f9c2c7a5cf964e73c9692dc28adaa5f7541dce8f
+Upstream: origin/RISCV at the same commit
+Divergence before the recovery report: 0 ahead / 0 behind
+Local-only commits before recovery: 0
+The historically expected commit a9ddb7a141bfac9d3e3ccbf5da49a5ec46264851
+is an ancestor of HEAD. RISCV-30 implementation and report commits are present.
+`git fsck --full --no-reflogs` completed without errors. The starting working
+tree, including ignored paths, was clean. There are no nested repositories or
+submodules in this checkout.
+
+4. Current phase and source inventory
+
+`.phase-riscv` records:
+  last_completed=RISCV-30
+  next_expected=RISCV-31
+This is ahead of the historical RISCV-29 expectation in the recovery prompt;
+the current marker and committed reports were preserved as authoritative.
+
+Reports exist through `docs/riscv/phase-riscv-30-report.txt`, along with
+`docs/riscv/rv64-decoder-status.txt`. RISCV-26 through RISCV-29 source,
+reports, tests, and fixtures are present. The RISCV-29 repeated-process
+fixture and README are present. RISCV-30 serial-console source, report, and
+fixture contract are present.
+
+Key locations:
+  Production RV64 CPU, privilege/CSR/PMP and machine UART behavior:
+    src/riscv/riscv_cpu.cpp; include/riscv_cpu.h
+  Instruction decoder:
+    src/decoder/riscv_decoder.cpp; include/riscv_decoder.h
+  Sv39 MMU:
+    src/riscv/riscv_mmu.cpp; include/riscv/riscv_mmu.h
+  Linux Image and ELF loaders:
+    src/riscv/riscv_linux_image_loader.cpp
+    src/riscv/riscv_elf64_loader.cpp
+  Linux continuation and userspace tests:
+    tests/test_riscv_linux_*.cpp; tests/riscv_linux_test_helpers.h
+  RISC-V fixtures and CTest definitions:
+    tests/fixtures/riscv_*/; CMakeLists.txt
+
+The UART receive injection API `RV64CPU::injectMachineUartReceiveByte`,
+UART receiver-ready/overrun handling, PLIC delivery, and THRE support remain
+in the source. No RISCV-30 or RISCV-31 implementation work was started.
+
+5. Pinned artifact verification
+
+Linux source: v6.12, commit adc218676eef25575469234709c2d87185ca223a
+Linux Image:
+  E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv18-linux-source\Image
+  SHA-256 60ccb1172ffbe4b49cbc4447e7ccb4b705b5d60a9e92d3f10cf02a0d46bbca2c
+vmlinux SHA-256:
+  49a047dd85bac9e8da49f89907dfdcc845b8c9c564f9d6eb63ba76f68768d093
+Linux configuration SHA-256:
+  5dfc1dec7885ea79d1c6ca14262f7ff305d02ac37e74f01ee260cdd7317082ab
+Linux source archive SHA-256:
+  efd408daeffacf42c89392b3eed88dc4d72920b39195cee8035f4114203284ad
+OpenSBI v1.8.1 source commit: 74434f255873d74e56cc50aa762d1caf24c099f8
+OpenSBI fw_jump.bin SHA-256:
+  CC4410EF1A24FD5F9CBB9019F82802351B829187DE75B756C45B60479245D7A3
+
+All five pinned artifacts matched their expected hashes before and after
+qualification. No accepted kernel, firmware, or fixture input was modified.
+
+6. Relocation and artifact paths
+
+Fresh Debug and Release configurations used the Ninja generator and the new
+repository root. Both build directories and all CTest output were beneath the
+recovery output root. `GUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT` was set to that new
+root; the existing RISCV-30 fixture inputs and pinned Linux artifacts were
+read from their accepted E: paths.
+
+No active CMake, Python, PowerShell, shell, or test-harness reference to the
+previous D: repository path was found. Three old-path strings remain only in
+the tracked generated linker map
+`tests/fixtures/riscv_ima_guest/.build/guest.map`; they are captured map-file
+provenance and are not used for path discovery. No path changes were needed.
+The existing RISCV-28 `LastTest.log` replacement exception remains documented
+by the historical reports and was not overwritten or reconstructed.
+
+7. Debug and Release builds
+
+Fresh CMake configuration succeeded in both configurations. GNU 15.2 built
+the 31 focused/direct regression targets in Debug and Release; each build
+completed all 267 Ninja steps. Compiler output contained existing unused
+parameter/function warnings in shared code, with no build failures.
+Build directories:
+  E:\CodexArtifacts\guideXOS_Hypervisor\riscv-recovery1\build-debug
+  E:\CodexArtifacts\guideXOS_Hypervisor\riscv-recovery1\build-release
+
+8. Regression qualification
+
+The new CTest registry contains 53 tests, matching the RISCV-30 inventory.
+The exact archived focused 31-test selection passed:
+  Debug:   31/31, 478.04 seconds
+  Release: 31/31, 191.07 seconds
+
+The selection covers EFI memory map, IA-64 SAL, RV64 instruction execution,
+Sv39, SBI/timer, OpenSBI handoff, UART/PLIC, PMP/domain, boot contract, Linux
+Image loading, and RISCV-28/29/30 fixture contracts.
+
+The separate IA-64 regressions also passed:
+  Debug:   ACPI, interrupt controller, processor interrupt block — 3/3
+  Release: ACPI, interrupt controller, processor interrupt block — 3/3
+No IA-64 implementation source changed.
+
+The expensive authentic Linux userspace/serial guest integrations were not
+rerun solely to prove relocation. Their accepted Debug and Release evidence
+remains in `docs/riscv/phase-riscv-30-report.txt`; the recovery reran the
+focused matrix and all three userspace fixture-contract tests. No QEMU was
+run.
+
+9. Historical artifact preservation
+
+Before testing, the recovery recorded a SHA-256 snapshot for the 955 files in
+the accepted RISCV-30 historical preservation manifest and all 890 files in
+the existing RISCV-30 artifact directory. The combined 1,845 evidence hashes
+matched after testing. The prior 4,106 historical directories all remain
+present.
+
+The metadata inventory for the other archived RISC-V phase trees contained
+31,503 files and 22,893 directories before and after testing. File and
+directory counts, sizes, timestamps, and evidence hashes had zero differences.
+No historical files or directories were added, removed, or changed.
+
+A supplementary full-tree pass enumerated 118,183 files. Windows file APIs
+could not hash 62 symlink entries in the extracted upstream Linux source tree
+(50 file entries and 12 directory entries). Those entries are listed in
+`E:\CodexArtifacts\guideXOS_Hypervisor\riscv-recovery1\historical-preservation-before.jsonl`.
+The extracted source tree was excluded from the scoped evidence hash set; its
+original v6.12 source archive was independently verified against the pinned
+SHA-256 above. All accepted executable inputs and all historical evidence
+files in the established preservation scope were verified unchanged.
+
+Before/after manifests and comparison:
+  E:\CodexArtifacts\guideXOS_Hypervisor\riscv-recovery1\historical-preservation-before-scoped.jsonl
+  E:\CodexArtifacts\guideXOS_Hypervisor\riscv-recovery1\historical-preservation-after-scoped.jsonl
+  E:\CodexArtifacts\guideXOS_Hypervisor\riscv-recovery1\historical-preservation-diff.json
+
+10. Recovery changes and RISCV-31 readiness
+
+No source/configuration path correction, phase-marker edit, or architecture
+implementation change was necessary. This report is the only tracked change.
+The local documentation closeout commit is:
+  RISCV-RECOVERY1: qualify relocated development workspace
+No GitHub push was made.
+
+The fixture-contract run generated an untracked Python bytecode file:
+  tests/fixtures/riscv_linux_execve/__pycache__/build_execve_initramfs.cpython-312.pyc
+Removal was rejected by automatic approval review as blocked by policy, so
+the cache remains outside the report-only recovery commit.
+
+RISCV-30 is already complete at the verified HEAD. The relocated workspace is
+ready to continue with RISCV-31; no unidentified source, dependency, build,
+fixture, or historical-artifact blocker remains. Recovery did not advance or
+rewrite the numbered phase marker.
