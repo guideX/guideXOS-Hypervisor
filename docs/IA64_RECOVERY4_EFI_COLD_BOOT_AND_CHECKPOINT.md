@@ -147,3 +147,11 @@ The fresh checkpoint, restore records, progress log, symbol probes, ELF memory d
 8. **Did a genuine kernel initialization milestone advance?** Yes. `start_kernel` was entered and executed. `rest_init`, `kernel_init`, `kthreadd`, and initcall progression were not observed.
 9. **Are reconstructed R33/R34 regression gates still passing?** The focused interrupt/memcpy regression, full `test_isa_plugin`, and all 13 targeted recovery suites passed. Three legacy targets still fail to link under MinGW (`test_bootstrap`, `test_debugger`, and `test_elf_validation`); no full CTest pass is claimed.
 10. **What is the smallest remaining task to resume ordinary IA-64 Linux development?** Resume the new post-EBS checkpoint under a bounded symbol/event trace and continue through `rest_init`, `kernel_init`, `kthreadd`, and `copy_process`; then capture the real child task copy and compare `mempolicy` and `pref_node_fork` before making any broader Linux qualification claim.
+
+## Repository closeout
+
+- Starting HEAD: `d9f8904a2e9a297e5309b314b045b216fe5fc402`; at start, local `origin/IA64` and `HEAD` were equal.
+- RECOVERY4 implementation, regression, and main report commit: `ef4419f833e8252416df5429c56350aa6e3dbc29`.
+- The closeout metadata added to this report is a second local commit. After that closeout commit, the expected final state is a clean `IA64` worktree, `0 behind / 2 ahead` of local `origin/IA64`.
+- Nothing is pushed. `.phase` remains `last_completed=IA64-POST-MADT-8`, `next_expected=IA64-POST-MADT-9`.
+- The final closeout commit SHA and checksum verification are recorded in the external RECOVERY4 evidence manifest.
