@@ -473,7 +473,8 @@ bool AArch64ISAPlugin::hasFeature(const std::string& feature) const {
             feature == "MADD" || feature == "MSUB" ||
             feature == "MUL" || feature == "MNEG" ||
             feature == "ADD_IMM" || feature == "SUB_IMM" ||
-            feature == "B" || feature == "BL" || feature == "RET" ||
+            feature == "B" || feature == "BL" || feature == "BR" ||
+            feature == "BLR" || feature == "RET" ||
             feature == "LDR_IMM" || feature == "STR_IMM" || feature == "CBZ" ||
             feature == "CBNZ" || feature == "ADDS_IMM" || feature == "SUBS_IMM" ||
             feature == "CMP_IMM" || feature == "B_COND" || feature == "ADR" ||

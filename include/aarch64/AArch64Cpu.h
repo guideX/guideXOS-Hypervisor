@@ -164,6 +164,8 @@ enum class Op {
     SubImm,
     B,
     Bl,
+    Br,       // BR (register): PC = Xn (XZR for Rn==31)
+    Blr,      // BLR (register): X30 = PC+4; PC = Xn (XZR for Rn==31)
     Ret,
     LdrImm,   // LDR (immediate, unsigned offset), 32/64-bit via sf64
     StrImm,   // STR (immediate, unsigned offset), 32/64-bit via sf64

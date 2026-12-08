@@ -417,10 +417,16 @@ struct StepRecord {
     uint64_t nextPc = 0;
     uint64_t preX0 = 0;
     uint64_t preX2 = 0;
+    uint64_t preX30 = 0;
     uint64_t preX5 = 0;
     uint64_t preX7 = 0;
     uint64_t preX28 = 0;
     uint64_t preSpEl1 = 0;
+    uint64_t preSctlrEl1 = 0;
+    uint64_t preTcrEl1 = 0;
+    uint64_t preTtbr0El1 = 0;
+    uint64_t preTtbr1El1 = 0;
+    uint64_t preMairEl1 = 0;
     uint32_t prePstate = 0;
     uint8_t preEl = 0;
     uint64_t timerBefore = 0;
@@ -429,6 +435,7 @@ struct StepRecord {
     uint64_t x0 = 0;
     uint64_t x1 = 0;
     uint64_t x2 = 0;
+    uint64_t x30 = 0;
     uint64_t x3 = 0;
     uint64_t x5 = 0;
     uint64_t x7 = 0;
@@ -456,6 +463,7 @@ struct StepRecord {
             << " next_pc=" << hex(nextPc, 16)
             << " pre_x0=" << hex(preX0, 16)
             << " pre_x2=" << hex(preX2, 16)
+            << " pre_x30=" << hex(preX30, 16)
             << " pre_x5=" << hex(preX5, 16)
             << " pre_x7=" << hex(preX7, 16)
             << " pre_x28=" << hex(preX28, 16)
@@ -468,6 +476,7 @@ struct StepRecord {
             << " x0=" << hex(x0, 16)
             << " x1=" << hex(x1, 16)
             << " x2=" << hex(x2, 16)
+            << " x30=" << hex(x30, 16)
             << " x3=" << hex(x3, 16)
             << " x5=" << hex(x5, 16)
             << " x7=" << hex(x7, 16)
@@ -475,6 +484,13 @@ struct StepRecord {
             << " pstate=" << hex(pstate, 8)
             << " esr_el1=" << hex(esr, 16)
             << " far_el1=" << hex(far, 16);
+        if (pc == 0x1D23128u) {
+            out << " pre_sctlr_el1=" << hex(preSctlrEl1, 16)
+                << " pre_tcr_el1=" << hex(preTcrEl1, 16)
+                << " pre_ttbr0_el1=" << hex(preTtbr0El1, 16)
+                << " pre_ttbr1_el1=" << hex(preTtbr1El1, 16)
+                << " pre_mair_el1=" << hex(preMairEl1, 16);
+        }
         if (!diagnostic.empty()) out << " diagnostic=\"" << diagnostic << '"';
         return out.str();
     }
@@ -583,12 +599,20 @@ ExecutionResult executeBounded(AArch64VirtualPlatform& platform,
         record.pc = core.pc();
         record.preX0 = core.readX(0);
         record.preX2 = core.readX(2);
+        record.preX30 = core.readX(30);
         record.preX5 = core.readX(5);
         record.preX7 = core.readX(7);
         record.preX28 = core.readX(28);
         record.preSpEl1 = core.spEl1();
         record.prePstate = core.pstate();
         record.preEl = static_cast<uint8_t>(core.exceptionLevel());
+        if (record.pc == 0x1D23128u) {
+            record.preSctlrEl1 = core.sctlrEl1();
+            record.preTcrEl1 = core.tcrEl1();
+            record.preTtbr0El1 = core.ttbr0El1();
+            record.preTtbr1El1 = core.ttbr1El1();
+            record.preMairEl1 = core.mairEl1();
+        }
         record.timerBefore = platform.timer().counter();
         try {
             record.instruction = platform.ram().read<uint32_t>(record.pc);
@@ -598,18 +622,21 @@ ExecutionResult executeBounded(AArch64VirtualPlatform& platform,
             record.diagnostic = "instruction word is outside directly readable guest RAM";
         }
         const uint64_t oldElr = core.elrEl1();
-        std::vector<uint8_t> csinvRamBefore;
-        if (record.pc == 0x1D372A4u) {
+        const bool inspectInstructionRam =
+            record.pc == 0x1D372A4u || record.pc == 0x1D23128u;
+        std::vector<uint8_t> instructionRamBefore;
+        if (inspectInstructionRam) {
             const uint8_t* ramBytes = platform.ram().GetRawData();
-            csinvRamBefore.assign(ramBytes,
+            instructionRamBefore.assign(ramBytes,
                 ramBytes + platform.ram().GetTotalSize());
         }
         record.fault = core.step(platform.physicalBus());
-        if (!csinvRamBefore.empty()) {
+        if (inspectInstructionRam) {
             const uint8_t* ramBytes = platform.ram().GetRawData();
-            record.ramUnchanged = csinvRamBefore.size() ==
+            record.ramUnchanged = instructionRamBefore.size() ==
                     platform.ram().GetTotalSize() &&
-                std::equal(csinvRamBefore.begin(), csinvRamBefore.end(), ramBytes);
+                std::equal(instructionRamBefore.begin(),
+                           instructionRamBefore.end(), ramBytes);
         }
         record.nextPc = core.pc();
         record.timerAfter = platform.timer().counter();
@@ -617,6 +644,7 @@ ExecutionResult executeBounded(AArch64VirtualPlatform& platform,
         record.x0 = core.readX(0);
         record.x1 = core.readX(1);
         record.x2 = core.readX(2);
+        record.x30 = core.readX(30);
         record.x3 = core.readX(3);
         record.x5 = core.readX(5);
         record.x7 = core.readX(7);
@@ -798,6 +826,56 @@ bool authenticLinuxCsinvRetired(const std::vector<StepRecord>& trace) {
         record.spEl1 == record.preSpEl1 &&
         record.ramUnchanged &&
         record.timerAfter == record.timerBefore + 1u;
+}
+
+const StepRecord* authenticLinuxBlrRecord(
+    const std::vector<StepRecord>& trace) {
+    const auto found = std::find_if(trace.begin(), trace.end(),
+        [](const StepRecord& record) { return record.pc == 0x1D23128u; });
+    return found == trace.end() ? nullptr : &*found;
+}
+
+bool authenticLinuxBlrRetired(const std::vector<StepRecord>& trace) {
+    const StepRecord* entry = authenticLinuxBlrRecord(trace);
+    if (!entry) return false;
+    const StepRecord& record = *entry;
+    const Decoded decoded = Cpu::decodeWord(record.instruction, record.pc);
+    return record.instructionWordAvailable &&
+        record.instruction == 0xD63F0040u && decoded.valid &&
+        decoded.op == Op::Blr && decoded.rn == 2u && record.preEl == 1u &&
+        record.preX2 == 0x36A28u && record.disassembly == "blr x2" &&
+        record.fault == Fault::None && !record.exceptionTaken && record.retired &&
+        record.nextPc == record.preX2 && record.x2 == record.preX2 &&
+        record.x30 == record.pc + 4u && record.pstate == record.prePstate &&
+        record.spEl1 == record.preSpEl1 && record.ramUnchanged &&
+        record.timerAfter == record.timerBefore + 1u;
+}
+
+std::string authenticLinuxBlrEvidence(const StepRecord* record) {
+    if (!record) return "unobserved";
+    std::ostringstream out;
+    out << "pc=" << hex(record->pc, 16)
+        << " word=" << hex(record->instruction, 8)
+        << " disassembly=\"" << record->disassembly << '\"'
+        << " EL=" << static_cast<unsigned>(record->preEl)
+        << " PSTATE=" << hex(record->prePstate, 8)
+        << " NZCV=" << hex((record->prePstate >> 28) & 15u, 1)
+        << " X2_before=" << hex(record->preX2, 16)
+        << " X2_after=" << hex(record->x2, 16)
+        << " X30_before=" << hex(record->preX30, 16)
+        << " X30_after=" << hex(record->x30, 16)
+        << " target_PC=" << hex(record->nextPc, 16)
+        << " SP_EL1_before=" << hex(record->preSpEl1, 16)
+        << " SP_EL1_after=" << hex(record->spEl1, 16)
+        << " SCTLR_EL1/TCR_EL1/TTBR0_EL1/TTBR1_EL1/MAIR_EL1="
+        << hex(record->preSctlrEl1, 16) << '/' << hex(record->preTcrEl1, 16)
+        << '/' << hex(record->preTtbr0El1, 16) << '/'
+        << hex(record->preTtbr1El1, 16) << '/' << hex(record->preMairEl1, 16)
+        << " timer=" << record->timerBefore << "->" << record->timerAfter
+        << " RAM_unchanged=" << (record->ramUnchanged ? "yes" : "no")
+        << " exception_taken=" << (record->exceptionTaken ? "yes" : "no")
+        << " retired=" << (record->retired ? "yes" : "no");
+    return out.str();
 }
 
 std::string finalRegisterText(const std::array<uint64_t, 31>& registers) {
@@ -1116,10 +1194,14 @@ int runFrontier(const std::filesystem::path& imagePath,
     const bool authenticMulRun2 = authenticLinuxMultiplyRetired(run2Trace);
     const bool authenticCsinvRun1 = authenticLinuxCsinvRetired(run1Trace);
     const bool authenticCsinvRun2 = authenticLinuxCsinvRetired(run2Trace);
+    const bool authenticBlrRun1 = authenticLinuxBlrRetired(run1Trace);
+    const bool authenticBlrRun2 = authenticLinuxBlrRetired(run2Trace);
     const StepRecord* linuxMulRun1 = authenticLinuxMultiplyRecord(run1Trace);
     const StepRecord* linuxMulRun2 = authenticLinuxMultiplyRecord(run2Trace);
     const StepRecord* linuxCsinvRun1 = authenticLinuxCsinvRecord(run1Trace);
     const StepRecord* linuxCsinvRun2 = authenticLinuxCsinvRecord(run2Trace);
+    const StepRecord* linuxBlrRun1 = authenticLinuxBlrRecord(run1Trace);
+    const StepRecord* linuxBlrRun2 = authenticLinuxBlrRecord(run2Trace);
 
     const bool reproducible = sameTrace(run1Trace, run2Trace) &&
         run1.finalPc == run2.finalPc && run1.status == run2.status &&
@@ -1180,6 +1262,9 @@ int runFrontier(const std::filesystem::path& imagePath,
              << "CSINV_expected_X28: " << (linuxCsinvRun1 ? hex(authenticLinuxCsinvExpected(*linuxCsinvRun1), 16) : "unobserved") << '\n'
              << "CSINV_actual_X28: " << (linuxCsinvRun1 ? hex(linuxCsinvRun1->x28, 16) : "unobserved") << '\n'
              << "CSINV_PC_after: " << (linuxCsinvRun1 ? hex(linuxCsinvRun1->nextPc, 16) : "unobserved") << '\n'
+             << "authentic_Linux_BLR_at_0x1D23128_retired_correctly: "
+             << (authenticBlrRun1 ? "PASS" : "FAIL") << '\n'
+             << "Linux_BLR_evidence: " << authenticLinuxBlrEvidence(linuxBlrRun1) << '\n'
              << "GIC_pending/active/enabled: " << run1.gicPendingCount << "/"
              << run1.gicActiveCount << "/" << run1.gicEnabledCount << '\n'
              << "GIC_pending/active/enabled_masks: "
@@ -1247,6 +1332,9 @@ int runFrontier(const std::filesystem::path& imagePath,
              << "CSINV_expected_X28: " << (linuxCsinvRun2 ? hex(authenticLinuxCsinvExpected(*linuxCsinvRun2), 16) : "unobserved") << '\n'
              << "CSINV_actual_X28: " << (linuxCsinvRun2 ? hex(linuxCsinvRun2->x28, 16) : "unobserved") << '\n'
              << "CSINV_PC_after: " << (linuxCsinvRun2 ? hex(linuxCsinvRun2->nextPc, 16) : "unobserved") << '\n'
+             << "authentic_Linux_BLR_at_0x1D23128_retired_correctly: "
+             << (authenticBlrRun2 ? "PASS" : "FAIL") << '\n'
+             << "Linux_BLR_evidence: " << authenticLinuxBlrEvidence(linuxBlrRun2) << '\n'
              << "GIC_pending/active/enabled: " << run2.gicPendingCount << "/"
              << run2.gicActiveCount << "/" << run2.gicEnabledCount << '\n'
              << "GIC_pending/active/enabled_masks: "
@@ -1312,6 +1400,10 @@ int runFrontier(const std::filesystem::path& imagePath,
             << ((authenticMulRun1 && authenticMulRun2) ? "PASS" : "FAIL") << "\n"
             << "Authentic CSINV X28 input/NZCV/EQ/result/PC/retirement: "
             << ((authenticCsinvRun1 && authenticCsinvRun2) ? "PASS" : "FAIL") << "\n"
+            << "Authentic Linux BLR X2/X30/PC/NZCV/SP/MMU/RAM/timer: "
+            << ((authenticBlrRun1 && authenticBlrRun2) ? "PASS" : "FAIL") << "\n"
+            << "Run 1 Linux BLR evidence: " << authenticLinuxBlrEvidence(linuxBlrRun1) << "\n"
+            << "Run 2 Linux BLR evidence: " << authenticLinuxBlrEvidence(linuxBlrRun2) << "\n"
             << "Run 1 MUL inputs/result W5/W7/expected/actual: "
             << (linuxMulRun1 ? hex(linuxMulRun1->preX5, 16) + "/" +
                 hex(linuxMulRun1->preX7, 16) + "/" +
@@ -1351,7 +1443,7 @@ int runFrontier(const std::filesystem::path& imagePath,
     return reproducible && authenticAddRun1 && authenticAddRun2 &&
         authenticMovnRun1 && authenticMovnRun2 && authenticMulRun1 &&
         authenticMulRun2 && authenticCsinvRun1 && authenticCsinvRun2 &&
-        run1.retired > 136u &&
+        authenticBlrRun1 && authenticBlrRun2 && run1.retired > 136u &&
         (!captureFreshCheckpoint || !snapshotReached || snapshotQualified) ? 0 : 2;
 }
 
@@ -1395,8 +1487,10 @@ int runCheckpointResume(const std::filesystem::path& imagePath,
     const bool authenticMovnRetired = authenticLinuxMovnRetired(result.trace);
     const bool authenticMulRetired = authenticLinuxMultiplyRetired(result.trace);
     const bool authenticCsinvRetired = authenticLinuxCsinvRetired(result.trace);
+    const bool authenticBlrRetired = authenticLinuxBlrRetired(result.trace);
     const StepRecord* linuxMul = authenticLinuxMultiplyRecord(result.trace);
     const StepRecord* linuxCsinv = authenticLinuxCsinvRecord(result.trace);
+    const StepRecord* linuxBlr = authenticLinuxBlrRecord(result.trace);
     writeText(outputDirectory / "checkpoint-trace.txt", formatTrace(result.trace));
     writeBytes(outputDirectory / "checkpoint-cpu-state.bin", result.finalCpuState);
     std::ostringstream frontier;
@@ -1456,6 +1550,9 @@ int runCheckpointResume(const std::filesystem::path& imagePath,
              << "CSINV_expected_X28: " << (linuxCsinv ? hex(authenticLinuxCsinvExpected(*linuxCsinv), 16) : "unobserved") << '\n'
              << "CSINV_actual_X28: " << (linuxCsinv ? hex(linuxCsinv->x28, 16) : "unobserved") << '\n'
              << "CSINV_PC_after: " << (linuxCsinv ? hex(linuxCsinv->nextPc, 16) : "unobserved") << '\n'
+             << "authentic_Linux_BLR_at_0x1D23128_retired_correctly: "
+             << (authenticBlrRetired ? "PASS" : "FAIL") << '\n'
+             << "Linux_BLR_evidence: " << authenticLinuxBlrEvidence(linuxBlr) << '\n'
              << "authentic_MOVN_W7_at_0x1D37250_retired_correctly: "
              << (authenticMovnRetired ? "PASS" : "FAIL") << '\n'
              << "authentic_ADD_at_0x36A6C_retired_correctly: "
@@ -1495,6 +1592,9 @@ int runCheckpointResume(const std::filesystem::path& imagePath,
            << "CSINV_expected_X28: " << (linuxCsinv ? hex(authenticLinuxCsinvExpected(*linuxCsinv), 16) : "unobserved") << '\n'
            << "CSINV_actual_X28: " << (linuxCsinv ? hex(linuxCsinv->x28, 16) : "unobserved") << '\n'
            << "CSINV_PC_after: " << (linuxCsinv ? hex(linuxCsinv->nextPc, 16) : "unobserved") << '\n'
+           << "authentic_Linux_BLR_at_0x1D23128_retired_correctly: "
+           << (authenticBlrRetired ? "PASS" : "FAIL") << '\n'
+           << "Linux_BLR_evidence: " << authenticLinuxBlrEvidence(linuxBlr) << '\n'
            << "MUL_W5_before: " << (linuxMul ? hex(linuxMul->preX5, 16) : "unobserved") << '\n'
            << "MUL_W7_before: " << (linuxMul ? hex(linuxMul->preX7, 16) : "unobserved") << '\n'
            << "MUL_expected_X7_after: " << (linuxMul ? hex(authenticLinuxMultiplyExpected(*linuxMul), 16) : "unobserved") << '\n'
@@ -1530,7 +1630,7 @@ int runCheckpointResume(const std::filesystem::path& imagePath,
     writeText(outputDirectory / "checkpoint-replay.txt", report.str());
     std::cout << report.str();
     return authenticAddRetired && authenticMovnRetired && authenticMulRetired &&
-        authenticCsinvRetired && result.retired > 104u ? 0 : 2;
+        authenticCsinvRetired && authenticBlrRetired && result.retired > 104u ? 0 : 2;
 }
 
 } // namespace
@@ -1548,8 +1648,9 @@ int main(int argc, char** argv) {
                 maximumAttempts = std::stoull(argv[4], &consumed, 10);
                 if (consumed != std::string(argv[4]).size() ||
                     (maximumAttempts != 64 && maximumAttempts != 1024 &&
-                     maximumAttempts != 16384 && maximumAttempts != 32768)) {
-                    std::cerr << "frontier attempt budget must be 64, 1024, 16384, or 32768\n";
+                     maximumAttempts != 16384 && maximumAttempts != 32768 &&
+                     maximumAttempts != 65536 && maximumAttempts != 131072)) {
+                    std::cerr << "frontier attempt budget must be 64, 1024, 16384, 32768, 65536, or 131072\n";
                     return 2;
                 }
             }
@@ -1563,8 +1664,9 @@ int main(int argc, char** argv) {
                 maximumAttempts = std::stoull(argv[4], &consumed, 10);
                 if (consumed != std::string(argv[4]).size() ||
                     (maximumAttempts != 64 && maximumAttempts != 1024 &&
-                     maximumAttempts != 16384 && maximumAttempts != 32768)) {
-                    std::cerr << "frontier attempt budget must be 64, 1024, 16384, or 32768\n";
+                     maximumAttempts != 16384 && maximumAttempts != 32768 &&
+                     maximumAttempts != 65536 && maximumAttempts != 131072)) {
+                    std::cerr << "frontier attempt budget must be 64, 1024, 16384, 32768, 65536, or 131072\n";
                     return 2;
                 }
             }
@@ -1577,16 +1679,17 @@ int main(int argc, char** argv) {
                 maximumAttempts = std::stoull(argv[5], &consumed, 10);
                 if (consumed != std::string(argv[5]).size() ||
                     (maximumAttempts != 64 && maximumAttempts != 1024 &&
-                     maximumAttempts != 16384 && maximumAttempts != 32768)) {
-                    std::cerr << "resume attempt budget must be 64, 1024, 16384, or 32768\n";
+                     maximumAttempts != 16384 && maximumAttempts != 32768 &&
+                     maximumAttempts != 65536 && maximumAttempts != 131072)) {
+                    std::cerr << "resume attempt budget must be 64, 1024, 16384, 32768, 65536, or 131072\n";
                     return 2;
                 }
             }
             return runCheckpointResume(argv[2], argv[3], argv[4], maximumAttempts);
         }
-        std::cerr << "usage: test_aarch64_linux_boot [--frontier Image output-directory [64|1024|16384|32768]]\n"
-                     "       test_aarch64_linux_boot --frontier-no-snapshot Image output-directory [64|1024|16384|32768]\n"
-                     "       test_aarch64_linux_boot --resume Image snapshot output-directory [64|1024|16384|32768]\n";
+        std::cerr << "usage: test_aarch64_linux_boot [--frontier Image output-directory [64|1024|16384|32768|65536|131072]]\n"
+                     "       test_aarch64_linux_boot --frontier-no-snapshot Image output-directory [64|1024|16384|32768|65536|131072]\n"
+                     "       test_aarch64_linux_boot --resume Image snapshot output-directory [64|1024|16384|32768|65536|131072]\n";
         return 2;
     } catch (const std::exception& exception) {
         std::cerr << "AARCH64-14 Linux boot harness error: " << exception.what() << '\n';

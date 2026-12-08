@@ -829,7 +829,24 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
         return d;
     }
 
-    // RET: fixed bits[31:10] and bits[4:0]; Rn in bits[9:5] (may be 31 = SP).
+    // BR and BLR share the fixed-field mask. Keep their exact values separate
+    // from RET, ERET/DRPS, authenticated branches and reserved neighbors.
+    const uint32_t branchRegisterFixed = word & 0xFFFFFC1Fu;
+    if (branchRegisterFixed == 0xD61F0000u ||
+        branchRegisterFixed == 0xD63F0000u) {
+        Decoded d;
+        d.op = branchRegisterFixed == 0xD61F0000u ? Op::Br : Op::Blr;
+        d.valid = true;
+        d.sf64 = true;
+        d.word = word;
+        d.address = address;
+        d.rn = static_cast<uint8_t>((word >> 5) & 31u);
+        const std::string source = d.rn == 31 ? "xzr" : regName(true, d.rn);
+        d.disassembly = (d.op == Op::Br ? "br " : "blr ") + source;
+        return d;
+    }
+
+    // RET: fixed bits[31:10] and bits[4:0]; Rn in bits[9:5].
     if ((word & 0xFFFFFC1Fu) == 0xD65F0000u) {
         Decoded d;
         d.op = Op::Ret;
@@ -2835,6 +2852,22 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
         x_[30] = pc_ + kInstructionSize; // link register
         pc_ = static_cast<uint64_t>(static_cast<int64_t>(pc_) + decoded.branchOffset);
         break;
+    case Op::Br: {
+        const uint64_t target = decoded.rn == 31 ? 0 : x_[decoded.rn];
+        pc_ = target;
+        break;
+    }
+    case Op::Blr: {
+        // BLR reads the original Xn value before writing X30. This ordering is
+        // observable for BLR X30. Register 31 is XZR here, never SP.
+        const uint64_t target = decoded.rn == 31 ? 0 : x_[decoded.rn];
+        const uint64_t returnAddress = pc_ + kInstructionSize;
+        x_[30] = returnAddress;
+        // Instruction alignment, translation and execute permission are
+        // checked by the next ordinary instruction fetch at this guest PC.
+        pc_ = target;
+        break;
+    }
     case Op::Ret: {
         // RET <Xn> branches to X(n): the general-purpose register view, so
         // encoding 31 reads XZR (zero), NEVER SP (AARCH64-2 audit fix).
