@@ -99,7 +99,7 @@ void testExtsbExactAndGeneralDecode48() {
         (31U << 26U) | (10U << 21U) | (10U << 16U) | (570U << 1U));
     const auto popcntd = PPC64ISAPlugin::decodeWord(
         (31U << 26U) | (10U << 21U) | (10U << 16U) | (506U << 1U));
-    CHECK(!extsh.supported && extsh.kind != DecodedKind::EXTSB);
+    CHECK(extsh.supported && extsh.kind == DecodedKind::EXTSH);
     CHECK(extsw.supported && extsw.kind == DecodedKind::EXTSW);
     CHECK(cntlzd.supported && cntlzd.kind == DecodedKind::CNTLZD);
     CHECK(!cntlzw.supported && !cnttzd.supported && !popcntd.supported);

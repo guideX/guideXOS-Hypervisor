@@ -1298,11 +1298,32 @@ struct AuthenticReplay {
     PPC64RegisterView extshAfter{};
     PPC64VirtualInterruptSnapshot extshInterruptBefore{};
     PPC64VirtualInterruptSnapshot extshInterruptAfter{};
+    bool phase51BclrFetched = false;
+    bool phase51BclrRetired = false;
+    uint64_t phase51BclrTotalRetiredBefore = 0;
+    uint64_t phase51BclrTotalRetired = 0;
+    uint64_t phase51BclrCyclesBefore = 0;
+    uint64_t phase51BclrCyclesAfter = 0;
+    uint64_t phase51BclrTimebaseBefore = 0;
+    uint64_t phase51BclrTimebaseAfter = 0;
+    uint64_t phase51BclrRamBefore = 0;
+    uint64_t phase51BclrRamAfter = 0;
+    uint16_t phase51BclrLPID = 0;
+    uint32_t phase51BclrRawWord = 0;
+    uint8_t phase51BclrBH = 0;
+    PPC64RegisterView phase51BclrBefore{};
+    PPC64RegisterView phase51BclrAfter{};
+    PPC64VirtualInterruptSnapshot phase51BclrInterruptBefore{};
+    PPC64VirtualInterruptSnapshot phase51BclrInterruptAfter{};
+    std::string phase51BclrDecode;
     std::string extshDecode;
     std::string extshTraceLine;
     std::vector<std::string> extshPrecedingInstructions;
     std::vector<std::string> extshFollowingInstructions;
     PPC64RegisterView final{};
+    PPC64VirtualInterruptSnapshot finalInterrupts{};
+    uint64_t finalCycles = 0;
+    uint64_t finalTimebase = 0;
     std::string trace;
 };
 
@@ -1332,7 +1353,8 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
                                  bool retireMMCR1 = false,
                                  bool retireMMCR2 = false,
                                  bool retireSRADI = false,
-                                 bool retireExtsh = false) {
+                                 bool retireExtsh = false,
+                                 uint64_t phase51ExtraContinuationBudget = 0) {
     AuthenticReplay result;
     VirtualMachine vm(static_cast<size_t>(kLinuxRamSize), 1, "PPC64",
                       platformConfig());
@@ -1536,7 +1558,8 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
         activeStageBudgets = {1U, 256U, 4096U, 16384U, 65536U};
     }
     if (retireExtsh) {
-        activeStageBudgets = {1U, 256U, 4096U, 16384U, 65536U};
+        activeStageBudgets = {1U, 256U, 4096U, 16384U,
+            65536ULL + phase51ExtraContinuationBudget};
     }
     const bool phase39RetirementMode = retireSubfic && !retireMMCR2;
     for (uint64_t budget : activeStageBudgets) {
@@ -2382,8 +2405,57 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
                     break;
                 }
             }
+            const bool phase51BclrInstruction =
+                before.nip == 0xC000000001388404ULL &&
+                following.kind == DecodedKind::BCLR &&
+                result.prefixRetired + result.continuationRetired ==
+                    2'779'293ULL &&
+                !result.phase51BclrFetched;
+            if (phase51BclrInstruction) {
+                result.phase51BclrFetched = true;
+                result.phase51BclrRawWord = following.raw;
+                result.phase51BclrBH = static_cast<uint8_t>(
+                    (following.raw >> 11U) & 0x3U);
+                result.phase51BclrDecode = next.disassembly;
+                result.phase51BclrBefore = before;
+                result.phase51BclrTotalRetiredBefore =
+                    result.prefixRetired + result.continuationRetired;
+                result.phase51BclrLPID = cpu->getActiveLPID();
+                result.phase51BclrCyclesBefore = vm.getCyclesExecuted();
+                result.phase51BclrTimebaseBefore = vm.getPPC64Timebase();
+                result.phase51BclrRamBefore = fingerprintRam(*memory);
+                result.phase51BclrInterruptBefore =
+                    vm.getPPC64InterruptSnapshot();
+            }
             const bool retired = vm.step();
             const PPC64RegisterView after = vm.getPPC64RegisterView();
+            if (phase51BclrInstruction) {
+                result.phase51BclrAfter = after;
+                result.phase51BclrRetired = retired &&
+                    after.nip != before.nip;
+                result.phase51BclrTotalRetired =
+                    result.phase51BclrTotalRetiredBefore +
+                    (result.phase51BclrRetired ? 1U : 0U);
+                result.phase51BclrCyclesAfter = vm.getCyclesExecuted();
+                result.phase51BclrTimebaseAfter = vm.getPPC64Timebase();
+                result.phase51BclrRamAfter = fingerprintRam(*memory);
+                result.phase51BclrInterruptAfter =
+                    vm.getPPC64InterruptSnapshot();
+                trace << "phase51_authentic_bclr nip=" << hex(before.nip)
+                      << " raw=" << wordHex(following.raw)
+                      << " decode=" << next.disassembly
+                      << " BO=" << static_cast<unsigned>(following.bo)
+                      << " BI=" << static_cast<unsigned>(following.bi)
+                      << " BH=" << static_cast<unsigned>(result.phase51BclrBH)
+                      << " LK=" << following.lk
+                      << " LR_before=" << hex(before.lr)
+                      << " CTR_before=" << hex(before.ctr)
+                      << " CR_before=0x" << std::hex << before.cr << std::dec
+                      << " expected_target=" << hex(before.lr & ~3ULL)
+                      << " observed_NIP=" << hex(after.nip)
+                      << " retired=" << std::boolalpha
+                      << result.phase51BclrRetired << "\n";
+            }
             if (following.kind == DecodedKind::CNTLZD &&
                 result.cntlzdFetched && before.nip == result.cntlzdNip) {
                 result.cntlzdAfter = after;
@@ -2943,6 +3015,9 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
               << hex(cpu->getSPRG1()) << "\n";
     }
     result.final = vm.getPPC64RegisterView();
+    result.finalInterrupts = vm.getPPC64InterruptSnapshot();
+    result.finalCycles = vm.getCyclesExecuted();
+    result.finalTimebase = vm.getPPC64Timebase();
     result.finalSprg1 = result.final.sprg1;
     result.finalRam = fingerprintRam(*memory);
     result.fdtMatches = result.fdtMatches && vm.getPPC64FDT() == referenceFdt;

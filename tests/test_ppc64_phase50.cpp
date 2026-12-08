@@ -765,6 +765,7 @@ void testAuthenticLinuxExtsh50() {
 
 } // namespace
 
+#ifndef PPC64_PHASE50_EMBEDDED
 int main() {
     const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::system_clock::now().time_since_epoch()).count();
@@ -796,3 +797,4 @@ int main() {
     std::printf("artifact_directory=%s\n", runDirectory.string().c_str());
     return failures == 0 ? 0 : 1;
 }
+#endif

@@ -1678,6 +1678,26 @@ endif()
 add_test(NAME PPC64Phase50Tests COMMAND test_ppc64_phase50)
 set_tests_properties(PPC64Phase50Tests PROPERTIES TIMEOUT 3600)
 
+# Authentic Linux continuation beyond the Phase 50 BCLR budget boundary.
+add_executable(test_ppc64_phase51
+    tests/test_ppc64_phase51.cpp
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+if(WIN32)
+    target_link_libraries(test_ppc64_phase51 PRIVATE ws2_32)
+endif()
+target_compile_definitions(test_ppc64_phase51 PRIVATE
+    PPC64_PHASE33_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+)
+if(MSVC)
+    target_compile_options(test_ppc64_phase51 PRIVATE /W4)
+else()
+    target_compile_options(test_ppc64_phase51 PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME PPC64Phase51Tests COMMAND test_ppc64_phase51)
+set_tests_properties(PPC64Phase51Tests PROPERTIES TIMEOUT 3600)
+
 # Hosted PPC64 console demonstration; consumes real stdio through the bridge.
 add_executable(ppc64_console_demo
     tools/ppc64_console_demo.cpp
