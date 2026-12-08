@@ -969,6 +969,23 @@ else()
     target_compile_options(test_riscv_dual_uart_plic PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+# RISCV-31 isolates one-byte UART RX overrun, guest RBR/LSR behavior, and
+# UART0/UART1 source independence in a small production CPU/device regression.
+add_executable(test_riscv_uart_rx_overrun
+    tests/test_riscv_uart_rx_overrun.cpp
+    src/riscv/riscv_cpu.cpp
+    src/riscv/riscv_mmu.cpp
+    src/decoder/riscv_decoder.cpp
+)
+add_test(NAME RiscVUartRxOverrunTests
+         COMMAND test_riscv_uart_rx_overrun
+                 "${GUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT}/uart-controls/$<CONFIG>/riscv31-uart-rx-overrun.json")
+if(MSVC)
+    target_compile_options(test_riscv_uart_rx_overrun PRIVATE /W4)
+else()
+    target_compile_options(test_riscv_uart_rx_overrun PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 # RISCV-13 simultaneous OpenSBI TIME, PLIC and independent UART interrupts.
 set(RISCV_MIXED_INTERRUPT_FIXTURE_DIR
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/riscv_opensbi_mixed_interrupts)
@@ -1503,6 +1520,38 @@ add_test(NAME RiscVLinuxSerialFixtureContractTests
                  ${RISCV_LINUX_SERIAL_INPUT_DIR}/initramfs.cpio
                  ${RISCV_LINUX_SERIAL_INPUT_DIR}/initramfs-manifest.json)
 
+# RISCV-31 keeps the accepted RISCV-30 fixture and outputs separate while the
+# same Linux continuation harness records canonical read and buffer boundaries.
+set(RISCV_LINUX_TTY_INPUT_DIR
+    "E:/CodexArtifacts/guideXOS_Hypervisor/phase-riscv31-artifacts/inputs"
+    CACHE PATH "Path to the reproducibly generated RISCV-31 TTY fixture")
+add_executable(test_riscv_linux_tty_robustness
+    tests/test_riscv_linux_initramfs_userspace.cpp
+    src/riscv/riscv_initramfs_contract.cpp
+    ${RISCV_LINUX_TEST_SOURCES})
+target_compile_definitions(test_riscv_linux_tty_robustness
+    PRIVATE RISCV30_SERIAL_INTERACTION=1 RISCV31_TTY_ROBUSTNESS=1
+            RISCV_LINUX_STARTUP_CONTINUATION=1 RISCV_LINUX_CONSOLE_CONTINUATION=1)
+target_link_libraries(test_riscv_linux_tty_robustness PRIVATE bcrypt)
+add_test(NAME RiscVLinuxTtyRobustnessTests
+         COMMAND test_riscv_linux_tty_robustness
+                 ${RISCV_OPENSBI_FW_BIN_COPY}
+                 ${RISCV_OPENSBI_FW_ELF_COPY}
+                 ${RISCV_LINUX_IMAGE_PATH}
+                 ${RISCV_LINUX_MANIFEST_COPY}
+                 ${RISCV_LINUX_CONFIG_PATH}
+                 ${RISCV_LINUX_VMLINUX_PATH}
+                 ${RISCV_LINUX_TTY_INPUT_DIR}/initramfs.cpio
+                 ${RISCV_LINUX_TTY_INPUT_DIR}/init.elf
+                 ${RISCV_LINUX_TTY_INPUT_DIR}/platform-initramfs.dtb
+                 "${GUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT}/RISCV31/$<CONFIG>")
+add_test(NAME RiscVLinuxTtyRobustnessFixtureContractTests
+         COMMAND Python3::Interpreter
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/riscv_linux_tty_robustness/test_fixture_contract.py
+                 ${RISCV_LINUX_TTY_INPUT_DIR}/init.elf
+                 ${RISCV_LINUX_TTY_INPUT_DIR}/initramfs.cpio
+                 ${RISCV_LINUX_TTY_INPUT_DIR}/initramfs-manifest.json)
+
 foreach(riscv18_target IN ITEMS test_riscv_linux_image_loader
                                 test_riscv_linux_image_entry
                                 test_riscv_linux_startup_continuation
@@ -1518,6 +1567,12 @@ foreach(riscv18_target IN ITEMS test_riscv_linux_image_loader
         target_compile_options(${riscv18_target} PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 endforeach()
+
+if(MSVC)
+    target_compile_options(test_riscv_linux_tty_robustness PRIVATE /W4)
+else()
+    target_compile_options(test_riscv_linux_tty_robustness PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 
 if(MSVC)
     target_compile_options(test_riscv_linux_initramfs_userspace PRIVATE /W4)

@@ -82,8 +82,10 @@ bool LinuxValidatePlatformFdt(const std::vector<uint8_t>& bytes,
         tree, "/", "compatible", "guidexos,riscv29-linux-process-repeat");
     const bool phase30Profile = LinuxFdtString(
         tree, "/", "compatible", "guidexos,riscv30-linux-serial-interaction");
+    const bool phase31Profile = LinuxFdtString(
+        tree, "/", "compatible", "guidexos,riscv31-linux-tty-robustness");
     if (!phase25Profile && !phase26Profile && !phase27Profile &&
-        !phase29Profile && !phase30Profile) {
+        !phase29Profile && !phase30Profile && !phase31Profile) {
         return fail("root compatible does not identify a supported Linux boot profile");
     }
     if (!LinuxFdtU32(tree, "/", "#address-cells", 2) ||
@@ -147,7 +149,8 @@ bool LinuxValidatePlatformFdt(const std::vector<uint8_t>& bytes,
         tree, "/chosen", "linux,initrd-start");
     const bool hasInitrdEnd = LinuxFdtNodeHasProperty(
         tree, "/chosen", "linux,initrd-end");
-    if (phase26Profile || phase27Profile || phase29Profile || phase30Profile) {
+    if (phase26Profile || phase27Profile || phase29Profile || phase30Profile ||
+        phase31Profile) {
         const auto* initrdStart = Property(tree, "/chosen", "linux,initrd-start");
         const auto* initrdEnd = Property(tree, "/chosen", "linux,initrd-end");
         if (initrdStart == nullptr || initrdStart->size() != 8 ||

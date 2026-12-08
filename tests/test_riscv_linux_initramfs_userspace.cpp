@@ -27,7 +27,23 @@ constexpr uint64_t kMachineModeRetirementCeiling = 8000000ULL;
 constexpr uint64_t kHandlerLifetimeCeiling = 40000000ULL;
 constexpr size_t kSerialDeviceEventCeiling = 8192;
 constexpr uint64_t kSerialInputByteCeiling = 256;
-constexpr uint64_t kSerialCommandCeiling = 5;
+#if defined(RISCV31_TTY_ROBUSTNESS)
+constexpr size_t kSerialCommandCeiling = 7;
+constexpr uint64_t kPartialLineWaitMinimumRetirements = 4096ULL;
+constexpr uint64_t kPartialLineWaitStepCallCeiling = 200000ULL;
+constexpr std::string_view kArtifactPrefix = "riscv31";
+constexpr std::string_view kReadEcallSymbol = "riscv31_read_ecall";
+constexpr std::string_view kReadResumeSymbol = "riscv31_read_resume";
+constexpr std::string_view kWriteEcallSymbol = "riscv31_response_write_ecall";
+constexpr std::string_view kQuitYieldSymbol = "riscv31_quit_yield_loop";
+#else
+constexpr size_t kSerialCommandCeiling = 5;
+constexpr std::string_view kArtifactPrefix = "riscv30";
+constexpr std::string_view kReadEcallSymbol = "riscv30_read_ecall";
+constexpr std::string_view kReadResumeSymbol = "riscv30_read_resume";
+constexpr std::string_view kWriteEcallSymbol = "riscv30_response_write_ecall";
+constexpr std::string_view kQuitYieldSymbol = "riscv30_quit_yield_loop";
+#endif
 constexpr uint64_t kSerialConsoleByteCeiling = 32768;
 constexpr uint64_t kSerialSchedulerEventCeiling = 256;
 constexpr uint64_t kSerialTimerEventCeiling = 4096;
@@ -36,14 +52,6 @@ constexpr size_t kArchitecturalStateEntryCeiling = 32768;
 constexpr char kSerialPath[] = "/dev/ttyS0";
 constexpr char kProofMessage[] =
     "guideXOS RISCV-26: authentic U-mode /init reached";
-constexpr std::array<std::string_view, 5> kSerialCommands{{
-    "ping", "status", "echo hello", "unrecognized", "quit"}};
-constexpr std::array<std::string_view, 5> kSerialResponses{{
-    "pong\n", "status:pid=1\n", "hello\n", "unknown command\n",
-    "quit acknowledged\n"}};
-constexpr std::array<std::string_view, 5> kSerialParserLabels{{
-    "riscv30_command_ping", "riscv30_command_status", "riscv30_command_echo",
-    "riscv30_command_unknown", "riscv30_command_quit"}};
 
 struct InitramfsSyscallEvidence {
     uint64_t number = 0;
@@ -72,6 +80,7 @@ struct SerialStimulusEvent {
     size_t byteIndex = 0;
     uint8_t byte = 0;
     uint64_t retired = 0;
+    uint64_t stepCalls = 0;
     uint64_t pc = 0;
     PrivilegeMode privilege = PrivilegeMode::Machine;
     bool readyBefore = false;
@@ -100,10 +109,14 @@ struct SerialCommandEvent {
     size_t commandIndex = 0;
     std::string command;
     std::string inputLine;
+    std::string expectedReadBuffer;
+    std::string parserLabel;
     std::string actualReadBuffer;
+    std::string adjacentSentinel;
     uint64_t readSyscall = UINT64_MAX;
     uint64_t readEcallPc = 0;
     uint64_t readSretPc = 0;
+    uint64_t readReturnedRetired = 0;
     uint64_t readReturnValue = UINT64_MAX;
     uint64_t parserPc = 0;
     uint64_t writeSyscall = UINT64_MAX;
@@ -119,11 +132,55 @@ struct SerialCommandEvent {
     bool ttyReadDispatchObserved = false;
     bool ttyEchoObserved = false;
     bool parserInstructionObserved = false;
+    bool parserExpected = false;
+    bool sentinelValid = true;
     bool userReadBufferValid = false;
     bool userBufferTranslationUserWritable = false;
     bool guestWriteBufferValid = false;
     bool txProvenanceValid = false;
 };
+
+struct SerialCaseDefinition {
+    std::string command;
+    std::string inputLine;
+    std::string expectedReadBuffer;
+    std::string expectedResponse;
+    std::string parserLabel;
+};
+
+std::vector<SerialCaseDefinition> MakeSerialCases() {
+#if defined(RISCV31_TTY_ROBUSTNESS)
+    const std::string exactFit = std::string(63, 'x') + "\n";
+    const std::string overlong = std::string("ping") + std::string(66, 'x') + "\n";
+    return {
+        {"partial recognized command", "ping\n", "ping\n", "pong\n",
+            "riscv31_command_ping"},
+        {"empty line", "\n", "\n", "unknown command\n",
+            "riscv31_command_unknown"},
+        {"63 data bytes plus LF", exactFit, exactFit, "unknown command\n",
+            "riscv31_command_unknown"},
+        {"overlong line prefix", overlong, overlong.substr(0, 64), "", ""},
+        {"overlong buffered suffix", "", overlong.substr(64), "unknown command\n",
+            "riscv31_command_unknown"},
+        {"ping recovery", "ping\n", "ping\n", "pong\n",
+            "riscv31_command_ping"},
+        {"quit", "quit\n", "quit\n", "quit acknowledged\n",
+            "riscv31_command_quit"},
+    };
+#else
+    return {
+        {"ping", "ping\n", "ping\n", "pong\n", "riscv30_command_ping"},
+        {"status", "status\n", "status\n", "status:pid=1\n",
+            "riscv30_command_status"},
+        {"echo hello", "echo hello\n", "echo hello\n", "hello\n",
+            "riscv30_command_echo"},
+        {"unrecognized", "unrecognized\n", "unrecognized\n",
+            "unknown command\n", "riscv30_command_unknown"},
+        {"quit", "quit\n", "quit\n", "quit acknowledged\n",
+            "riscv30_command_quit"},
+    };
+#endif
+}
 
 struct SerialUserWriteEvent {
     uint64_t syscallIndex = UINT64_MAX;
@@ -172,13 +229,25 @@ bool WriteText(const std::filesystem::path& path, const std::string& text) {
     return output.good();
 }
 
-bool ReadUserBytes(const RV64CPU& cpu, uint64_t address, size_t size,
-                   std::vector<uint8_t>& bytes) {
+bool ReadUserBytesWithPrivilege(const RV64CPU& cpu, uint64_t address,
+                                size_t size, PrivilegeMode privilege,
+                                std::vector<uint8_t>& bytes) {
     const auto translated = cpu.mmu()->inspectTranslationReadOnly(
-        address, size, AccessType::Load, cpu.privilege(), false);
+        address, size, AccessType::Load, privilege, false);
     if (!translated.ok) return false;
     bytes.assign(size, 0);
     return cpu.readPhysical(translated.paddr, bytes.data(), bytes.size());
+}
+
+bool ReadUserBytes(const RV64CPU& cpu, uint64_t address, size_t size,
+                   std::vector<uint8_t>& bytes) {
+    return ReadUserBytesWithPrivilege(cpu, address, size, cpu.privilege(), bytes);
+}
+
+bool ReadUserBytesAsUser(const RV64CPU& cpu, uint64_t address, size_t size,
+                         std::vector<uint8_t>& bytes) {
+    return ReadUserBytesWithPrivilege(cpu, address, size, PrivilegeMode::User,
+                                      bytes);
 }
 
 std::string UartConsoleText(std::string_view userText) {
@@ -568,6 +637,8 @@ int RunInitramfsUserspace(int argc, char** argv) {
 #if defined(RISCV30_SERIAL_INTERACTION)
     const uint64_t readDispatchPc = Symbol(symbols, "__riscv_sys_read");
     const uint64_t nttyReadPc = Symbol(symbols, "n_tty_read");
+    const uint64_t nttyReceiveBufPc = Symbol(symbols, "n_tty_receive_buf_common");
+    const uint64_t ttyFlipBufferPushPc = Symbol(symbols, "tty_flip_buffer_push");
     const uint64_t schedulePc = Symbol(symbols, "schedule");
     const uint64_t alternateSchedulePc = Symbol(symbols, "__schedule");
     const bool scheduleSymbolAvailable = schedulePc != 0 || alternateSchedulePc != 0;
@@ -580,12 +651,16 @@ int RunInitramfsUserspace(int argc, char** argv) {
     std::vector<SerialDeviceEvent> serialPlicEvents;
     std::vector<SerialCommandEvent> serialCommands;
     std::vector<SerialUserWriteEvent> serialUserWrites;
-    for (size_t index = 0; index < kSerialCommands.size(); ++index) {
+    const auto serialCases = MakeSerialCases();
+    for (size_t index = 0; index < serialCases.size(); ++index) {
         SerialCommandEvent event;
         event.commandIndex = index;
-        event.command = std::string(kSerialCommands[index]);
-        event.inputLine = event.command + "\n";
-        event.expectedResponse = std::string(kSerialResponses[index]);
+        event.command = serialCases[index].command;
+        event.inputLine = serialCases[index].inputLine;
+        event.expectedReadBuffer = serialCases[index].expectedReadBuffer;
+        event.expectedResponse = serialCases[index].expectedResponse;
+        event.parserLabel = serialCases[index].parserLabel;
+        event.parserExpected = !event.parserLabel.empty();
         serialCommands.push_back(std::move(event));
     }
     uint64_t serialAcceptedBytes = 0;
@@ -599,6 +674,8 @@ int RunInitramfsUserspace(int argc, char** argv) {
     uint64_t serialIirReceiveIdentifications = 0;
     uint64_t serialIerReceiveEnableWrites = 0;
     uint64_t serialSchedulerEntries = 0;
+    uint64_t serialNttyReceiveCalls = 0;
+    uint64_t serialTtyFlipBufferPushCalls = 0;
     uint64_t serialTimerInterrupts = 0;
     uint64_t serialMmioSequence = cpu.machineMmioEventSequence();
     size_t serialReadCallsStarted = 0;
@@ -609,6 +686,23 @@ int RunInitramfsUserspace(int argc, char** argv) {
     bool serialNttyReadEntered = false;
     bool serialScheduleAfterRead = false;
     bool serialLineNewlineInjected = false;
+#if defined(RISCV31_TTY_ROBUSTNESS)
+    bool serialPartialWaitStarted = false;
+    bool serialPartialWaitCompleted = false;
+    bool serialPartialCanonicalReadPending = false;
+    bool serialPartialNoResponse = false;
+    bool serialPartialBufferUnchanged = false;
+    bool serialPartialTtyReceiveObserved = false;
+    bool serialPartialEchoObserved = false;
+    bool serialPartialWfiObserved = false;
+    uint64_t serialPartialWaitStartRetired = 0;
+    uint64_t serialPartialWaitEndRetired = 0;
+    uint64_t serialPartialWaitStartStepCalls = 0;
+    uint64_t serialPartialWaitEndStepCalls = 0;
+    uint64_t serialPartialOutputStart = 0;
+    uint64_t serialPartialPc = 0;
+    uint64_t serialPartialReadReturnCount = 0;
+#endif
     bool serialQuitYieldReturned = false;
     bool serialLastPlicOutput = false;
     bool serialLastPlicPending = false;
@@ -765,14 +859,13 @@ int RunInitramfsUserspace(int argc, char** argv) {
         }
 #if defined(RISCV30_SERIAL_INTERACTION)
         if (before == PrivilegeMode::User) {
-            for (size_t index = 0; index < kSerialParserLabels.size(); ++index) {
-                const auto symbol = serialUserSymbols.find(
-                    std::string(kSerialParserLabels[index]));
-                if (symbol == serialUserSymbols.end() || pc != symbol->second ||
-                    serialReadCallsReturned == 0) continue;
-                const size_t commandIndex = serialReadCallsReturned - 1;
-                if (commandIndex < serialCommands.size()) {
-                    auto& command = serialCommands[commandIndex];
+            const size_t commandIndex = serialReadCallsReturned == 0
+                ? SIZE_MAX : serialReadCallsReturned - 1;
+            if (commandIndex < serialCommands.size()) {
+                auto& command = serialCommands[commandIndex];
+                const auto symbol = serialUserSymbols.find(command.parserLabel);
+                if (command.parserExpected && symbol != serialUserSymbols.end() &&
+                    pc == symbol->second) {
                     command.parserPc = pc;
                     command.parserInstructionObserved = true;
                 }
@@ -790,6 +883,12 @@ int RunInitramfsUserspace(int argc, char** argv) {
         }
 
         if (before == PrivilegeMode::Supervisor) {
+#if defined(RISCV30_SERIAL_INTERACTION)
+            if (nttyReceiveBufPc != 0 && pc == nttyReceiveBufPc)
+                ++serialNttyReceiveCalls;
+            if (ttyFlipBufferPushPc != 0 && pc == ttyFlipBufferPushPc)
+                ++serialTtyFlipBufferPushCalls;
+#endif
             if (pc == memblockReservePc &&
                 beforeA0 == expectedReservationStart &&
                 beforeA1 == expectedReservationSize) {
@@ -851,11 +950,36 @@ int RunInitramfsUserspace(int argc, char** argv) {
 #if defined(RISCV30_SERIAL_INTERACTION)
         const bool guestWaitingForSerialLine = scheduleSymbolAvailable
             ? serialScheduleAfterRead : serialNttyReadEntered;
+#if defined(RISCV31_TTY_ROBUSTNESS)
+        if (serialPartialWaitStarted && !serialPartialWaitCompleted &&
+            serialReadCallsReturned != 0) {
+            frontier = "canonical_read_returned_before_lf";
+            frontierDetail = "Linux returned the partial ping read before the host injected LF";
+            frontierPc = cpu.getPC();
+            frontierPrivilege = cpu.privilege();
+            captureCurrentFrontier();
+            break;
+        }
+#endif
+        bool serialPartialPauseAllowsInjection = true;
+#if defined(RISCV31_TTY_ROBUSTNESS)
+        if (serialActiveCommand == 0 && serialByteIndex == 4 &&
+            serialInFlightStimulus == SIZE_MAX && !serialPartialWaitCompleted) {
+            if (!serialPartialWaitStarted) {
+                serialPartialWaitStarted = true;
+                serialPartialWaitStartRetired = retired;
+                serialPartialWaitStartStepCalls = stepCalls;
+                serialPartialPauseAllowsInjection = false;
+            }
+            serialPartialPauseAllowsInjection = false;
+        }
+#endif
         if (serialActiveCommand < serialCommands.size() &&
             activeCallIndex != UINT64_MAX && activeCallIndex < syscalls.size() &&
             syscalls[static_cast<size_t>(activeCallIndex)].number == 63 &&
             serialNttyReadEntered && guestWaitingForSerialLine &&
             serialInFlightStimulus == SIZE_MAX && !serialLineNewlineInjected &&
+            serialPartialPauseAllowsInjection &&
             serialByteIndex < serialCommands[serialActiveCommand].inputLine.size() &&
             serialStimulus.size() < kSerialInputByteCeiling &&
             !cpu.machineUartReceiveDataReady()) {
@@ -867,9 +991,15 @@ int RunInitramfsUserspace(int argc, char** argv) {
             event.byteIndex = serialByteIndex;
             event.byte = byte;
             event.retired = retired;
+            event.stepCalls = stepCalls;
             event.pc = cpu.getPC();
             event.privilege = cpu.privilege();
             event.readyBefore = cpu.machineUartReceiveDataReady();
+#if defined(RISCV31_TTY_ROBUSTNESS)
+            if (event.commandIndex == 0 && event.byteIndex == 0) {
+                serialPartialOutputStart = cpu.machineUartOutput().size();
+            }
+#endif
             event.accepted = cpu.injectMachineUartReceiveByte(byte);
             event.readyAfter = cpu.machineUartReceiveDataReady();
             event.overrunAfter = cpu.machineUartReceiveOverrun();
@@ -894,6 +1024,18 @@ int RunInitramfsUserspace(int argc, char** argv) {
         }
 #endif
 
+#if defined(RISCV31_TTY_ROBUSTNESS)
+        if (serialPartialWaitStarted && !serialPartialWaitCompleted &&
+            stepCalls - serialPartialWaitStartStepCalls >=
+                kPartialLineWaitStepCallCeiling) {
+            frontier = "canonical_partial_wait_step_ceiling";
+            frontierDetail = "canonical partial-line wait did not reach an observable WFI within its bounded step-call window";
+            frontierPc = cpu.getPC();
+            frontierPrivilege = cpu.privilege();
+            captureCurrentFrontier();
+            break;
+        }
+#endif
         bool returnedToUserThisStep = false;
         size_t returnedCallIndexThisStep = SIZE_MAX;
         const StepResult step = cpu.step();
@@ -936,7 +1078,9 @@ int RunInitramfsUserspace(int argc, char** argv) {
                         if (serialReadCallsReturned != 0) {
                             const size_t commandIndex = serialReadCallsReturned - 1;
                             if (commandIndex < serialCommands.size() &&
-                                call.userBuffer == kSerialResponses[commandIndex]) {
+                                !serialCommands[commandIndex].expectedResponse.empty() &&
+                                call.userBuffer ==
+                                    serialCommands[commandIndex].expectedResponse) {
                                 auto& command = serialCommands[commandIndex];
                                 command.writeSyscall = returningCallIndex;
                                 command.writeEcallPc = call.ecallPc;
@@ -969,8 +1113,24 @@ int RunInitramfsUserspace(int argc, char** argv) {
                     command.readSyscall = returningCallIndex;
                     command.readEcallPc = call.ecallPc;
                     command.readSretPc = call.sretPc;
+                    command.readReturnedRetired = retired;
                     command.readReturnValue = call.returnValue;
                     command.actualReadBuffer = call.returnedInput;
+#if defined(RISCV31_TTY_ROBUSTNESS)
+                    std::vector<uint8_t> bufferAndSentinel;
+                    command.sentinelValid = ReadUserBytes(
+                        cpu, call.arguments[1], 80, bufferAndSentinel) &&
+                        bufferAndSentinel.size() == 80;
+                    if (command.sentinelValid) {
+                        command.adjacentSentinel.assign(
+                            bufferAndSentinel.begin() + 64,
+                            bufferAndSentinel.end());
+                        command.sentinelValid = std::all_of(
+                            command.adjacentSentinel.begin(),
+                            command.adjacentSentinel.end(),
+                            [](unsigned char byte) { return byte == 0; });
+                    }
+#endif
                     const auto bufferTranslation = cpu.translateStore(
                         call.arguments[1], std::max<size_t>(actualSize, 1));
                     const auto bufferWalk = CapturePageWalk(cpu, call.arguments[1]);
@@ -978,8 +1138,8 @@ int RunInitramfsUserspace(int argc, char** argv) {
                         !bufferWalk.empty() && bufferWalk.back().readable &&
                         (bufferWalk.back().pte & 0x15ULL) == 0x15ULL;
                     command.userReadBufferValid = call.returnedInputReadable &&
-                        call.returnValue == command.inputLine.size() &&
-                        call.returnedInput == command.inputLine;
+                        call.returnValue == command.expectedReadBuffer.size() &&
+                        call.returnedInput == command.expectedReadBuffer;
                     ++serialReadCallsReturned;
                     serialActiveCommand = SIZE_MAX;
                     serialNttyReadEntered = false;
@@ -988,7 +1148,7 @@ int RunInitramfsUserspace(int argc, char** argv) {
                     serialLineNewlineInjected = false;
                 }
                 if (call.number == 124 && serialReadCallsReturned ==
-                    kSerialCommands.size()) {
+                    serialCommands.size()) {
                     serialQuitYieldReturned = call.returnValue == 0 &&
                         call.returnPc != 0 && serialPid == 1;
                 }
@@ -1051,6 +1211,46 @@ int RunInitramfsUserspace(int argc, char** argv) {
                 }
             }
         } else if (step.outcome == StepOutcome::Waiting) {
+#if defined(RISCV31_TTY_ROBUSTNESS)
+            const bool expectedPartialCanonicalWait = serialPartialWaitStarted &&
+                !serialPartialWaitCompleted && serialActiveCommand == 0 &&
+                serialByteIndex == 4 && serialInFlightStimulus == SIZE_MAX &&
+                serialReadCallsStarted == 1 && serialReadCallsReturned == 0 &&
+                activeCallIndex != UINT64_MAX && activeCallIndex < syscalls.size() &&
+                syscalls[static_cast<size_t>(activeCallIndex)].number == 63 &&
+                !syscalls[static_cast<size_t>(activeCallIndex)].returnedToUser &&
+                serialNttyReadEntered && serialScheduleAfterRead &&
+                before == PrivilegeMode::Supervisor;
+            if (expectedPartialCanonicalWait) {
+                serialPartialWfiObserved = true;
+                serialPartialReadReturnCount = serialReadCallsReturned;
+                serialPartialWaitEndRetired = retired;
+                serialPartialWaitEndStepCalls = stepCalls;
+                serialPartialPc = step.pc;
+                serialPartialCanonicalReadPending = true;
+                serialPartialNoResponse = std::none_of(
+                    serialUserWrites.begin(), serialUserWrites.end(),
+                    [](const SerialUserWriteEvent& write) {
+                        return write.kind == "userspace_write";
+                    });
+                serialPartialTtyReceiveObserved = serialNttyReceiveCalls > 0 &&
+                    serialTtyFlipBufferPushCalls > 0;
+                const std::string pendingOutput = cpu.machineUartOutput().substr(
+                    static_cast<size_t>(serialPartialOutputStart));
+                serialPartialEchoObserved = pendingOutput.find("ping") !=
+                    std::string::npos && pendingOutput.find("pong\n") ==
+                    std::string::npos;
+                std::vector<uint8_t> pendingUserBuffer;
+                const auto* pendingRead =
+                    &syscalls[static_cast<size_t>(activeCallIndex)];
+                serialPartialBufferUnchanged = ReadUserBytesAsUser(
+                    cpu, pendingRead->arguments[1], 64, pendingUserBuffer) &&
+                    std::all_of(pendingUserBuffer.begin(), pendingUserBuffer.end(),
+                        [](uint8_t byte) { return byte == 0; });
+                serialPartialWaitCompleted = true;
+                continue;
+            }
+#endif
             frontier = "persistent_wait";
             frontierDetail = "Linux hart entered WFI with no locally enabled pending interrupt";
             captureFrontierState(step.pc, before, step);
@@ -1451,15 +1651,20 @@ int RunInitramfsUserspace(int argc, char** argv) {
     };
     const auto* serialGetpid = findSyscall(172);
     const auto* serialOpen = findSyscall(56);
-    const uint64_t expectedReadPc = serialUserSymbols.contains("riscv30_read_ecall")
-        ? serialUserSymbols.at("riscv30_read_ecall") : 0;
-    const uint64_t expectedReadResumePc = serialUserSymbols.contains("riscv30_read_resume")
-        ? serialUserSymbols.at("riscv30_read_resume") : 0;
-    const uint64_t expectedWritePc = serialUserSymbols.contains("riscv30_response_write_ecall")
-        ? serialUserSymbols.at("riscv30_response_write_ecall") : 0;
+    const uint64_t expectedReadPc = serialUserSymbols.contains(std::string(kReadEcallSymbol))
+        ? serialUserSymbols.at(std::string(kReadEcallSymbol)) : 0;
+    const uint64_t expectedReadResumePc = serialUserSymbols.contains(
+        std::string(kReadResumeSymbol))
+        ? serialUserSymbols.at(std::string(kReadResumeSymbol)) : 0;
+    const uint64_t expectedWritePc = serialUserSymbols.contains(
+        std::string(kWriteEcallSymbol))
+        ? serialUserSymbols.at(std::string(kWriteEcallSymbol)) : 0;
+    const size_t readsExpectedToBlock = static_cast<size_t>(std::count_if(
+        serialCommands.begin(), serialCommands.end(),
+        [](const SerialCommandEvent& command) { return !command.inputLine.empty(); }));
     bool readSyscallsValid = serialReadCallsStarted == kSerialCommandCeiling &&
         serialReadCallsReturned == kSerialCommandCeiling && readDispatchPc != 0 &&
-        nttyReadPc != 0 && serialSchedulerEntries >= kSerialCommandCeiling;
+        nttyReadPc != 0 && serialSchedulerEntries >= readsExpectedToBlock;
     bool commandParsingValid = serialCommands.size() == kSerialCommandCeiling;
     bool responseSyscallsValid = serialCommands.size() == kSerialCommandCeiling;
     for (auto& command : serialCommands) {
@@ -1474,26 +1679,41 @@ int RunInitramfsUserspace(int argc, char** argv) {
             command.userReadBufferValid && command.ttyReadDispatchObserved &&
             command.readEcallPc == expectedReadPc &&
             command.readSretPc != 0 && read->returnPc == expectedReadResumePc &&
-            command.readReturnValue == command.inputLine.size() &&
-            command.actualReadBuffer == command.inputLine;
-        const auto label = serialUserSymbols.find(
-            std::string(kSerialParserLabels[command.commandIndex]));
-        commandParsingValid = commandParsingValid && label != serialUserSymbols.end() &&
-            command.parserInstructionObserved && command.parserPc == label->second;
+            command.readReturnValue == command.expectedReadBuffer.size() &&
+            command.actualReadBuffer == command.expectedReadBuffer;
+        if (command.parserExpected) {
+            const auto label = serialUserSymbols.find(command.parserLabel);
+            commandParsingValid = commandParsingValid &&
+                label != serialUserSymbols.end() &&
+                command.parserInstructionObserved && command.parserPc == label->second;
+        } else {
+            commandParsingValid = commandParsingValid &&
+                !command.parserInstructionObserved;
+        }
         const auto* write = syscallAt(command.writeSyscall);
-        responseSyscallsValid = responseSyscallsValid && write != nullptr &&
-            write->number == 64 && write->trapDeliveredToSupervisor &&
-            write->returnedToUser && write->dispatchPc == writeDispatchPc &&
-            write->dispatchSymbol == "__riscv_sys_write" &&
-            write->arguments[0] == serialFd &&
-            write->arguments[2] == command.expectedResponse.size() &&
-            write->bufferReadMatches && command.guestWriteBufferValid &&
-            write->userBuffer == command.expectedResponse &&
-            write->returnValue == command.expectedResponse.size() &&
-            command.writeEcallPc == expectedWritePc &&
-            command.userWriteBuffer == command.expectedResponse &&
-            command.transmittedBytes == UartConsoleText(command.expectedResponse) &&
-            command.txProvenanceValid;
+        if (!command.expectedResponse.empty()) {
+            responseSyscallsValid = responseSyscallsValid && write != nullptr &&
+                write->number == 64 && write->trapDeliveredToSupervisor &&
+                write->returnedToUser && write->dispatchPc == writeDispatchPc &&
+                write->dispatchSymbol == "__riscv_sys_write" &&
+                write->arguments[0] == serialFd &&
+                write->arguments[2] == command.expectedResponse.size() &&
+                write->bufferReadMatches && command.guestWriteBufferValid &&
+                write->userBuffer == command.expectedResponse &&
+                write->returnValue == command.expectedResponse.size() &&
+                command.writeEcallPc == expectedWritePc &&
+                command.userWriteBuffer == command.expectedResponse &&
+                command.transmittedBytes == UartConsoleText(command.expectedResponse) &&
+                command.txProvenanceValid;
+        } else {
+            responseSyscallsValid = responseSyscallsValid &&
+                command.writeSyscall == UINT64_MAX &&
+                command.userWriteBuffer.empty();
+        }
+#if defined(RISCV31_TTY_ROBUSTNESS)
+        if (command.readReturnValue != UINT64_MAX)
+            responseSyscallsValid = responseSyscallsValid && command.sentinelValid;
+#endif
     }
     const bool getpidValid = serialGetpid != nullptr &&
         serialGetpid->trapDeliveredToSupervisor && serialGetpid->returnedToUser &&
@@ -1520,8 +1740,8 @@ int RunInitramfsUserspace(int argc, char** argv) {
             });
         return found == syscalls.end() ? nullptr : &*found;
     }();
-    const uint64_t quitYieldPc = serialUserSymbols.contains("riscv30_quit_yield_loop")
-        ? serialUserSymbols.at("riscv30_quit_yield_loop") : 0;
+    const uint64_t quitYieldPc = serialUserSymbols.contains(std::string(kQuitYieldSymbol))
+        ? serialUserSymbols.at(std::string(kQuitYieldSymbol)) : 0;
     const bool pid1RemainedAlive = serialQuitYieldReturned && finalYield != nullptr &&
         finalYield->trapDeliveredToSupervisor && finalYield->returnValue == 0 &&
         finalYield->returnPc >= quitYieldPc && finalYield->returnPc < quitYieldPc + 16 &&
@@ -1569,39 +1789,131 @@ int RunInitramfsUserspace(int argc, char** argv) {
         command.txBytesWithMmio = found == serialUserWrites.end() ? 0 :
             found->txBytesWithMmio;
     }
+    const size_t expectedResponseCount = static_cast<size_t>(std::count_if(
+        serialCommands.begin(), serialCommands.end(),
+        [](const SerialCommandEvent& command) {
+            return !command.expectedResponse.empty();
+        }));
+    const size_t actualPromptCount = static_cast<size_t>(std::count_if(
+        serialUserWrites.begin(), serialUserWrites.end(),
+        [](const SerialUserWriteEvent& event) {
+            return event.kind == "userspace_prompt" && event.userBuffer == "guideXOS> ";
+        }));
+    const size_t actualResponseCount = static_cast<size_t>(std::count_if(
+        serialUserWrites.begin(), serialUserWrites.end(),
+        [](const SerialUserWriteEvent& event) {
+            return event.kind == "userspace_write";
+        }));
     const bool writeProvenanceValid = everyUserWriteHasTxProvenance &&
-        serialUserWrites.size() == 2 * kSerialCommandCeiling &&
-        std::count_if(serialUserWrites.begin(), serialUserWrites.end(),
-            [](const SerialUserWriteEvent& event) {
-                return event.kind == "userspace_prompt" && event.userBuffer == "guideXOS> ";
-            }) == static_cast<std::ptrdiff_t>(kSerialCommandCeiling);
+        serialUserWrites.size() == serialCommands.size() + expectedResponseCount &&
+        actualPromptCount == serialCommands.size() &&
+        actualResponseCount == expectedResponseCount;
     bool ttyEchoValid = true;
     uint64_t ttyEchoBytes = 0;
+    std::vector<const SerialUserWriteEvent*> promptEvents;
+    for (const auto& event : serialUserWrites) {
+        if (event.kind == "userspace_prompt") promptEvents.push_back(&event);
+    }
+    ttyEchoValid = promptEvents.size() == serialCommands.size();
     for (size_t index = 0; index < serialCommands.size(); ++index) {
         auto& command = serialCommands[index];
-        if (index * 2 + 1 >= serialUserWrites.size()) {
+        if (command.inputLine.empty()) continue;
+        if (index >= promptEvents.size()) {
             ttyEchoValid = false;
             continue;
         }
-        const auto& prompt = serialUserWrites[index * 2];
-        const auto& response = serialUserWrites[index * 2 + 1];
+        const auto& prompt = *promptEvents[index];
         const std::string echo = UartConsoleText(command.inputLine);
+        size_t rangeEnd = cpu.machineUartOutput().size();
+        if (index + 1 < promptEvents.size())
+            rangeEnd = static_cast<size_t>(promptEvents[index + 1]->outputStart);
+        const auto* response = syscallAt(command.writeSyscall);
+        if (response != nullptr && response->number == 64 &&
+            response->outputStart != UINT64_MAX) {
+            rangeEnd = std::min(rangeEnd,
+                static_cast<size_t>(response->outputStart));
+        }
         const size_t found = cpu.machineUartOutput().find(echo,
             static_cast<size_t>(prompt.outputEnd));
-        if (found != std::string::npos && found + echo.size() <= response.outputStart) {
+        if (found != std::string::npos && found + echo.size() <= rangeEnd) {
             command.ttyEchoObserved = true;
             command.ttyEchoStart = found;
             command.ttyEchoEnd = found + echo.size();
             ttyEchoBytes += echo.size();
         } else {
             command.ttyEchoObserved = false;
+            ttyEchoValid = false;
         }
     }
+#if defined(RISCV31_TTY_ROBUSTNESS)
+    const auto partialLf = std::find_if(serialStimulus.begin(), serialStimulus.end(),
+        [](const SerialStimulusEvent& event) {
+            return event.commandIndex == 0 && event.byte == '\n' &&
+                event.receiverConsumed;
+        });
+    const bool partialLfInjectedAfterWait = partialLf != serialStimulus.end() &&
+        serialPartialWaitCompleted && serialPartialWaitEndStepCalls != 0 &&
+        partialLf->stepCalls >= serialPartialWaitEndStepCalls;
+    const bool partialReadCompletedAfterLf = partialLf != serialStimulus.end() &&
+        serialCommands.size() > 0 &&
+        serialCommands[0].readReturnedRetired > partialLf->consumeRetired &&
+        serialCommands[0].actualReadBuffer == "ping\n" &&
+        serialCommands[0].userWriteBuffer == "pong\n";
+    const uint64_t partialWaitRetirements =
+        serialPartialWaitEndRetired >= serialPartialWaitStartRetired
+            ? serialPartialWaitEndRetired - serialPartialWaitStartRetired : 0;
+    const uint64_t partialWaitStepCalls =
+        serialPartialWaitEndStepCalls >= serialPartialWaitStartStepCalls
+            ? serialPartialWaitEndStepCalls - serialPartialWaitStartStepCalls : 0;
+    const bool partialLineProof = serialPartialWaitCompleted &&
+        serialPartialWfiObserved &&
+        serialPartialCanonicalReadPending && serialPartialNoResponse &&
+        serialPartialBufferUnchanged && serialPartialTtyReceiveObserved &&
+        serialPartialEchoObserved && serialPartialReadReturnCount == 0 &&
+        partialWaitRetirements >= kPartialLineWaitMinimumRetirements &&
+        partialWaitStepCalls > 0 && partialLfInjectedAfterWait &&
+        partialReadCompletedAfterLf;
+    const bool exactFitReadValid = serialCommands.size() > 2 &&
+        serialCommands[2].readReturnValue == 64 &&
+        serialCommands[2].actualReadBuffer.size() == 64 &&
+        serialCommands[2].actualReadBuffer.back() == '\n' &&
+        serialCommands[2].sentinelValid;
+    const bool overlongReadValid = serialCommands.size() > 5 &&
+        serialCommands[3].readReturnValue == 64 &&
+        serialCommands[3].actualReadBuffer.size() == 64 &&
+        serialCommands[3].actualReadBuffer.back() != '\n' &&
+        !serialCommands[3].parserInstructionObserved &&
+        serialCommands[3].writeSyscall == UINT64_MAX &&
+        serialCommands[4].actualReadBuffer.size() == 7 &&
+        serialCommands[4].actualReadBuffer.back() == '\n' &&
+        serialCommands[4].parserInstructionObserved &&
+        serialCommands[4].expectedResponse == "unknown command\n" &&
+        serialCommands[3].sentinelValid && serialCommands[4].sentinelValid;
+    const bool recoveryAfterOverlongValid = serialCommands.size() > 6 &&
+        serialCommands[5].actualReadBuffer == "ping\n" &&
+        serialCommands[5].parserInstructionObserved &&
+        serialCommands[5].userWriteBuffer == "pong\n" &&
+        serialCommands[6].actualReadBuffer == "quit\n" &&
+        serialCommands[6].userWriteBuffer == "quit acknowledged\n";
+    const bool boundaryBuffersValid = std::all_of(serialCommands.begin(),
+        serialCommands.end(), [](const SerialCommandEvent& command) {
+            return command.readReturnValue == UINT64_MAX || command.sentinelValid;
+        });
+    const bool allCommandsComplete = readSyscallsValid && commandParsingValid &&
+        responseSyscallsValid && partialLineProof && exactFitReadValid &&
+        overlongReadValid && recoveryAfterOverlongValid && boundaryBuffersValid;
+#else
+    const bool partialLineProof = true;
+    const bool exactFitReadValid = true;
+    const bool overlongReadValid = true;
+    const bool recoveryAfterOverlongValid = true;
+    const bool boundaryBuffersValid = true;
     const bool allCommandsComplete = readSyscallsValid && commandParsingValid &&
         responseSyscallsValid && serialCommands.size() >= 3 &&
         serialCommands[0].command != serialCommands[1].command &&
         serialCommands[3].command == "unrecognized" &&
         serialCommands[3].expectedResponse == "unknown command\n";
+#endif
     const bool noGuestFaults = !terminalPanic && !stoppedOnFault &&
         uartObserver.attributionFailures() == 0;
     const bool provenanceValid = firmwareRun.handoff && firmwareRun.mretCount > 0 &&
@@ -1645,13 +1957,24 @@ int RunInitramfsUserspace(int argc, char** argv) {
     Expect(getpidValid && openValid,
            "PID 1 performs genuine getpid and openat(/dev/ttyS0, O_RDWR) syscalls");
     Expect(readSyscallsValid,
-           "five real Linux read syscalls return newline-terminated bytes through n_tty_read");
+           std::to_string(serialCommands.size()) +
+               " real Linux read syscalls return measured canonical bytes through n_tty_read");
     Expect(stimulusBytesValid && rxRegisterConsumptionValid,
            "byte-at-a-time host stimulus is accepted and each byte is consumed through UART RBR");
     Expect(plicRxDeliveryValid,
            "UART RX readiness raises PLIC source 10 and Linux claims/completes supervisor external IRQs");
     Expect(commandParsingValid && responseSyscallsValid,
-           "U-mode parser executes five command branches and emits each matching Linux write response");
+           "U-mode parser takes only expected command branches and writes matching responses");
+#if defined(RISCV31_TTY_ROBUSTNESS)
+    Expect(partialLineProof,
+           "partial ping stays in a genuine pending canonical read until LF commits ping\\n");
+    Expect(exactFitReadValid && boundaryBuffersValid,
+           "64-byte exact-fit read preserves the adjacent guest sentinel bytes");
+    Expect(overlongReadValid && recoveryAfterOverlongValid,
+           "overlong ping-prefixed line is not executed and a later ping succeeds");
+    Expect(serialNttyReceiveCalls > 0 && serialTtyFlipBufferPushCalls > 0,
+           "Linux TTY flip-buffer and N_TTY receive path handled the injected bytes");
+#endif
     Expect(writeProvenanceValid,
            "prompt and response bytes are matched to Linux S-mode UART0 transmitter MMIO writes");
     Expect(pid1RemainedAlive && uart1Isolated && noGuestFaults,
@@ -1660,8 +1983,9 @@ int RunInitramfsUserspace(int argc, char** argv) {
            "bounded authentic bidirectional console reaches quit/yield completion; frontier=" + frontier);
 
     std::ostringstream fixtureJson;
-    fixtureJson << "{\n  \"schemaVersion\":1,\n  \"phase\":\"RISCV-30\","
-        << "\n  \"initElfSha256\":" << JsonQuote(Sha256(independentElf))
+    fixtureJson << "{\n  \"schemaVersion\":1,\n  \"phase\":"
+        << JsonQuote(std::string(kArtifactPrefix) == "riscv31" ? "RISCV-31" : "RISCV-30")
+        << ",\n  \"initElfSha256\":" << JsonQuote(Sha256(independentElf))
         << ",\n  \"initElfBytes\":" << independentElf.size()
         << ",\n  \"initElfEntry\":" << JsonU64(archivePlan.plan.elfEntry)
         << ",\n  \"initramfsSha256\":" << JsonQuote(archivePlan.plan.archiveSha256)
@@ -1677,9 +2001,9 @@ int RunInitramfsUserspace(int argc, char** argv) {
         << ",\n  \"entryProofLabels\":" << serialUserSymbols.size()
         << ",\n  \"staticElf\":true,\n  \"interpreter\":null,\n  \"archiveReadbackMatches\":"
         << (archiveReadback == archive ? "true" : "false") << "\n}\n";
-    WriteText(artifactDir / "riscv30-fixture-manifest.json", fixtureJson.str());
-    WriteText(artifactDir / "riscv30-user-syscalls.json", WriteSyscallJson(syscalls));
-    WriteBytes(artifactDir / "riscv30-console.bin",
+    WriteText(artifactDir / (std::string(kArtifactPrefix) + "-fixture-manifest.json"), fixtureJson.str());
+    WriteText(artifactDir / (std::string(kArtifactPrefix) + "-user-syscalls.json"), WriteSyscallJson(syscalls));
+    WriteBytes(artifactDir / (std::string(kArtifactPrefix) + "-console.bin"),
         std::vector<uint8_t>(cpu.machineUartOutput().begin(), cpu.machineUartOutput().end()));
 
     std::ostringstream stimulusJson;
@@ -1694,6 +2018,7 @@ int RunInitramfsUserspace(int argc, char** argv) {
             << ",\"byte\":" << static_cast<unsigned>(event.byte)
             << ",\"character\":" << JsonQuote(std::string(1, static_cast<char>(event.byte)))
             << ",\"retired\":" << event.retired
+            << ",\"stepCalls\":" << event.stepCalls
             << ",\"pc\":" << JsonU64(event.pc)
             << ",\"privilege\":" << JsonQuote(PrivilegeModeToString(event.privilege))
             << ",\"receiverReadyBefore\":" << (event.readyBefore ? "true" : "false")
@@ -1710,7 +2035,7 @@ int RunInitramfsUserspace(int argc, char** argv) {
             << (index + 1 == serialStimulus.size() ? "\n" : ",\n");
     }
     stimulusJson << "  ]\n}\n";
-    WriteText(artifactDir / "riscv30-serial-input-stimulus.json", stimulusJson.str());
+    WriteText(artifactDir / (std::string(kArtifactPrefix) + "-serial-input-stimulus.json"), stimulusJson.str());
 
     const auto deviceEventsJson = [&](const std::vector<SerialDeviceEvent>& events) {
         std::ostringstream out;
@@ -1730,7 +2055,7 @@ int RunInitramfsUserspace(int argc, char** argv) {
         out << "  ]\n}\n";
         return out.str();
     };
-    WriteText(artifactDir / "riscv30-uart-rx-events.json", deviceEventsJson(serialRxEvents));
+    WriteText(artifactDir / (std::string(kArtifactPrefix) + "-uart-rx-events.json"), deviceEventsJson(serialRxEvents));
     std::ostringstream plicJson;
     const auto plicDiagnostics = cpu.machinePlicDiagnostics();
     plicJson << "{\n  \"schemaVersion\":1,\n  \"source\":10,\n  \"supervisorExternalIrqs\":"
@@ -1740,7 +2065,7 @@ int RunInitramfsUserspace(int argc, char** argv) {
         << plicDiagnostics.claimReads << ",\"completionWrites\":"
         << plicDiagnostics.completionWrites << "},\n  \"events\":"
         << deviceEventsJson(serialPlicEvents) << "}\n";
-    WriteText(artifactDir / "riscv30-plic-events.json", plicJson.str());
+    WriteText(artifactDir / (std::string(kArtifactPrefix) + "-plic-events.json"), plicJson.str());
 
     std::ostringstream ttyJson;
     ttyJson << "{\n  \"schemaVersion\":1,\n  \"ttyDevice\":\"/dev/ttyS0\","
@@ -1772,7 +2097,7 @@ int RunInitramfsUserspace(int argc, char** argv) {
             << (index + 1 == serialCommands.size() ? "\n" : ",\n");
     }
     ttyJson << "  ]\n}\n";
-    WriteText(artifactDir / "riscv30-tty-read-evidence.json", ttyJson.str());
+    WriteText(artifactDir / (std::string(kArtifactPrefix) + "-tty-read-evidence.json"), ttyJson.str());
 
     std::ostringstream bufferJson;
     bufferJson << "{\n  \"schemaVersion\":1,\n  \"buffers\":[\n";
@@ -1785,14 +2110,29 @@ int RunInitramfsUserspace(int argc, char** argv) {
             << ",\"text\":" << JsonQuote(command.actualReadBuffer)
             << ",\"bytes\":" << ByteStringJson(command.actualReadBuffer)
             << ",\"readSyscallReturned\":" << JsonU64(command.readReturnValue)
+            << ",\"expectedReadBuffer\":" << JsonQuote(command.expectedReadBuffer)
+            << ",\"requestedReadLength\":"
+            << (read != nullptr ? read->arguments[2] : 0)
             << ",\"copiedIntoUserMemory\":"
             << (command.userReadBufferValid ? "true" : "false")
             << ",\"uModeWritablePte\":"
-            << (command.userBufferTranslationUserWritable ? "true" : "false") << "}"
+            << (command.userBufferTranslationUserWritable ? "true" : "false")
+#if defined(RISCV31_TTY_ROBUSTNESS)
+            << ",\"adjacentSentinelAddress\":"
+            << JsonU64(read != nullptr ? read->arguments[1] + 64 : 0)
+            << ",\"adjacentSentinelBytes\":" << ByteStringJson(command.adjacentSentinel)
+            << ",\"adjacentSentinelUntouched\":"
+            << (command.sentinelValid ? "true" : "false")
+#endif
+            << "}"
             << (index + 1 == serialCommands.size() ? "\n" : ",\n");
     }
     bufferJson << "  ]\n}\n";
-    WriteText(artifactDir / "riscv30-user-buffer-evidence.json", bufferJson.str());
+    WriteText(artifactDir / (std::string(kArtifactPrefix) + "-user-buffer-evidence.json"), bufferJson.str());
+#if defined(RISCV31_TTY_ROBUSTNESS)
+    WriteText(artifactDir / "riscv31-read-buffer-boundaries.json", bufferJson.str());
+    WriteText(artifactDir / "riscv31-user-memory-evidence.json", bufferJson.str());
+#endif
 
     std::ostringstream commandsJson;
     commandsJson << "{\n  \"schemaVersion\":1,\n  \"commands\":[\n";
@@ -1803,7 +2143,7 @@ int RunInitramfsUserspace(int argc, char** argv) {
             << ",\"inputLine\":" << JsonQuote(command.actualReadBuffer)
             << ",\"inputBytes\":" << ByteStringJson(command.actualReadBuffer)
             << ",\"parserPc\":" << JsonU64(command.parserPc)
-            << ",\"parserLabel\":" << JsonQuote(std::string(kSerialParserLabels[index]))
+            << ",\"parserLabel\":" << JsonQuote(command.parserLabel)
             << ",\"parserInstructionObservedInUmode\":"
             << (command.parserInstructionObserved ? "true" : "false")
             << ",\"response\":" << JsonQuote(command.userWriteBuffer)
@@ -1820,7 +2160,70 @@ int RunInitramfsUserspace(int argc, char** argv) {
             << (index + 1 == serialCommands.size() ? "\n" : ",\n");
     }
     commandsJson << "  ]\n}\n";
-    WriteText(artifactDir / "riscv30-command-events.json", commandsJson.str());
+    WriteText(artifactDir / (std::string(kArtifactPrefix) + "-command-events.json"), commandsJson.str());
+#if defined(RISCV31_TTY_ROBUSTNESS)
+    const auto* partialReadCall = syscallAt(serialCommands[0].readSyscall);
+    std::ostringstream partialJson;
+    partialJson << "{\n  \"schemaVersion\":1,\n  \"canonicalMode\":\"Linux v6.12 N_TTY\","
+        << "\n  \"inputPrefix\":\"ping\",\n  \"newlineInjectedAfterWait\":"
+        << (partialLfInjectedAfterWait ? "true" : "false") << ","
+        << "\n  \"waitingStepOutcomeObserved\":"
+        << (serialPartialWfiObserved ? "true" : "false") << ","
+        << "\n  \"waitRetirements\":" << partialWaitRetirements
+        << ",\n  \"waitStepCalls\":" << partialWaitStepCalls
+        << ",\n  \"waitingPc\":" << JsonU64(serialPartialPc)
+        << ",\n  \"readSyscallStarted\":" << serialReadCallsStarted
+        << ",\n  \"readReturnCountBeforeLF\":" << serialPartialReadReturnCount
+        << ",\n  \"readPendingInNttyAndScheduler\":"
+        << (serialPartialCanonicalReadPending ? "true" : "false")
+        << ",\n  \"ttyFlipBufferPushCalls\":" << serialTtyFlipBufferPushCalls
+        << ",\n  \"nTtyReceiveBufferCalls\":" << serialNttyReceiveCalls
+        << ",\n  \"ttyBufferPathObserved\":"
+        << (serialPartialTtyReceiveObserved ? "true" : "false")
+        << ",\n  \"userResponseBeforeLF\":"
+        << (serialPartialNoResponse ? "false" : "true")
+        << ",\n  \"echoedPrefixObserved\":"
+        << (serialPartialEchoObserved ? "true" : "false")
+        << ",\n  \"userBufferAddress\":"
+        << JsonU64(partialReadCall != nullptr ? partialReadCall->arguments[1] : 0)
+        << ",\n  \"requestedLength\":"
+        << (partialReadCall != nullptr ? partialReadCall->arguments[2] : 0)
+        << ",\n  \"bufferUnchangedBeforeLF\":"
+        << (serialPartialBufferUnchanged ? "true" : "false")
+        << ",\n  \"partialReadCompletedAfterLF\":"
+        << (partialReadCompletedAfterLf ? "true" : "false")
+        << ",\n  \"returnedLine\":" << JsonQuote(serialCommands[0].actualReadBuffer)
+        << ",\n  \"returnedBytes\":" << ByteStringJson(serialCommands[0].actualReadBuffer)
+        << ",\n  \"uModeParserObserved\":"
+        << (serialCommands[0].parserInstructionObserved ? "true" : "false")
+        << ",\n  \"linuxWriteResponse\":"
+        << JsonQuote(serialCommands[0].userWriteBuffer)
+        << ",\n  \"proof\":" << (partialLineProof ? "true" : "false") << "\n}\n";
+    WriteText(artifactDir / "riscv31-canonical-partial-line.json", partialJson.str());
+
+    std::ostringstream overlongJson;
+    overlongJson << "{\n  \"schemaVersion\":1,\n  \"bufferBytes\":64,"
+        << "\n  \"overlongInput\":" << JsonQuote(serialCommands[3].inputLine)
+        << ",\n  \"firstReadLength\":" << JsonU64(serialCommands[3].readReturnValue)
+        << ",\n  \"firstReadBuffer\":" << JsonQuote(serialCommands[3].actualReadBuffer)
+        << ",\n  \"firstReadEndsWithLF\":"
+        << (!serialCommands[3].actualReadBuffer.empty() &&
+            serialCommands[3].actualReadBuffer.back() == '\n' ? "true" : "false")
+        << ",\n  \"firstPrefixExecuted\":"
+        << (serialCommands[3].parserInstructionObserved ? "true" : "false")
+        << ",\n  \"firstPrefixResponse\":" << JsonQuote(serialCommands[3].userWriteBuffer)
+        << ",\n  \"bufferedSuffixLength\":" << JsonU64(serialCommands[4].readReturnValue)
+        << ",\n  \"bufferedSuffix\":" << JsonQuote(serialCommands[4].actualReadBuffer)
+        << ",\n  \"suffixResponse\":" << JsonQuote(serialCommands[4].userWriteBuffer)
+        << ",\n  \"recoveryInput\":" << JsonQuote(serialCommands[5].actualReadBuffer)
+        << ",\n  \"recoveryResponse\":" << JsonQuote(serialCommands[5].userWriteBuffer)
+        << ",\n  \"sentinelsUntouched\":"
+        << (serialCommands[3].sentinelValid && serialCommands[4].sentinelValid &&
+            serialCommands[5].sentinelValid ? "true" : "false")
+        << ",\n  \"proof\":" << (overlongReadValid && recoveryAfterOverlongValid
+            ? "true" : "false") << "\n}\n";
+    WriteText(artifactDir / "riscv31-overlong-line-recovery.json", overlongJson.str());
+#endif
 
     std::ostringstream consoleJson;
     consoleJson << "{\n  \"schemaVersion\":1,\n  \"consoleBytes\":"
@@ -1857,7 +2260,7 @@ int RunInitramfsUserspace(int argc, char** argv) {
         << "\"Userspace prompt and response ranges are tied to Linux write syscalls.\","
         << "\"TTY echo is located between the corresponding prompt and response ranges.\","
         << "\"Remaining Linux S-mode TX bytes are kernel or other S-mode console output.\"]\n}\n";
-    WriteText(artifactDir / "riscv30-console-analysis.json", consoleJson.str());
+    WriteText(artifactDir / (std::string(kArtifactPrefix) + "-console-analysis.json"), consoleJson.str());
 
     std::ostringstream trapsJson;
     trapsJson << "{\n  \"schemaVersion\":1,\n  \"totalTrapEvents\":" << trapCount
@@ -1884,7 +2287,7 @@ int RunInitramfsUserspace(int argc, char** argv) {
             << (index + 1 == traps.size() ? "\n" : ",\n");
     }
     trapsJson << "  ]\n}\n";
-    WriteText(artifactDir / "riscv30-trap-accounting.json", trapsJson.str());
+    WriteText(artifactDir / (std::string(kArtifactPrefix) + "-trap-accounting.json"), trapsJson.str());
 
     std::ostringstream frontierJson;
     frontierJson << "{\n  \"schemaVersion\":1,\n  \"stopClassification\":"
@@ -1898,11 +2301,12 @@ int RunInitramfsUserspace(int argc, char** argv) {
         << ",\n  \"eventDrivenStop\":"
         << (frontier == "serial_quit_yield_complete" ? "true" : "false")
         << "\n}\n";
-    WriteText(artifactDir / "riscv30-frontier.json", frontierJson.str());
+    WriteText(artifactDir / (std::string(kArtifactPrefix) + "-frontier.json"), frontierJson.str());
 
     std::ostringstream runJson;
-    runJson << "{\n  \"schemaVersion\":1,\n  \"phase\":\"RISCV-30\","
-        << "\n  \"outcome\":" << JsonQuote(outcome)
+    runJson << "{\n  \"schemaVersion\":1,\n  \"phase\":"
+        << JsonQuote(std::string(kArtifactPrefix) == "riscv31" ? "RISCV-31" : "RISCV-30")
+        << ",\n  \"outcome\":" << JsonQuote(outcome)
         << ",\n  \"branch\":" << JsonQuote("RISCV")
         << ",\n  \"linuxImageSha256\":" << JsonQuote(Sha256(image))
         << ",\n  \"vmlinuxSha256\":" << JsonQuote(Sha256(vmlinux))
@@ -1929,6 +2333,12 @@ int RunInitramfsUserspace(int argc, char** argv) {
         << ",\"timerEvents\":" << kSerialTimerEventCeiling
         << ",\"repeatedStateSamples\":" << kRepeatedStateCeiling
         << ",\"architecturalStateEntries\":" << kArchitecturalStateEntryCeiling
+#if defined(RISCV31_TTY_ROBUSTNESS)
+        << ",\"canonicalPartialWaitStepCalls\":"
+        << kPartialLineWaitStepCallCeiling
+        << ",\"canonicalPartialWaitMinimumRetirements\":"
+        << kPartialLineWaitMinimumRetirements
+#endif
         << "}"
         << ",\n  \"pid1\":" << serialPid
         << ",\n  \"openFd\":" << JsonU64(serialFd)
@@ -1947,9 +2357,10 @@ int RunInitramfsUserspace(int argc, char** argv) {
         << ",\n  \"terminalPanic\":" << (terminalPanic ? "true" : "false")
         << ",\n  \"architecturalFault\":" << (stoppedOnFault ? "true" : "false")
         << "\n}\n";
-    WriteText(artifactDir / "riscv30-linux-run-summary.json", runJson.str());
+    WriteText(artifactDir / (std::string(kArtifactPrefix) + "-linux-run-summary.json"), runJson.str());
 
-    std::cout << "RISCV-30 checks=" << g_checks << " failures=" << g_failures
+    std::cout << (std::string(kArtifactPrefix) == "riscv31" ? "RISCV-31" : "RISCV-30")
+        << " checks=" << g_checks << " failures=" << g_failures
         << " outcome=" << outcome << " retired=" << retired
         << " U=" << modeRetired[0] << " S=" << modeRetired[1]
         << " M=" << modeRetired[2] << " input=" << serialAcceptedBytes
