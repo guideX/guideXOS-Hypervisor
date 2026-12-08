@@ -1071,3 +1071,20 @@ Validation and next target:
 - Full serial and command evidence is in `phase-riscv-30-report.txt` and the
   Debug/Release bundles under
   `E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv30-artifacts`.
+
+--- Phase RISCV-31: Linux TTY robustness and UART RX controls ---
+
+- Pinned Linux v6.12/OpenSBI v1.8.1 ran unchanged with a separate static
+  /init fixture. A real canonical read remained pending after ping until LF;
+  Linux then returned ping\n and U-mode produced pong\n.
+- The 64-byte read case returned a 63-byte payload plus LF with an intact
+  adjacent sentinel. A 71-byte canonical line returned a 64-byte prefix and a
+  retained 7-byte suffix; the incomplete prefix was not parsed. PID 1 rejected
+  the completed suffix and recovered to a valid ping.
+- Isolated production UART controls passed the one-byte receive/overrun
+  contract and UART0/UART1 isolation through guest MMIO and PLIC sources 10/12.
+  No CPU/decoder/ISA coverage changed in this phase.
+- Debug and Release each passed the 31-test focused selection, the new
+  phase-specific controls, and the authentic Linux TTY integration. The
+  evidence is documented in phase-riscv-31-report.txt and stored under
+  E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv31-artifacts.

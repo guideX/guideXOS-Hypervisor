@@ -1,0 +1,255 @@
+GuideXOS Hypervisor - Phase RISCV-31 Report
+Linux TTY input robustness, canonical read boundaries, UART overrun, and historical evidence protection
+Date: 2026-12-08 (America/Los_Angeles)
+
+RESULT
+------
+Outcome A - RISCV-31 Linux TTY and UART input robustness qualified.
+
+The pinned Linux v6.12 and OpenSBI v1.8.1 ran unchanged on the existing
+single-hart RV64IMA_Zicsr/Sv39 platform. A separate deterministic static RV64
+/init ran as PID 1 in U-mode, opened /dev/ttyS0, and exercised Linux's default
+canonical N_TTY line discipline through real read and write syscalls. Partial
+input remained pending until LF, 64-byte boundaries were measured from guest
+state, an overlong line was safely split across two canonical reads, and the
+guest recovered to a valid ping and quit acknowledgment. Isolated production
+UART tests verified one-byte receive capacity, overrun reporting, preserved
+first bytes, and independent UART0/UART1 interrupt routing.
+
+No production CPU, MMU, PMP, UART, PLIC, Linux, OpenSBI, or IA-64 implementation
+was changed. No host-side TTY-buffer injection, task-memory write, synthetic
+syscall result, host command handling, or QEMU run was used.
+
+1. Outcome
+----------
+Outcome A in Debug and Release. The acceptance evidence is the authentic Linux
+integration, isolated production UART controls, deterministic Debug/Release
+artifact comparison, bounded focused regression suites, IA-64 checks, and the
+historical preservation audit recorded below.
+
+2. Starting and ending full HEAD
+--------------------------------
+Branch: RISCV.
+Starting HEAD: 72729f520c30e2970a0b874716973be2df27a945.
+Phase implementation commit / test-closeout HEAD:
+  2dd6d7d0eb766015107a9a46ee61ed3f00276ffd
+The source, fixture, and phase-marker closeout is committed locally. This
+report and decoder-status addendum are committed in a following documentation
+closeout commit. No push was made.
+
+3. Branch divergence and worktree status
+----------------------------------------
+The starting branch matched origin/RISCV (behind 0, ahead 0). At the phase
+implementation commit it is ahead 1, behind 0. The original worktree was
+tracked-clean; one pre-existing untracked bytecode file was present:
+  tests/fixtures/riscv_linux_execve/__pycache__/build_execve_initramfs.cpython-312.pyc
+That file was left untouched and excluded from all commits. After the
+implementation commit, it remained the only unrelated untracked path. The
+final docs-only closeout adds one further local commit; no branch switch,
+reset, rebase, merge, clean, stash, or push was performed.
+
+4. Relocated repository and artifact roots
+------------------------------------------
+Repository: D:\dev\guideXOSHypervisor_RISCV
+Historical artifact root: E:\CodexArtifacts\guideXOS_Hypervisor
+Fresh phase root: E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv31-artifacts
+Fresh Debug and Release builds, CTest metadata, generated fixture inputs,
+UART-control outputs, guest evidence, temporary diagnostics, and preservation
+manifests are under the phase root. No archived RISCV-30 or recovery build
+directory was used by CMake or CTest.
+
+5. Pinned Linux, OpenSBI, and R31 fixture hashes
+------------------------------------------------
+Linux v6.12 source commit:
+  adc218676eef25575469234709c2d87185ca223a
+Linux Image SHA-256:
+  60ccb1172ffbe4b49cbc4447e7ccb4b705b5d60a9e92d3f10cf02a0d46bbca2c
+vmlinux SHA-256:
+  49a047dd85bac9e8da49f89907dfdcc845b8c9c564f9d6eb63ba76f68768d093
+Linux config SHA-256:
+  5dfc1dec7885ea79d1c6ca14262f7ff305d02ac37e74f01ee260cdd7317082ab
+Linux source archive SHA-256:
+  efd408daeffacf42c89392b3eed88dc4d72920b39195cee8035f4114203284ad
+OpenSBI v1.8.1 source commit:
+  74434f255873d74e56cc50aa762d1caf24c099f8
+OpenSBI fw_jump SHA-256:
+  CC4410EF1A24FD5F9CBB9019F82802351B829187DE75B756C45B60479245D7A3
+R31 init.elf SHA-256:
+  6302c00a71159d2bb02d19e736734cd3ce1ebb5bffde0b6645b2be807154d516
+R31 initramfs SHA-256:
+  ae2f446fc7b3c0a5d925782d06734ceb49530075cd3a0cc44223bed8b01b32a2
+R31 platform FDT SHA-256:
+  68c2b1f874c0daa1500ce3934c7af17c02c194b68fc2e88eddbba49264525e5b
+The archive is deterministic newc, 11,760 bytes; /init is a static 64-bit
+little-endian RISC-V ELF at entry 0x10000. Linux and OpenSBI were not rebuilt.
+
+6. RISCV-30 regression and fixture preservation
+------------------------------------------------
+The accepted RISCV-30 fixture under tests/fixtures/riscv_linux_serial_console/
+was not modified. Its accepted /init and initramfs hashes remain
+1f20d8e9ee70ca4405529575254682e82286cd6f16b8d83983e2d9c6ae7ee398 and
+dcb6b8b6e18fd00a0f1dcd218d85a948feda0c3336b9881398e89de9d7237dae,
+respectively. The prior accepted RISCV-30 report and evidence remain the source
+for its five-command, 41-byte, 27-PLIC-claim baseline; the full R30 guest run
+was not repeated as part of this targeted phase. Its fixture-contract test
+passed in both current focused regression matrices. RISCV-31 uses an
+independent fixture and artifact namespace.
+
+7. Partial canonical line evidence
+----------------------------------
+Linux dispatched a real read(fd=3, buffer=0x11060, length=64) and entered the
+pinned n_tty_read/scheduler path after receiving the four-byte prefix ping.
+The guest reached an actual Supervisor-mode WFI with the syscall pending, no
+read return, and no user response. The harness observed 20,531 intervening
+retirements (20,538 step calls), TTY flip-buffer and N_TTY receive activity,
+and the echoed prefix. Read-only User-mode translation and physical sampling
+confirmed the 64-byte user buffer was unchanged. Only after this checkpoint
+did the harness inject LF. Linux then completed the read with ping\n; U-mode
+parser evidence selected pong\n and the real Linux write/UART transmit path
+produced the response. This is guest-state evidence, not a host timer delay.
+
+8. Exact-fit 64-byte line
+-------------------------
+A line of 63 x bytes followed by LF returned exactly 64 bytes from the real
+canonical read. The bytes included the final LF. The adjacent 16-byte sentinel
+remained unchanged.
+
+9. Overlong line and recovery
+-----------------------------
+The 71-byte line ping + 66 x bytes + LF returned a 64-byte prefix first. That
+prefix had no LF, selected no U-mode parser branch, and caused no command write.
+Linux retained the suffix; the next read returned 7 bytes (six x bytes plus
+LF). The guest rejected the completed suffix as unknown, then successfully
+processed a later ping as pong\n and quit as quit acknowledged\n. The empty
+line also returned one LF byte and selected the unknown-command response.
+
+10. Guest memory boundaries
+---------------------------
+All seven genuine reads requested 64 bytes at U-mode address 0x11060. The
+fixture places a 16-byte sentinel at 0x110a0. Evidence records actual returned
+lengths 5, 1, 64, 64, 7, 5, and 5 bytes; copied bytes; user-writable PTE state;
+and sentinel contents after each returned read. All sentinels remained
+untouched. The partial-read sample used a read-only User-mode translation; no
+host write to guest task memory occurred.
+
+11. UART RX overrun negative control
+------------------------------------
+The isolated production-device test passed 34 checks in each configuration.
+For each one-byte receiver, the first byte was accepted, a second byte was
+rejected, OE was reported in the guest-observed LSR value 0x63, and the first
+unread byte was preserved (UART0 A, UART1 a). A real guest LSR read cleared
+only that UART's overrun; real RBR reads cleared receiver-ready and interrupt
+state. A subsequent byte was accepted on both receivers. No production FIFO
+or injection policy was changed.
+
+12. UART0/UART1 isolation
+-------------------------
+UART0 receive activity populated only UART0 and asserted PLIC source 10. UART1
+activity populated only UART1 and asserted source 12. Overrun state, preserved
+bytes, LSR clearing, RBR clearing, and IRQ deassertion remained independent.
+The UART control regression observed PLIC claims and completions for sources
+10 and 12. The Linux console used UART0 only; no second guest console was
+introduced.
+
+13. PLIC, UART, and TTY events
+------------------------------
+The authentic Linux run accepted 151 injected input bytes and rejected none;
+all were consumed through the production receiver. It recorded 35 supervisor
+external interrupts, 35 source-10 PLIC claims and 35 completions, seven TTY
+flip-buffer pushes, seven N_TTY receive calls, seven read dispatches, and 37
+scheduler entries while canonical reads were pending. The separate device
+control recorded sources 10 and 12. UART TX evidence remained tied to actual
+Linux/guest writes; no UART1 activity occurred in the Linux run.
+
+14. Genuine userspace syscall results
+-------------------------------------
+PID 1 performed seven real Linux read syscalls with return lengths 5, 1, 64,
+64, 7, 5, and 5 bytes. Six complete lines reached the U-mode parser and
+produced the expected responses; the unterminated 64-byte prefix was not
+parsed. Prompt and response writes were guest-originated Linux write syscalls
+and were correlated with UART0 TX MMIO evidence. The run recorded 23 total
+syscalls and no host SBI provider.
+
+15. Final guest state
+---------------------
+Debug and Release both stopped at serial_quit_yield_complete after the quit
+acknowledgment and sched_yield return. PID 1 remained alive. Each run accepted
+151 input bytes, rejected zero, completed seven reads, observed zero UART RX
+overruns, and recorded no panic or architectural fault. The final console was
+12,107 bytes.
+
+16. Production changes and initial harness attempt
+--------------------------------------------------
+No production defect was found and no production source was changed. An initial
+Debug attempt stopped at the expected WFI before LF because its controller
+incorrectly waited for more retired instructions after the guest had entered
+WFI. That was a test-controller issue. Its diagnostic copy is preserved under
+phase-riscv31-artifacts/temporary/first-debug-persistent-wait. The controller
+now records the actual pending-read WFI, checks the buffer read-only, and
+continues with LF. The corrected Debug and Release runs both pass.
+
+17. Debug and Release regression counts
+---------------------------------------
+CMake registered 56 CTests after the three RISCV-31 additions. The established
+focused 31-test selection passed 31/31 in Debug (290.75 seconds) and 31/31 in
+Release (187.72 seconds). The new small-control selection passed both tests
+in each configuration: RiscVUartRxOverrunTests and
+RiscVLinuxTtyRobustnessFixtureContractTests. The UART test passed 34 internal
+checks; the fixture contract ran four Python tests. The authentic Linux
+RiscVLinuxTtyRobustnessTests passed 1/1 in each configuration with 46/46
+harness checks. Debug took 2,213.23 seconds; Release took 806.63 seconds.
+These focused results do not claim that all 56 registered CTests were run.
+git diff --check passed. No QEMU run was made.
+
+18. IA-64 qualification
+-----------------------
+EfiMemoryMapTests and IA64SalTests passed as part of the 31-test focused
+selection in both configurations. The three direct regressions also exited 0
+in Debug and Release: test_ia64_acpi, test_ia64_interrupt_controller, and
+test_ia64_processor_interrupt_block. No IA-64 implementation file changed.
+
+19. Historical artifact preservation
+------------------------------------
+The before/after audit matched all 1,845 historical evidence file hashes,
+sizes, and timestamps and all 8,247 historical directories. The comparison
+has no modified or missing files/directories and is verified=true. Manifests
+and comparison are under phase-riscv31-artifacts:
+  riscv31-historical-preservation-before.json
+  riscv31-historical-preservation-after.json
+  riscv31-historical-preservation-diff.json
+The 62 unreadable symlink entries in the extracted Linux source tree remain a
+known Windows limitation; the pinned upstream source archive SHA-256 is the
+authoritative check for that bundle. The known RISCV-28 LastTest.log overwrite
+remains documented and was neither concealed nor reconstructed.
+
+20. Remaining limitations
+-------------------------
+This phase validates the pinned Linux v6.12 default canonical N_TTY behavior
+for bounded partial, empty, exact-fit, and 71-byte overlong lines. No
+signal-interrupted read occurred. It does not claim full POSIX terminal
+compliance, signal semantics, a terminal emulator, or a shell. The full
+56-test inventory was not run; the selected 31-test matrix and the new
+phase-specific tests listed above were run. The extracted-source symlink
+limitation remains as documented.
+
+21. Local commit SHA
+--------------------
+Phase implementation and marker commit:
+  2dd6d7d0eb766015107a9a46ee61ed3f00276ffd
+The report and decoder-status update are a documentation-only local closeout
+commit that follows this implementation commit. No push was made.
+
+22. Recommended RISCV-32 scope
+-----------------------------
+Keep the accepted Linux/UART platform unchanged. If existing signal delivery
+can be observed without production changes, add one separately bounded
+signal-interrupted canonical read case and document the guest's restart or
+error result from real syscall state. Otherwise, continue with a narrowly
+bounded scheduling case for a blocked TTY reader. Preserve the no-shell scope
+until a later phase explicitly authorizes it.
+
+Primary R31 machine-readable evidence is under:
+  E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv31-artifacts\RISCV31\Debug
+  E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv31-artifacts\RISCV31\Release
+The 17 architectural evidence files are byte-identical across configurations;
+the comparison and hashes are in evidence-hash-comparison.json.
