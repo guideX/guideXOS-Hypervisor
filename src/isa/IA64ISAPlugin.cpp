@@ -6083,6 +6083,7 @@ ISAExecutionResult IA64ISAPlugin::execute(IMemory& memory, const ISADecodeResult
         }
         if (state_.currentSlot_ >= state_.currentBundle_.instructions.size()) {
             state_.getCPUState().SetIP(state_.getCPUState().GetIP() + 16);
+            state_.currentSlot_ = 0;
             state_.bundleValid_ = false;
             capturePredicateGroupSnapshot();
         }
@@ -10549,10 +10550,8 @@ bool IA64ISAPlugin::servicePendingInterrupt() {
     inServiceVector_ = vector;
     // currentSlot_ is the next instruction to execute. PSR.RI is not kept in
     // sync with this private cursor, so collect it explicitly when entering
-    // the interrupt frame. After slot 2, the executor has already advanced
-    // IP to the next bundle and leaves currentSlot_ == 3 as its internal
-    // exhausted-bundle sentinel; architecturally that boundary is slot zero
-    // at the next bundle address.
+    // the interrupt frame. Normal bundle retirement resets the private cursor
+    // to slot zero after advancing IP to the next bundle address.
     size_t restartSlot = state_.currentSlot_;
     if (restartSlot >= 3) {
         restartSlot = 0;

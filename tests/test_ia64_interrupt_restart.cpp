@@ -190,8 +190,8 @@ void runResumeSlotCase(size_t interruptedSlot) {
                 "bundle refetch skipped or replayed a restored instruction slot");
     } else {
         require(cpu.GetIP() == kLoadBundle + 0x10 &&
-                    plugin.getCurrentSlot() == 3,
-                "slot-two resume did not retire into the next bundle boundary");
+                    plugin.getCurrentSlot() == 0,
+                "slot-two resume did not retire with a reset next-bundle cursor");
     }
 }
 
@@ -326,7 +326,7 @@ CopyResult runMempolicyCopy(bool interruptAfterLoad,
             "resumed slot one was skipped or replayed the completed source load");
     const ISAExecutionResult loadBundleTailResult = plugin.step(memory);
     require(loadBundleTailResult == ISAExecutionResult::CONTINUE &&
-                cpu.GetIP() == kStageBundle && plugin.getCurrentSlot() == 3,
+                cpu.GetIP() == kStageBundle && plugin.getCurrentSlot() == 0,
             "authentic load bundle did not continue to its following bundle: ip=" +
                 std::to_string(cpu.GetIP()) + " slot=" +
                 std::to_string(plugin.getCurrentSlot()));
@@ -339,13 +339,13 @@ CopyResult runMempolicyCopy(bool interruptAfterLoad,
                 "rotating memcpy pipeline stage failed");
         ++stageSteps;
     }
-    require(cpu.GetIP() == kStoreBundle && plugin.getCurrentSlot() == 3,
+    require(cpu.GetIP() == kStoreBundle && plugin.getCurrentSlot() == 0,
             "counted rotating pipeline did not drain to the store bundle");
     require(cpu.GetAR(65) == 0 && cpu.GetRRB_GR() == 10,
             "24 br.ctop stages did not produce the expected RRB.GR pipeline phase");
 
-    // The store bundle's final EC stage rotates once and falls through. The
-    // interrupt below is accepted after slot 2, when the internal cursor is 3.
+    // The store bundle's final EC stage rotates once and falls through. Normal
+    // bundle retirement leaves the cursor at slot zero of the next bundle.
     cpu.SetAR(66, 1);
     const uint8_t rrbAtStore = cpu.GetRRB_GR();
     require(plugin.step(memory) == ISAExecutionResult::CONTINUE &&
@@ -355,7 +355,7 @@ CopyResult runMempolicyCopy(bool interruptAfterLoad,
                 plugin.getCurrentSlot() == 2,
             "authentic Linux store-bundle slot one did not retire");
     require(plugin.step(memory) == ISAExecutionResult::CONTINUE &&
-                cpu.GetIP() == kAfterCopyBundle && plugin.getCurrentSlot() == 3,
+                cpu.GetIP() == kAfterCopyBundle && plugin.getCurrentSlot() == 0,
             "final br.ctop did not fall through to the next bundle boundary");
 
     CopyResult result;
@@ -377,7 +377,7 @@ CopyResult runMempolicyCopy(bool interruptAfterLoad,
     require(result.restartIipAtBoundary == kAfterCopyBundle &&
                 ((result.restartPsrAtBoundary & kRestartSlotMask) >>
                  kRestartSlotShift) == 0,
-            "cursor 3 was not normalized to next-bundle slot zero in interruption state");
+            "next-bundle boundary interrupt did not preserve slot zero in interruption state");
     returnFromInterrupt(plugin, memory, cpu, kAfterCopyBundle, 0);
     require(cpu.GetRRB_GR() == result.rrbAfterCountedBranch,
             "rfi replayed the completed counted branch or rotated registers twice");

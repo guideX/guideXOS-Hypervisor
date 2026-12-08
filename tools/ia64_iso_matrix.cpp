@@ -18,6 +18,7 @@
 #include <iostream>
 #include <iterator>
 #include <limits>
+#include <sstream>
 #include <string>
 #include <streambuf>
 #include <vector>
@@ -321,17 +322,18 @@ private:
 
 void verifyPlacementOracle(const ia64::VirtualMachine& vm,
                            const ia64::IA64ISAPlugin::EfiTraceSummary& summary,
-                           const std::string& oraclePath) {
+                           const std::string& oraclePath,
+                           std::ostream& diagnostics) {
     std::ifstream oracleFile(oraclePath, std::ios::binary);
     if (!oracleFile) {
-        std::cerr << "[IA64-MATRIX] oracle-open-failed path=\"" << oraclePath << "\"\n";
+        diagnostics << "[IA64-MATRIX] oracle-open-failed path=\"" << oraclePath << "\"\n";
         return;
     }
     const std::vector<uint8_t> oracle(
         (std::istreambuf_iterator<char>(oracleFile)), std::istreambuf_iterator<char>());
     const uint8_t* guestMemory = vm.getMemory().GetRawData();
     if (guestMemory == nullptr) {
-        std::cerr << "[IA64-MATRIX] oracle-check-unavailable raw guest memory is unavailable\n";
+        diagnostics << "[IA64-MATRIX] oracle-check-unavailable raw guest memory is unavailable\n";
         return;
     }
 
@@ -358,7 +360,7 @@ void verifyPlacementOracle(const ia64::VirtualMachine& vm,
                         length) != 0) {
             ++mismatches;
             if (mismatchReports++ < 8) {
-                std::cerr << "[IA64-MATRIX] oracle-mismatch step=" << event.step
+                diagnostics << "[IA64-MATRIX] oracle-mismatch step=" << event.step
                           << " destination=0x" << std::hex << event.destination
                           << " elfOffset=0x" << event.elfOffset
                           << " length=0x" << event.length << std::dec << "\n";
@@ -368,7 +370,7 @@ void verifyPlacementOracle(const ia64::VirtualMachine& vm,
         ++verifiedEvents;
         verifiedBytes += event.length;
     }
-    std::cerr << "[IA64-MATRIX] oracle-check path=\"" << oraclePath << "\""
+    diagnostics << "[IA64-MATRIX] oracle-check path=\"" << oraclePath << "\""
               << " placementEvents=" << summary.placementEvents.size()
               << " verifiedEvents=" << verifiedEvents
               << " verifiedBytes=0x" << std::hex << verifiedBytes << std::dec
@@ -2396,6 +2398,46 @@ int main(int argc, char** argv) {
                           << checkpointError << "\"\n";
                 return 1;
             }
+            std::ostringstream restoredEfiDiagnostics;
+            ia64::IA64ISAPlugin* restoredPlugin = getPlugin(*vm);
+            if (restoredPlugin != nullptr) {
+                const auto efi = restoredPlugin->getEfiTraceSummary();
+                restoredEfiDiagnostics << "[IA64-CHECKPOINT] restored-efi-summary"
+                          << " TextOutput=" << efi.textOutputCalls
+                          << " OpenVolume=" << efi.openVolumeCalls
+                          << " File.Open=" << efi.fileOpenCalls
+                          << " File.Read=" << efi.fileReadCalls
+                          << " File.GetInfo=" << efi.fileGetInfoCalls
+                          << " File.Close=" << efi.fileCloseCalls
+                          << " File.GetPosition=" << efi.fileGetPositionCalls
+                          << " File.SetPosition=" << efi.fileSetPositionCalls
+                          << " GetMemoryMap=" << efi.getMemoryMapCalls
+                          << " AllocatePool=" << efi.allocatePoolCalls
+                          << " AllocatePages=" << efi.allocatePagesCalls
+                          << " FreePool=" << efi.freePoolCalls
+                          << " FreePages=" << efi.freePagesCalls
+                          << " LoadImage=" << efi.loadImageCalls
+                          << " StartImage=" << efi.startImageCalls
+                          << " ExitBootServices=" << efi.exitBootServicesCalls
+                          << " ReadKeyStroke=" << efi.readKeyStrokeCalls
+                          << " WaitForEvent=" << efi.waitForEventCalls
+                          << " CheckEvent=" << efi.checkEventCalls
+                          << " memoryMapKey=" << efi.memoryMapKey
+                          << " totalFileBytesRead=0x" << std::hex << efi.totalFileBytesRead
+                          << std::dec << " placementEvents=" << efi.placementEvents.size()
+                          << "\n";
+                for (size_t i = 0; i < efi.openFilePaths.size(); ++i) {
+                    restoredEfiDiagnostics << "[IA64-CHECKPOINT] restored-open-file path=\""
+                              << efi.openFilePaths[i] << "\" position=0x" << std::hex
+                              << efi.openFilePositions[i] << " size=0x" << efi.openFileSizes[i]
+                              << std::dec << "\n";
+                }
+                if (!options.oraclePath.empty()) {
+                    verifyPlacementOracle(*vm, efi, options.oraclePath, restoredEfiDiagnostics);
+                }
+            } else {
+                restoredEfiDiagnostics << "[IA64-CHECKPOINT] restored-efi-summary unavailable\n";
+            }
             const uint64_t consoleBytesBefore = vm->getConsoleTotalBytes();
             const uint64_t restoredCheckpointIP = vm->getIP(0);
             const bool collectHotIps = !options.hotIpsPath.empty();
@@ -2422,6 +2464,7 @@ int main(int argc, char** argv) {
                                  restoredCheckpointIP);
             writeHotIps(options.hotIpsPath, "restore", restored);
             quietCheckpointDiagnostics.restore();
+            std::cerr << restoredEfiDiagnostics.str();
             std::cout << "[IA64-CHECKPOINT] restored path=\"" << options.checkpointReadPath
                       << "\" cycle=" << vm->getCyclesExecuted()
                       << " rawIP=0x" << std::hex << vm->getIP(0)
@@ -2566,16 +2609,46 @@ int main(int argc, char** argv) {
                           << " unicode=0x" << key.unicodeChar << std::dec << "\n";
             }
 
+            std::ofstream handoffProgress;
+            if (!options.progressLogPath.empty()) {
+                handoffProgress.open(options.progressLogPath, std::ios::trunc);
+                if (!handoffProgress) {
+                    quietCheckpointDiagnostics.restore();
+                    std::cerr << "[IA64-CHECKPOINT] unable to open progress log path=\""
+                              << options.progressLogPath << "\"\n";
+                    return 1;
+                }
+            }
+
             uint64_t handoffSearchCycles = 0;
             ia64::IA64ISAPlugin::EfiHandoffCheckpointBoundary boundary;
+            auto recordHandoffProgress = [&](const char* phase) {
+                if (!handoffProgress) return;
+                handoffProgress << "phase=" << phase
+                                << " search_steps=" << handoffSearchCycles
+                                << " guest_cycles=" << vm->getCyclesExecuted()
+                                << " ip=0x" << std::hex << vm->getIP(0)
+                                << " slot=" << std::dec << plugin->getCurrentSlot()
+                                << " vm_state=" << static_cast<unsigned>(vm->getState())
+                                << '\n';
+                handoffProgress.flush();
+            };
+            constexpr uint64_t kHandoffProgressInterval = 100'000;
+            uint64_t nextHandoffProgress = kHandoffProgressInterval;
+            recordHandoffProgress("search-start");
             while (handoffSearchCycles < options.handoffCycles && vm->getState() != ia64::VMState::ERROR) {
                 if (!vm->step()) break;
                 ++handoffSearchCycles;
+                if (handoffSearchCycles >= nextHandoffProgress) {
+                    recordHandoffProgress("search");
+                    nextHandoffProgress += kHandoffProgressInterval;
+                }
                 if (plugin->hasEfiHandoffCheckpointBoundary()) {
                     boundary = plugin->consumeEfiHandoffCheckpointBoundary();
                     break;
                 }
             }
+            recordHandoffProgress(boundary.valid ? "boundary" : "search-end");
             if (!boundary.valid) {
                 quietCheckpointDiagnostics.restore();
                 std::cerr << "[IA64-CHECKPOINT] handoff-not-reached searched="
@@ -2827,7 +2900,7 @@ int main(int argc, char** argv) {
                 return 1;
             }
             if (!options.oraclePath.empty() && vm != nullptr) {
-                verifyPlacementOracle(*vm, summary, options.oraclePath);
+                verifyPlacementOracle(*vm, summary, options.oraclePath, std::cerr);
             }
         }
 

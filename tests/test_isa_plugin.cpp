@@ -6993,7 +6993,7 @@ void testIA64XUnitDecodeMatrix() {
         const ISAExecutionResult result = plugin.step(memory);
         const CpuSnapshot after = snapshotCpu(cpu);
         require(result == ISAExecutionResult::CONTINUE && cpu.GetIP() == kBundleIp + 16 &&
-                    pluginState.currentSlot_ == 3 && !pluginState.bundleValid_,
+                    pluginState.currentSlot_ == 0 && !pluginState.bundleValid_,
                 "nop.x/hint.x must retire and advance to the next bundle");
         require(sameArchitecturalState(before, after) && cpu.GetAR(44) == itcBefore,
                 "nop.x/hint.x must not mutate registers, NaTs, CRs, RSE state, or other architectural state");
@@ -7083,7 +7083,7 @@ void testIA64XUnitDecodeMatrix() {
         } else {
             const CpuSnapshot after = snapshotCpu(cpu);
             require(result == ISAExecutionResult::CONTINUE && cpu.GetIP() == kBundleIp + 16 &&
-                        pluginState.currentSlot_ == 3 && !pluginState.bundleValid_,
+                        pluginState.currentSlot_ == 0 && !pluginState.bundleValid_,
                     "predicated-off or collection-disabled break.x must retire normally");
             require(sameArchitecturalState(before, after) && cpu.GetAR(44) == itcBefore &&
                         cpu.GetCR(IA64_CR_IIP) == kIipSentinel &&
@@ -7137,6 +7137,47 @@ void testIA64XUnitDecodeMatrix() {
                     cpu.GetGR(kMovlDestination) == kMovlImmediate &&
                     !cpu.GetGRNaT(kMovlDestination),
                 "valid MOVL must execute with the reconstructed 64-bit immediate");
+    }
+
+    // These are the two adjacent bundles at RVA 0x1020 and 0x1030 in the
+    // accepted EFI image. The second bundle begins with the GP-relative add
+    // that rebases _DYNAMIC after the MLX MOVL retires.
+    constexpr std::array<uint8_t, 16> kLoaderDynamicMlx{{
+        0x05, 0x20, 0x91, 0x02, 0x00, 0xE0, 0xFF, 0xFF,
+        0xFF, 0xFF, 0x7F, 0xA0, 0x04, 0x30, 0x80, 0x6F}};
+    constexpr std::array<uint8_t, 16> kLoaderDynamicMib{{
+        0x10, 0x28, 0x95, 0x02, 0x00, 0x20, 0x00, 0x00,
+        0x00, 0x02, 0x00, 0x00, 0x30, 0x5D, 0x03, 0x50}};
+    constexpr uint64_t kLoaderRelocationIp = 0x1FFFFFC0ULL;
+    {
+        SparseMemory memory;
+        seedMemory(memory);
+        IA64ISAPlugin plugin(decoder);
+        IA64ISAState& pluginState = dynamic_cast<IA64ISAState&>(plugin.getState());
+        CPUState& cpu = pluginState.getCPUState();
+        seedCpu(cpu);
+        cpu.SetGR(1, 0x1FF8A000ULL);
+        cpu.SetGR(36, 0xFFFFFFFFFFDC8000ULL);
+        cpu.SetIP(kLoaderRelocationIp);
+        memory.Write(kLoaderRelocationIp, kLoaderDynamicMlx.data(), kLoaderDynamicMlx.size());
+        memory.Write(kLoaderRelocationIp + 16, kLoaderDynamicMib.data(), kLoaderDynamicMib.size());
+
+        const Bundle mlx = decoder.DecodeBundleAt(kLoaderDynamicMlx.data(), kLoaderRelocationIp);
+        const Bundle mib = decoder.DecodeBundleAt(kLoaderDynamicMib.data(), kLoaderRelocationIp + 16);
+        require(mlx.instructions.size() == 2 && mlx.instructions[1].GetType() == InstructionType::MOVL &&
+                    mib.instructions.size() == 3 && mib.instructions[0].GetType() == InstructionType::ADD,
+                "authentic EFI relocation sequence must decode as MLX MOVL followed by MIB ADD");
+        require(plugin.step(memory) == ISAExecutionResult::CONTINUE &&
+                    cpu.GetGR(36) == 0x1FD52000ULL && pluginState.currentSlot_ == 1,
+                "authentic MLX M slot must rebase r36 before its combined L+X MOVL");
+        require(plugin.step(memory) == ISAExecutionResult::CONTINUE && cpu.GetIP() == kLoaderRelocationIp + 16 &&
+                    cpu.GetGR(37) == 0xFFFFFFFFFFE1F000ULL && pluginState.currentSlot_ == 0 &&
+                    !pluginState.bundleValid_,
+                "MLX bundle retirement must reset the cursor before the next bundle");
+        require(plugin.step(memory) == ISAExecutionResult::CONTINUE &&
+                    cpu.GetGR(37) == 0x1FDA9000ULL && cpu.GetIP() == kLoaderRelocationIp + 16 &&
+                    pluginState.currentSlot_ == 1,
+                "next MIB bundle must execute its slot-zero GP-relative ADD");
     }
 
     const std::vector<std::pair<std::string, uint64_t>> unsupported{
