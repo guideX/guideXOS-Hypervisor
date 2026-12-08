@@ -1,4 +1,4 @@
 project=guideXOS_Hypervisor
 arch=MIPS64
-last_completed=MIPS64-34
-next_expected=MIPS64-35
+last_completed=MIPS64-35
+next_expected=MIPS64-36

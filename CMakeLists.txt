@@ -1457,3 +1457,19 @@ else()
     target_compile_options(test_mips64_movn PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 add_test(NAME Mips64MovnTests COMMAND test_mips64_movn)
+
+# MIPS64-35 architectural qualification for DCLZ and authenticated Linux replay.
+add_executable(test_mips64_dclz
+    tests/test_mips64_dclz.cpp
+    ${ALL_SOURCES}
+)
+target_include_directories(test_mips64_dclz PRIVATE ${CMAKE_SOURCE_DIR}/tests/support)
+if(WIN32)
+    target_link_libraries(test_mips64_dclz PRIVATE ws2_32)
+endif()
+if(MSVC)
+    target_compile_options(test_mips64_dclz PRIVATE /W4)
+else()
+    target_compile_options(test_mips64_dclz PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME Mips64DclzTests COMMAND test_mips64_dclz)

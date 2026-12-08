@@ -23,6 +23,7 @@ namespace {
 
 // -- primary opcodes ----------------------------------------------------------
 constexpr uint8_t kOpSpecial = 0x00;
+constexpr uint8_t kOpSpecial2 = 0x1C;
 constexpr uint8_t kOpSpecial3 = 0x1F;
 constexpr uint8_t kOpRegimm = 0x01;
 constexpr uint8_t kOpJ = 0x02;
@@ -123,6 +124,28 @@ constexpr uint8_t kFnDextm = 0x01;
 constexpr uint8_t kFnExt = 0x00;
 constexpr uint8_t kFnDinsu = 0x06;
 constexpr uint8_t kFnDins = 0x07;
+constexpr uint8_t kFnDclz = 0x24;
+
+// SPECIAL2 functions allocated by the pre-Release-6 MIPS64/MIPS32
+// instruction set. Only DCLZ is implemented here; the others stay typed as
+// valid but unsupported instead of being confused with reserved encodings.
+bool isKnownSpecial2Function(uint8_t funct) {
+    switch (funct) {
+        case 0x00: // MADD
+        case 0x01: // MADDU
+        case 0x02: // MUL
+        case 0x04: // MSUB
+        case 0x05: // MSUBU
+        case 0x20: // CLZ
+        case 0x21: // CLO
+        case 0x24: // DCLZ
+        case 0x25: // DCLO
+        case 0x3F: // SDBBP
+            return true;
+        default:
+            return false;
+    }
+}
 
 // -- REGIMM rt field ------------------------------------------------------------
 constexpr uint8_t kRiBltz = 0x00;
@@ -449,6 +472,30 @@ Mips64Decoded decodeInstruction(uint32_t word) {
             }
             return fail(Mips64Op::Invalid, Mips64Fault::UnsupportedInstruction,
                         "valid MIPS64 SPECIAL encoding outside the implemented subset");
+        }
+        case kOpSpecial2: {
+            const uint8_t funct = static_cast<uint8_t>(word & 0x3FU);
+            if (funct == kFnDclz) {
+                if (decoded.sa != 0) {
+                    return fail(Mips64Op::Invalid, Mips64Fault::ReservedInstruction,
+                                "reserved DCLZ shift amount must be zero");
+                }
+                if (decoded.rt != decoded.rd) {
+                    return fail(Mips64Op::Invalid, Mips64Fault::UnsupportedInstruction,
+                                "UNPREDICTABLE DCLZ fields: rt=" +
+                                    std::to_string(decoded.rt) + " rd=" +
+                                    std::to_string(decoded.rd) + " (must match)");
+                }
+                decoded.op = Mips64Op::Dclz;
+                decoded.valid = true;
+                return decoded;
+            }
+            if (isKnownSpecial2Function(funct)) {
+                return fail(Mips64Op::Invalid, Mips64Fault::UnsupportedInstruction,
+                            "valid MIPS64 SPECIAL2 instruction outside the implemented subset");
+            }
+            return fail(Mips64Op::Invalid, Mips64Fault::ReservedInstruction,
+                        "reserved SPECIAL2 function encoding");
         }
         case kOpSpecial3: {
             const uint8_t funct = static_cast<uint8_t>(word & 0x3FU);
@@ -1570,6 +1617,18 @@ Mips64StepResult Mips64Cpu::executeDecoded(ia64::IMemory& memory,
             const uint64_t source = readGpr(decoded.rs);
             const uint64_t condition = readGpr(decoded.rt);
             if (condition != 0) writeGpr(decoded.rd, source);
+            break;
+        }
+        case Mips64Op::Dclz: {
+            // DCLZ scans all 64 source bits, including bit 63. Read before
+            // writing so the authentic rs == rd form uses the old value.
+            const uint64_t source = readGpr(decoded.rs);
+            unsigned count = 0;
+            for (int bit = 63; bit >= 0; --bit) {
+                if ((source & (uint64_t{1} << static_cast<unsigned>(bit))) != 0) break;
+                ++count;
+            }
+            writeGpr(decoded.rd, static_cast<uint64_t>(count));
             break;
         }
         case Mips64Op::Addu:
@@ -2706,6 +2765,10 @@ std::string Mips64Cpu::disassemble(const Mips64Decoded& decoded) const {
             std::snprintf(buffer, sizeof(buffer), "%s $%u, $%u, $%u", name,
                           decoded.rd, decoded.rs, decoded.rt);
             break;
+        case Mips64Op::Dclz:
+            std::snprintf(buffer, sizeof(buffer), "%s $%u, $%u", name,
+                          decoded.rd, decoded.rs);
+            break;
         case Mips64Op::Mult:
         case Mips64Op::Multu:
         case Mips64Op::Div:
@@ -3432,6 +3495,7 @@ const char* Mips64Cpu::opName(Mips64Op op) {
         case Mips64Op::Dinsu: return "dinsu";
         case Mips64Op::Dins: return "dins";
         case Mips64Op::Movn: return "movn";
+        case Mips64Op::Dclz: return "dclz";
         case Mips64Op::Sync: return "sync";
         case Mips64Op::Dsllv: return "dsllv";
         case Mips64Op::Dsrlv: return "dsrlv";
