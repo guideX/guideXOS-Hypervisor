@@ -1,0 +1,6 @@
+project=guideXOS_Hypervisor
+arch=SPARC64
+status=IN_PROGRESS
+current_phase=SPARC64-1
+last_completed=NONE
+next_expected=SPARC64-1

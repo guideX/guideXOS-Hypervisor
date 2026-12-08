@@ -740,6 +740,16 @@ const IMemory& VirtualMachine::getMemory() const {
     return *memory_;
 }
 
+IISA* VirtualMachine::getISAPluginForCPU(size_t cpuIndex) {
+    if (cpuIndex >= cpus_.size()) return nullptr;
+    return cpus_[cpuIndex].isaPlugin.get();
+}
+
+const IISA* VirtualMachine::getISAPluginForCPU(size_t cpuIndex) const {
+    if (cpuIndex >= cpus_.size()) return nullptr;
+    return cpus_[cpuIndex].isaPlugin.get();
+}
+
 CPUContext* VirtualMachine::getCPUContext(int cpuIndex) {
     if (!isValidCPUIndex(cpuIndex)) {
         return nullptr;

@@ -36,6 +36,7 @@ class InstructionDecoder;
 class BasicInterruptController;
 class VirtualConsole;
 class VirtualTimer;
+class IISA;
 
 
 
@@ -308,6 +309,10 @@ public:
      */
     IMemory& getMemory();
     const IMemory& getMemory() const;
+
+    // Generic plugin inspection for architecture-specific debug/qualification.
+    IISA* getISAPluginForCPU(size_t cpuIndex);
+    const IISA* getISAPluginForCPU(size_t cpuIndex) const;
 
     /**
      * Get CPU context (for advanced access)

@@ -37,6 +37,7 @@ set(CORE_SOURCES
 
 set(ISA_SOURCES
     src/isa/IA64ISAPlugin.cpp
+    src/isa/SPARC64ISAPlugin.cpp
     src/isa/ISAPluginRegistry.cpp
     src/isa/ExampleISAPlugin.cpp
 )
@@ -170,6 +171,7 @@ set(HEADERS
     include/IMemory.h
     include/IISA.h
     include/IA64ISAPlugin.h
+    include/SPARC64ISAPlugin.h
     include/IA64EfiHandoffLayout.h
     include/IA64SalFirmware.h
     include/IA64AcpiFirmware.h
@@ -364,6 +366,23 @@ if(MSVC)
     target_compile_options(test_riscv_fetch_decode PRIVATE /W4)
 else()
     target_compile_options(test_riscv_fetch_decode PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# SPARC V9 independently encoded integer fixture through VirtualMachine::step.
+add_executable(test_sparc64_minimal_execution
+    tests/test_sparc64_minimal_execution.cpp
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+
+if(WIN32)
+    target_link_libraries(test_sparc64_minimal_execution PRIVATE ws2_32)
+endif()
+
+if(MSVC)
+    target_compile_options(test_sparc64_minimal_execution PRIVATE /W4 /UNDEBUG)
+else()
+    target_compile_options(test_sparc64_minimal_execution PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
 endif()
 
 # Watchpoint test
@@ -681,6 +700,9 @@ add_test(NAME ProfilerTests COMMAND test_profiler)
 add_test(NAME FuzzerTests COMMAND test_fuzzer)
 add_test(NAME VMIsolationTests COMMAND test_vm_isolation)
 add_test(NAME RiscVDecoderSmokeTest COMMAND test_riscv_decoder)
+add_test(NAME SPARC64MinimalExecution
+    COMMAND test_sparc64_minimal_execution
+        "${CMAKE_SOURCE_DIR}/test_programs/sparc64/phase1_integer.bin")
 add_test(NAME ELFValidationTests COMMAND test_elf_validation)
 
 # Installation rules (optional)

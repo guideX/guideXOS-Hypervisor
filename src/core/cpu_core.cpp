@@ -780,6 +780,10 @@ bool CPU::servicePendingInterrupt() {
 
 uint64_t CPU::readGR(size_t index) const {
     if (isaPlugin_) {
+        uint64_t value = 0;
+        if (isaPlugin_->readGeneralRegister(index, value)) {
+            return value;
+        }
         if (const auto* ia64 = dynamic_cast<const IA64ISAPlugin*>(isaPlugin_)) {
             return ia64->readGR(index);
         }
@@ -795,6 +799,9 @@ uint64_t CPU::readGR(size_t index) const {
 
 void CPU::writeGR(size_t index, uint64_t value) {
     if (isaPlugin_) {
+        if (isaPlugin_->writeGeneralRegister(index, value)) {
+            return;
+        }
         if (auto* ia64 = dynamic_cast<IA64ISAPlugin*>(isaPlugin_)) {
             ia64->writeGR(index, value);
             return;

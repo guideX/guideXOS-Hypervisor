@@ -343,6 +343,10 @@ public:
      * @return True if feature is supported
      */
     virtual bool hasFeature(const std::string& feature) const = 0;
+
+    /** Optional generic integer-register access for VM/debugger front ends. */
+    virtual bool readGeneralRegister(size_t, uint64_t&) const { return false; }
+    virtual bool writeGeneralRegister(size_t, uint64_t) { return false; }
     
 protected:
     // Protected constructor - interface cannot be instantiated directly
