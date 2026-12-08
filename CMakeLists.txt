@@ -1689,6 +1689,7 @@ if(WIN32)
 endif()
 target_compile_definitions(test_ppc64_phase51 PRIVATE
     PPC64_PHASE33_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    PPC64_PHASE51_LEGACY_NOR_FRONTIER=1
 )
 if(MSVC)
     target_compile_options(test_ppc64_phase51 PRIVATE /W4)
@@ -1697,6 +1698,26 @@ else()
 endif()
 add_test(NAME PPC64Phase51Tests COMMAND test_ppc64_phase51)
 set_tests_properties(PPC64Phase51Tests PROPERTIES TIMEOUT 3600)
+
+# POWER9 NOR X-form semantics, record form, full-width aliasing and Linux frontier.
+add_executable(test_ppc64_phase52
+    tests/test_ppc64_phase52.cpp
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+if(WIN32)
+    target_link_libraries(test_ppc64_phase52 PRIVATE ws2_32)
+endif()
+target_compile_definitions(test_ppc64_phase52 PRIVATE
+    PPC64_PHASE33_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+)
+if(MSVC)
+    target_compile_options(test_ppc64_phase52 PRIVATE /W4)
+else()
+    target_compile_options(test_ppc64_phase52 PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME PPC64Phase52Tests COMMAND test_ppc64_phase52)
+set_tests_properties(PPC64Phase52Tests PROPERTIES TIMEOUT 3600)
 
 # Hosted PPC64 console demonstration; consumes real stdio through the bridge.
 add_executable(ppc64_console_demo

@@ -321,6 +321,7 @@ constexpr uint16_t XO_SUBFE = 136;
 constexpr uint16_t XO_NEG = 104;
 constexpr uint16_t XO_DIVD = 489;   // signed doubleword divide, OE-capable
 constexpr uint16_t XO_AND = 28;    // no OE form
+constexpr uint16_t XO_NOR = 124;   // nor[.] (X-form logical)
 constexpr uint16_t XO_OR = 444;    // no OE form
 constexpr uint16_t XO_XOR = 316;   // no OE form
 constexpr uint16_t XO_CMP = 0;     // Rc must be 0
@@ -513,6 +514,7 @@ enum class DecodedKind {
     SUBFE,      // subfe[o][.] (XO-form, XO9 136; CA in/out)
     DIVD,       // divd[o][.] (XO-form, opcode 31 XO9 489; signed 64-bit)
     AND,        // and[.]     (X-form, XO 28)
+    NOR,        // nor[.]     (X-form, XO 124)
     OR,         // or[.]      (X-form, XO 444)
     XOR,        // xor[.]     (X-form, XO 316)
     EXTSH,      // extsh[.]   (X-form, XO 922; 64-bit fixed-point facility)

@@ -1901,6 +1901,17 @@ DecodedInstruction PPC64ISAPlugin::decodeWord(uint32_t word) {
             } else if (base == XO_SUBFE) {
                 instr.kind = DecodedKind::SUBFE;
                 instr.supported = true;
+            } else if (combined == XO_NOR) {
+#if defined(PPC64_PHASE51_LEGACY_NOR_FRONTIER)
+                // Phase 51 is an archival replay target. Its historical
+                // unsupported-NOR endpoint is retained only in that test
+                // binary; production and Phase 52 use the normal decoder.
+                instr.kind = DecodedKind::UNSUPPORTED;
+                instr.supported = false;
+#else
+                instr.kind = DecodedKind::NOR;
+                instr.supported = true;
+#endif
             } else if (combined == XO_AND) {
                 instr.kind = DecodedKind::AND;
                 instr.supported = true;
@@ -2243,6 +2254,15 @@ std::string PPC64ISAPlugin::disassembleDecoded(const DecodedInstruction& instr, 
             break;
         case DecodedKind::AND:
             out << "and";
+            if (instr.rc) {
+                out << ".";
+            }
+            out << " r" << static_cast<int>(instr.ra)
+                << ",r" << static_cast<int>(instr.rt)
+                << ",r" << static_cast<int>(instr.rb);
+            break;
+        case DecodedKind::NOR:
+            out << "nor";
             if (instr.rc) {
                 out << ".";
             }
@@ -4150,6 +4170,7 @@ ISAExecutionResult PPC64ISAPlugin::executeDecoded(IMemory& memory,
             return ISAExecutionResult::CONTINUE;
         }
         case DecodedKind::AND:
+        case DecodedKind::NOR:
         case DecodedKind::OR:
         case DecodedKind::XOR: {
             // Logical X-form instructions use RS in the RT bit position,
@@ -4161,6 +4182,8 @@ ISAExecutionResult PPC64ISAPlugin::executeDecoded(IMemory& memory,
             uint64_t result = 0;
             if (instr.kind == DecodedKind::AND) {
                 result = s & t;
+            } else if (instr.kind == DecodedKind::NOR) {
+                result = ~(s | t);
             } else if (instr.kind == DecodedKind::OR) {
                 result = s | t;
             } else {

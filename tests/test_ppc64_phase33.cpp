@@ -1316,6 +1316,30 @@ struct AuthenticReplay {
     PPC64VirtualInterruptSnapshot phase51BclrInterruptBefore{};
     PPC64VirtualInterruptSnapshot phase51BclrInterruptAfter{};
     std::string phase51BclrDecode;
+    bool phase52NorFetched = false;
+    bool phase52NorRetired = false;
+    uint64_t phase52NorTotalRetiredBefore = 0;
+    uint64_t phase52NorCyclesBefore = 0;
+    uint64_t phase52NorCyclesAfter = 0;
+    uint64_t phase52NorTimebaseBefore = 0;
+    uint64_t phase52NorTimebaseAfter = 0;
+    uint64_t phase52NorRamBefore = 0;
+    uint64_t phase52NorRamAfter = 0;
+    uint16_t phase52NorLPID = 0;
+    uint32_t phase52NorRawWord = 0;
+    uint64_t phase52NorLoadEffectiveAddress = 0;
+    uint64_t phase52NorLoadGuestRealAddress = 0;
+    uint64_t phase52NorLoadBackingAddress = 0;
+    std::array<uint8_t, 8> phase52NorLoadBytes{};
+    bool phase52NorLoadBytesCaptured = false;
+    PPC64RegisterView phase52NorBefore{};
+    PPC64RegisterView phase52NorAfter{};
+    PPC64VirtualInterruptSnapshot phase52NorInterruptBefore{};
+    PPC64VirtualInterruptSnapshot phase52NorInterruptAfter{};
+    std::string phase52NorDecode;
+    std::vector<std::string> phase52NorPrecedingInstructions;
+    std::vector<std::array<uint64_t, 32>> phase52NorPrecedingGprs;
+    std::vector<std::string> phase52NorFollowingInstructions;
     std::string extshDecode;
     std::string extshTraceLine;
     std::vector<std::string> extshPrecedingInstructions;
@@ -2405,6 +2429,57 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
                     break;
                 }
             }
+            const bool phase52NorInstruction =
+                before.nip == 0xC0000000013B5CF8ULL &&
+                following.kind == DecodedKind::NOR &&
+                !result.phase52NorFetched;
+            if (phase52NorInstruction) {
+                result.phase52NorFetched = true;
+                result.phase52NorRawWord = following.raw;
+                result.phase52NorDecode = next.disassembly;
+                result.phase52NorBefore = before;
+                result.phase52NorTotalRetiredBefore =
+                    result.prefixRetired + result.continuationRetired;
+                result.phase52NorLPID = cpu->getActiveLPID();
+                result.phase52NorCyclesBefore = vm.getCyclesExecuted();
+                result.phase52NorTimebaseBefore = vm.getPPC64Timebase();
+                result.phase52NorRamBefore = fingerprintRam(*memory);
+                result.phase52NorInterruptBefore =
+                    vm.getPPC64InterruptSnapshot();
+                result.phase52NorPrecedingInstructions.assign(
+                    lastInstructions.begin(), lastInstructions.end());
+                result.phase52NorPrecedingGprs.assign(
+                    lastGprs.begin(), lastGprs.end());
+                for (size_t index = 0;
+                     index < lastInstructions.size() &&
+                         index < lastGprs.size(); ++index) {
+                    if (lastInstructions[index].find(
+                            "instruction=ldx r9,r4,r3") == std::string::npos) {
+                        continue;
+                    }
+                    result.phase52NorLoadEffectiveAddress =
+                        lastGprs[index][4] + lastGprs[index][3];
+                    result.phase52NorLoadGuestRealAddress =
+                        result.phase52NorLoadEffectiveAddress &
+                        kGuestRealMask;
+                    const auto loadTranslation =
+                        PPC64PartitionMMU::translateGuestReal(
+                            vm.getMemory(), *partition,
+                            result.phase52NorLoadGuestRealAddress,
+                            PPC64TranslationAccess::READ);
+                    if (loadTranslation.success && loadTranslation.readAllowed &&
+                        loadTranslation.hostBackingAddress <=
+                            kLinuxRamSize - result.phase52NorLoadBytes.size()) {
+                        memory->ReadGuestReal(
+                            loadTranslation.hostBackingAddress,
+                            result.phase52NorLoadBytes.data(),
+                            result.phase52NorLoadBytes.size());
+                        result.phase52NorLoadBackingAddress =
+                            loadTranslation.hostBackingAddress;
+                        result.phase52NorLoadBytesCaptured = true;
+                    }
+                }
+            }
             const bool phase51BclrInstruction =
                 before.nip == 0xC000000001388404ULL &&
                 following.kind == DecodedKind::BCLR &&
@@ -2429,6 +2504,37 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
             }
             const bool retired = vm.step();
             const PPC64RegisterView after = vm.getPPC64RegisterView();
+            if (phase52NorInstruction) {
+                result.phase52NorAfter = after;
+                result.phase52NorRetired = retired &&
+                    after.nip == before.nip + 4U;
+                result.phase52NorCyclesAfter = vm.getCyclesExecuted();
+                result.phase52NorTimebaseAfter = vm.getPPC64Timebase();
+                result.phase52NorRamAfter = fingerprintRam(*memory);
+                result.phase52NorInterruptAfter =
+                    vm.getPPC64InterruptSnapshot();
+            } else if (result.phase52NorRetired &&
+                       result.phase52NorFollowingInstructions.size() < 16U) {
+                std::ostringstream context;
+                context << "nip=" << hex(before.nip) << " raw="
+                    << wordHex(following.raw) << " instruction="
+                    << next.disassembly << " next=" << hex(after.nip)
+                    << " CR_before=0x" << std::hex << before.cr
+                    << " CR_after=0x" << after.cr << " XER_before=0x"
+                    << before.xer << " XER_after=0x" << after.xer
+                    << std::dec << " GPR_before=";
+                for (unsigned reg = 0; reg < 32U; ++reg) {
+                    context << "r" << reg << "=" << hex(before.gpr[reg])
+                        << (reg == 31U ? "" : ",");
+                }
+                context << " GPR_after=";
+                for (unsigned reg = 0; reg < 32U; ++reg) {
+                    context << "r" << reg << "=" << hex(after.gpr[reg])
+                        << (reg == 31U ? "" : ",");
+                }
+                result.phase52NorFollowingInstructions.push_back(
+                    context.str());
+            }
             if (phase51BclrInstruction) {
                 result.phase51BclrAfter = after;
                 result.phase51BclrRetired = retired &&
