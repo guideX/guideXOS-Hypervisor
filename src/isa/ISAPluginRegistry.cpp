@@ -1,5 +1,6 @@
 #include "ISAPluginRegistry.h"
 #include "IA64ISAPlugin.h"
+#include "loongarch64.h"
 #include <iostream>
 
 namespace ia64 {
@@ -92,12 +93,23 @@ std::unique_ptr<IISA> ia64Factory(void* data) {
                          factoryData->profiler);
 }
 
+std::unique_ptr<IISA> loongarch64Factory(void* data) {
+    (void)data;
+    return std::make_unique<loongarch64::ISAPlugin>();
+}
+
 // Auto-register IA-64 plugin on startup
 struct IA64AutoRegistrar {
     IA64AutoRegistrar() {
         ISAPluginRegistry::instance().registerISA("IA-64", ia64Factory);
     }
 } ia64AutoRegistrar;
+
+struct LoongArch64AutoRegistrar {
+    LoongArch64AutoRegistrar() {
+        ISAPluginRegistry::instance().registerISA("LA64", loongarch64Factory);
+    }
+} loongArch64AutoRegistrar;
 
 } // anonymous namespace
 

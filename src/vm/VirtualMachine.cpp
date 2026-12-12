@@ -1283,7 +1283,13 @@ if (!isValidCPUIndex(cpuIndex)) {
         }
 
         activeCPUIndex_ = cpuIndex;
-        memory_->GetMMU().SetCPUStateReference(&cpu->getState());
+        if (!ctx.isaPlugin || dynamic_cast<IA64ISAPlugin*>(ctx.isaPlugin.get()) != nullptr) {
+            memory_->GetMMU().SetCPUStateReference(&cpu->getState());
+        } else {
+            // The legacy MMU context points at IA-64 CPUState. A generic ISA
+            // plugin must not inherit that translation state implicitly.
+            memory_->GetMMU().SetCPUStateReference(nullptr);
+        }
 
         captureSnapshotIfBoundary(cpuIndex);
 

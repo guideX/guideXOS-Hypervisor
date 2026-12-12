@@ -1,0 +1,551 @@
+#include "loongarch64.h"
+
+#include <array>
+#include <cstring>
+#include <iomanip>
+#include <limits>
+#include <sstream>
+#include <stdexcept>
+
+namespace loongarch64 {
+namespace {
+
+constexpr uint16_t kStateVersion = 1;
+constexpr uint16_t kStatePayloadSize = 265;
+constexpr uint32_t kRegisterRegisterMask = 0xffff8000u;
+constexpr uint32_t kImmediateMask = 0xffc00000u;
+
+struct OpcodePattern {
+    uint32_t value;
+    uint32_t mask;
+};
+
+// Patterns are sourced from the GNU LoongArch opcode tables. They are used
+// only to classify known neighboring instruction families as unsupported.
+constexpr std::array<OpcodePattern, 35> kKnownRegisterOperations{{
+    {0x00120000u, kRegisterRegisterMask}, // slt
+    {0x00128000u, kRegisterRegisterMask}, // sltu
+    {0x00130000u, kRegisterRegisterMask}, // maskeqz
+    {0x00138000u, kRegisterRegisterMask}, // masknez
+    {0x00140000u, kRegisterRegisterMask}, // nor
+    {0x00148000u, kRegisterRegisterMask}, // and
+    {0x00150000u, kRegisterRegisterMask}, // or
+    {0x00158000u, kRegisterRegisterMask}, // xor
+    {0x00160000u, kRegisterRegisterMask}, // orn
+    {0x00168000u, kRegisterRegisterMask}, // andn
+    {0x00170000u, kRegisterRegisterMask}, // sll.w
+    {0x00178000u, kRegisterRegisterMask}, // srl.w
+    {0x00180000u, kRegisterRegisterMask}, // sra.w
+    {0x00188000u, kRegisterRegisterMask}, // sll.d
+    {0x00190000u, kRegisterRegisterMask}, // srl.d
+    {0x00198000u, kRegisterRegisterMask}, // sra.d
+    {0x001b0000u, kRegisterRegisterMask}, // rotr.w
+    {0x001b8000u, kRegisterRegisterMask}, // rotr.d
+    {0x001c0000u, kRegisterRegisterMask}, // mul.w
+    {0x001c8000u, kRegisterRegisterMask}, // mulh.w
+    {0x001d0000u, kRegisterRegisterMask}, // mulh.wu
+    {0x001d8000u, kRegisterRegisterMask}, // mul.d
+    {0x001e0000u, kRegisterRegisterMask}, // mulh.d
+    {0x001e8000u, kRegisterRegisterMask}, // mulh.du
+    {0x001f0000u, kRegisterRegisterMask}, // mulw.d.w
+    {0x001f8000u, kRegisterRegisterMask}, // mulw.d.wu
+    {0x00200000u, kRegisterRegisterMask}, // div.w
+    {0x00208000u, kRegisterRegisterMask}, // mod.w
+    {0x00210000u, kRegisterRegisterMask}, // div.wu
+    {0x00218000u, kRegisterRegisterMask}, // mod.wu
+    {0x00220000u, kRegisterRegisterMask}, // div.d
+    {0x00228000u, kRegisterRegisterMask}, // mod.d
+    {0x00230000u, kRegisterRegisterMask}, // div.du
+    {0x00238000u, kRegisterRegisterMask}, // mod.du
+    {0x00240000u, kRegisterRegisterMask}  // crc.w.b.w
+}};
+
+constexpr std::array<OpcodePattern, 7> kKnownImmediateOperations{{
+    {0x02000000u, kImmediateMask}, // slti
+    {0x02400000u, kImmediateMask}, // sltui
+    {0x03000000u, kImmediateMask}, // lu52i.d
+    {0x03400000u, kImmediateMask}, // andi
+    {0x03800000u, kImmediateMask}, // ori
+    {0x03c00000u, kImmediateMask}, // xori
+    {0x04000000u, 0xff000000u}     // csrxchg (recognized family, unsupported here)
+}};
+
+bool matchesAny(uint32_t word, const auto& patterns) {
+    for (const OpcodePattern& pattern : patterns) {
+        if ((word & pattern.mask) == pattern.value) {
+            return true;
+        }
+    }
+    return false;
+}
+
+uint64_t signExtend32(uint32_t value) {
+    if ((value & 0x80000000u) != 0) {
+        return 0xffffffff00000000ULL | static_cast<uint64_t>(value);
+    }
+    return static_cast<uint64_t>(value);
+}
+
+int64_t signExtend12(uint32_t value) {
+    const uint16_t immediate = static_cast<uint16_t>(value & 0xfffu);
+    return (immediate & 0x800u) != 0
+        ? static_cast<int64_t>(immediate) - 4096
+        : static_cast<int64_t>(immediate);
+}
+
+void write16le(uint8_t* out, uint16_t value) {
+    out[0] = static_cast<uint8_t>(value);
+    out[1] = static_cast<uint8_t>(value >> 8);
+}
+
+uint16_t read16le(const uint8_t* in) {
+    return static_cast<uint16_t>(in[0]) |
+           static_cast<uint16_t>(static_cast<uint16_t>(in[1]) << 8);
+}
+
+void write64le(uint8_t* out, uint64_t value) {
+    for (unsigned i = 0; i < 8; ++i) {
+        out[i] = static_cast<uint8_t>(value >> (i * 8));
+    }
+}
+
+uint64_t read64le(const uint8_t* in) {
+    uint64_t value = 0;
+    for (unsigned i = 0; i < 8; ++i) {
+        value |= static_cast<uint64_t>(in[i]) << (i * 8);
+    }
+    return value;
+}
+
+std::string formatInstruction(const DecodedInstruction& instruction) {
+    std::ostringstream out;
+    out << instructionName(instruction.id) << " r" << static_cast<unsigned>(instruction.rd)
+        << ", r" << static_cast<unsigned>(instruction.rj) << ", ";
+    if (instruction.id == InstructionId::AddiW || instruction.id == InstructionId::AddiD) {
+        out << instruction.immediate;
+    } else {
+        out << "r" << static_cast<unsigned>(instruction.rk);
+    }
+    return out.str();
+}
+
+} // namespace
+
+InstructionFetchResult fetchInstruction(const ia64::IMemory& memory, uint64_t pc) {
+    InstructionFetchResult result;
+    result.pc = pc;
+    auto fail = [&result](FaultKind kind, const std::string& message) {
+        ExecutionFault fault;
+        fault.kind = kind;
+        fault.pc = result.pc;
+        fault.message = message;
+        result.fault = std::move(fault);
+        return result;
+    };
+
+    if ((pc & (kInstructionSize - 1)) != 0) {
+        return fail(FaultKind::MisalignedInstructionAddress,
+                    "LA64 instruction address is not four-byte aligned");
+    }
+
+    const uint64_t memorySize = static_cast<uint64_t>(memory.GetTotalSize());
+    if (pc > memorySize || memorySize - pc < kInstructionSize) {
+        return fail(FaultKind::InstructionFetchOutOfBounds,
+                    "LA64 instruction bytes are outside guest memory");
+    }
+
+    std::array<uint8_t, kInstructionSize> bytes{};
+    try {
+        memory.Read(pc, bytes.data(), bytes.size());
+    } catch (const std::exception& error) {
+        return fail(FaultKind::InstructionFetchAccessFailure,
+                    std::string("LA64 instruction fetch failed: ") + error.what());
+    } catch (...) {
+        return fail(FaultKind::InstructionFetchAccessFailure,
+                    "LA64 instruction fetch failed with an unknown memory error");
+    }
+
+    result.rawWord = static_cast<uint32_t>(bytes[0]) |
+                     (static_cast<uint32_t>(bytes[1]) << 8) |
+                     (static_cast<uint32_t>(bytes[2]) << 16) |
+                     (static_cast<uint32_t>(bytes[3]) << 24);
+    result.success = true;
+    return result;
+}
+
+DecodeResult decodeInstruction(uint32_t rawWord) {
+    DecodedInstruction instruction;
+    instruction.rawWord = rawWord;
+    instruction.rd = static_cast<uint8_t>(rawWord & 0x1fu);
+    instruction.rj = static_cast<uint8_t>((rawWord >> 5) & 0x1fu);
+    instruction.rk = static_cast<uint8_t>((rawWord >> 10) & 0x1fu);
+    instruction.length = static_cast<uint8_t>(kInstructionSize);
+
+    const uint32_t registerOpcode = rawWord & kRegisterRegisterMask;
+    switch (registerOpcode) {
+    case 0x00100000u: instruction.id = InstructionId::AddW; break;
+    case 0x00108000u: instruction.id = InstructionId::AddD; break;
+    case 0x00110000u: instruction.id = InstructionId::SubW; break;
+    case 0x00118000u: instruction.id = InstructionId::SubD; break;
+    default: break;
+    }
+    if (instruction.id != InstructionId::Invalid) {
+        instruction.classification = DecodeClass::Supported;
+        return {instruction, instruction.classification};
+    }
+
+    const uint32_t immediateOpcode = rawWord & kImmediateMask;
+    switch (immediateOpcode) {
+    case 0x02800000u: instruction.id = InstructionId::AddiW; break;
+    case 0x02c00000u: instruction.id = InstructionId::AddiD; break;
+    default: break;
+    }
+    if (instruction.id != InstructionId::Invalid) {
+        instruction.immediate = signExtend12(rawWord >> 10);
+        instruction.rk = 0;
+        instruction.classification = DecodeClass::Supported;
+        return {instruction, instruction.classification};
+    }
+
+    if (matchesAny(rawWord, kKnownRegisterOperations) ||
+        matchesAny(rawWord, kKnownImmediateOperations)) {
+        instruction.classification = DecodeClass::RecognizedUnsupported;
+    }
+    return {instruction, instruction.classification};
+}
+
+std::string instructionName(InstructionId id) {
+    switch (id) {
+    case InstructionId::AddW: return "add.w";
+    case InstructionId::AddD: return "add.d";
+    case InstructionId::AddiW: return "addi.w";
+    case InstructionId::AddiD: return "addi.d";
+    case InstructionId::SubW: return "sub.w";
+    case InstructionId::SubD: return "sub.d";
+    default: return "invalid";
+    }
+}
+
+CPUState::CPUState() {
+    reset();
+}
+
+uint64_t CPUState::readGR(size_t index) const {
+    if (index >= kGeneralRegisterCount) {
+        throw std::out_of_range("LA64 general register index must be in [0, 31]");
+    }
+    return index == 0 ? 0 : gpr_[index];
+}
+
+void CPUState::writeGR(size_t index, uint64_t value) {
+    if (index >= kGeneralRegisterCount) {
+        throw std::out_of_range("LA64 general register index must be in [0, 31]");
+    }
+    if (index != 0) {
+        gpr_[index] = value;
+    }
+}
+
+std::unique_ptr<ia64::ISAState> CPUState::clone() const {
+    return std::make_unique<CPUState>(*this);
+}
+
+std::vector<uint8_t> CPUState::serializeVersioned() const {
+    std::vector<uint8_t> bytes(kSerializedStateSize, 0);
+    bytes[0] = 'L';
+    bytes[1] = 'A';
+    bytes[2] = '6';
+    bytes[3] = '4';
+    write16le(bytes.data() + 4, kStateVersion);
+    write16le(bytes.data() + 6, kStatePayloadSize);
+    write64le(bytes.data() + 8, pc_);
+    bytes[16] = static_cast<uint8_t>(status_);
+    write64le(bytes.data() + 17, retiredInstructions_);
+    for (size_t index = 1; index < kGeneralRegisterCount; ++index) {
+        write64le(bytes.data() + 25 + (index - 1) * 8, gpr_[index]);
+    }
+    return bytes;
+}
+
+bool CPUState::deserializeVersioned(const std::vector<uint8_t>& bytes) {
+    if (bytes.size() != kSerializedStateSize || bytes[0] != 'L' || bytes[1] != 'A' ||
+        bytes[2] != '6' || bytes[3] != '4' || read16le(bytes.data() + 4) != kStateVersion ||
+        read16le(bytes.data() + 6) != kStatePayloadSize ||
+        bytes[16] > static_cast<uint8_t>(ExecutionStatus::Faulted)) {
+        return false;
+    }
+
+    CPUState restored;
+    restored.pc_ = read64le(bytes.data() + 8);
+    restored.status_ = static_cast<ExecutionStatus>(bytes[16]);
+    restored.retiredInstructions_ = read64le(bytes.data() + 17);
+    for (size_t index = 1; index < kGeneralRegisterCount; ++index) {
+        restored.gpr_[index] = read64le(bytes.data() + 25 + (index - 1) * 8);
+    }
+    *this = restored;
+    return true;
+}
+
+void CPUState::serialize(uint8_t* buffer) const {
+    if (buffer == nullptr) {
+        throw std::invalid_argument("LA64 serialization buffer cannot be null");
+    }
+    const std::vector<uint8_t> bytes = serializeVersioned();
+    std::memcpy(buffer, bytes.data(), bytes.size());
+}
+
+void CPUState::deserialize(const uint8_t* buffer) {
+    if (buffer == nullptr) {
+        throw std::invalid_argument("LA64 deserialization buffer cannot be null");
+    }
+    std::vector<uint8_t> bytes(buffer, buffer + kSerializedStateSize);
+    if (!deserializeVersioned(bytes)) {
+        throw std::invalid_argument("Malformed or unsupported LA64 state serialization");
+    }
+}
+
+std::string CPUState::toString() const {
+    std::ostringstream out;
+    out << "LA64 state PC=0x" << std::hex << pc_ << " status="
+        << static_cast<unsigned>(status_) << std::dec
+        << " retired=" << retiredInstructions_;
+    for (size_t index = 0; index < kGeneralRegisterCount; ++index) {
+        if (readGR(index) != 0) {
+            out << "\nr" << index << "=0x" << std::hex << readGR(index) << std::dec;
+        }
+    }
+    return out.str();
+}
+
+void CPUState::reset() {
+    gpr_.fill(0);
+    pc_ = 0;
+    status_ = ExecutionStatus::Ready;
+    retiredInstructions_ = 0;
+}
+
+ISAPlugin::ISAPlugin() = default;
+
+std::string ISAPlugin::getName() const {
+    return "LA64";
+}
+
+std::string ISAPlugin::getVersion() const {
+    return "LoongArch V1.1 application-level LA64 arithmetic subset";
+}
+
+void ISAPlugin::reset() {
+    state_.reset();
+    lastFault_.reset();
+    currentInstruction_ = DecodedInstruction{};
+    currentInstructionValid_ = false;
+}
+
+ia64::ISADecodeResult ISAPlugin::decode(ia64::IMemory& memory) {
+    ia64::ISADecodeResult result;
+    result.instructionAddress = state_.getPC();
+    result.instructionLength = kInstructionSize;
+    currentInstructionValid_ = false;
+    currentInstruction_ = DecodedInstruction{};
+
+    const InstructionFetchResult fetched = fetchInstruction(memory, state_.getPC());
+    if (!fetched.success) {
+        faultResult(*fetched.fault);
+        result.instructionLength = 0;
+        result.disassembly = fetched.fault->message;
+        return result;
+    }
+
+    const DecodeResult decoded = decodeInstruction(fetched.rawWord);
+    currentInstruction_ = decoded.instruction;
+    if (decoded.classification != DecodeClass::Supported) {
+        ExecutionFault fault;
+        fault.kind = decoded.classification == DecodeClass::RecognizedUnsupported
+            ? FaultKind::UnsupportedInstruction
+            : FaultKind::InvalidInstructionEncoding;
+        fault.pc = state_.getPC();
+        fault.hasRawInstruction = true;
+        fault.rawInstruction = fetched.rawWord;
+        fault.message = decoded.classification == DecodeClass::RecognizedUnsupported
+            ? "LA64 instruction is recognized but not implemented"
+            : "LA64 instruction encoding is invalid or unclassified";
+        faultResult(std::move(fault), decoded.instruction);
+        result.disassembly = instructionName(decoded.instruction.id);
+        return result;
+    }
+
+    lastFault_.reset();
+    currentInstructionValid_ = true;
+    result.valid = true;
+    result.disassembly = formatInstruction(currentInstruction_);
+    result.internalData = &currentInstruction_;
+    return result;
+}
+
+size_t ISAPlugin::getInstructionLength(ia64::IMemory& memory, uint64_t address) {
+    return fetchInstruction(memory, address).success ? kInstructionSize : 0;
+}
+
+ia64::ISAExecutionResult ISAPlugin::execute(
+    ia64::IMemory& memory, const ia64::ISADecodeResult& decodeResult) {
+    (void)memory;
+    if (!decodeResult.valid || !currentInstructionValid_ ||
+        decodeResult.internalData != &currentInstruction_ ||
+        decodeResult.instructionAddress != state_.getPC()) {
+        ExecutionFault fault;
+        fault.kind = FaultKind::StaleDecodeResult;
+        fault.pc = state_.getPC();
+        fault.message = "LA64 execution received an invalid or stale decode result";
+        faultResult(std::move(fault));
+        return ia64::ISAExecutionResult::EXCEPTION;
+    }
+
+    const uint64_t lhs = state_.readGR(currentInstruction_.rj);
+    const uint64_t rhs = currentInstruction_.id == InstructionId::AddiW ||
+                         currentInstruction_.id == InstructionId::AddiD
+        ? static_cast<uint64_t>(currentInstruction_.immediate)
+        : state_.readGR(currentInstruction_.rk);
+    uint64_t value = 0;
+
+    switch (currentInstruction_.id) {
+    case InstructionId::AddW:
+        value = signExtend32(static_cast<uint32_t>(lhs) + static_cast<uint32_t>(rhs));
+        break;
+    case InstructionId::AddD:
+    case InstructionId::AddiD:
+        value = lhs + rhs;
+        break;
+    case InstructionId::AddiW:
+        value = signExtend32(static_cast<uint32_t>(lhs) + static_cast<uint32_t>(rhs));
+        break;
+    case InstructionId::SubW:
+        value = signExtend32(static_cast<uint32_t>(lhs) - static_cast<uint32_t>(rhs));
+        break;
+    case InstructionId::SubD:
+        value = lhs - rhs;
+        break;
+    default: {
+        ExecutionFault fault;
+        fault.kind = FaultKind::InvalidInstructionEncoding;
+        fault.pc = state_.getPC();
+        fault.hasRawInstruction = true;
+        fault.rawInstruction = currentInstruction_.rawWord;
+        fault.message = "LA64 execution handler does not implement the decoded operation";
+        faultResult(std::move(fault), currentInstruction_);
+        return ia64::ISAExecutionResult::EXCEPTION;
+    }
+    }
+
+    state_.writeGR(currentInstruction_.rd, value);
+    state_.setPC(state_.getPC() + kInstructionSize);
+    state_.setStatus(ExecutionStatus::Running);
+    state_.setRetiredInstructions(state_.retiredInstructions() + 1);
+    currentInstructionValid_ = false;
+    lastFault_.reset();
+    return ia64::ISAExecutionResult::CONTINUE;
+}
+
+ia64::ISAExecutionResult ISAPlugin::step(ia64::IMemory& memory) {
+    const StepResult result = stepDetailed(memory);
+    return result.disposition == StepDisposition::Retired
+        ? ia64::ISAExecutionResult::CONTINUE
+        : ia64::ISAExecutionResult::EXCEPTION;
+}
+
+void ISAPlugin::setState(const ia64::ISAState& state) {
+    const auto* la64 = dynamic_cast<const CPUState*>(&state);
+    if (la64 == nullptr) {
+        throw std::invalid_argument("Cannot load a non-LA64 state into the LA64 plugin");
+    }
+    state_ = *la64;
+    lastFault_.reset();
+    currentInstructionValid_ = false;
+}
+
+std::vector<uint8_t> ISAPlugin::serialize_state() const {
+    return state_.serializeVersioned();
+}
+
+bool ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
+    if (!state_.deserializeVersioned(data)) {
+        return false;
+    }
+    lastFault_.reset();
+    currentInstructionValid_ = false;
+    return true;
+}
+
+std::string ISAPlugin::dumpState() const {
+    return state_.toString();
+}
+
+bool ISAPlugin::hasFeature(const std::string& feature) const {
+    if (feature == "la64" || feature == "la64-arithmetic-subset") {
+        return true;
+    }
+    return false;
+}
+
+std::string ISAPlugin::disassemble(ia64::IMemory& memory, uint64_t address) {
+    const InstructionFetchResult fetched = fetchInstruction(memory, address);
+    if (!fetched.success) {
+        return "<fetch fault: " + fetched.fault->message + ">";
+    }
+    const DecodeResult decoded = decodeInstruction(fetched.rawWord);
+    if (decoded.classification == DecodeClass::Supported) {
+        return formatInstruction(decoded.instruction);
+    }
+    std::ostringstream out;
+    out << (decoded.classification == DecodeClass::RecognizedUnsupported
+                ? "<unsupported> " : "<unclassified> ")
+        << "0x" << std::hex << std::setw(8) << std::setfill('0') << fetched.rawWord;
+    return out.str();
+}
+
+bool ISAPlugin::readGeneralRegister(size_t index, uint64_t& value) const {
+    if (index >= kGeneralRegisterCount) {
+        return false;
+    }
+    value = state_.readGR(index);
+    return true;
+}
+
+bool ISAPlugin::writeGeneralRegister(size_t index, uint64_t value) {
+    if (index >= kGeneralRegisterCount) {
+        return false;
+    }
+    state_.writeGR(index, value);
+    return true;
+}
+
+StepResult ISAPlugin::stepDetailed(ia64::IMemory& memory) {
+    if (state_.status() == ExecutionStatus::Faulted) {
+        ExecutionFault fault = lastFault_.value_or(ExecutionFault{
+            FaultKind::InvalidInstructionEncoding, state_.getPC(), false, 0,
+            "LA64 execution is faulted; reset before stepping again"});
+        return {StepDisposition::Fault, std::nullopt, std::move(fault)};
+    }
+
+    const ia64::ISADecodeResult decoded = decode(memory);
+    if (!decoded.valid) {
+        const bool hasRaw = lastFault_.has_value() && lastFault_->hasRawInstruction;
+        return {StepDisposition::Fault,
+                hasRaw ? std::optional<DecodedInstruction>(currentInstruction_) : std::nullopt,
+                lastFault_};
+    }
+    const DecodedInstruction instruction = currentInstruction_;
+    if (execute(memory, decoded) != ia64::ISAExecutionResult::CONTINUE) {
+        return {StepDisposition::Fault, instruction, lastFault_};
+    }
+    return {StepDisposition::Retired, instruction, std::nullopt};
+}
+
+StepResult ISAPlugin::faultResult(ExecutionFault fault,
+                                  std::optional<DecodedInstruction> instruction) {
+    state_.setStatus(ExecutionStatus::Faulted);
+    currentInstructionValid_ = false;
+    lastFault_ = fault;
+    return {StepDisposition::Fault, std::move(instruction), std::move(fault)};
+}
+
+} // namespace loongarch64

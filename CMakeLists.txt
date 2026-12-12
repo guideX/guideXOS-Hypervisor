@@ -39,6 +39,7 @@ set(ISA_SOURCES
     src/isa/IA64ISAPlugin.cpp
     src/isa/ISAPluginRegistry.cpp
     src/isa/ExampleISAPlugin.cpp
+    src/loongarch64/loongarch64.cpp
 )
 
 set(DECODER_SOURCES
@@ -170,6 +171,7 @@ set(HEADERS
     include/IMemory.h
     include/IISA.h
     include/IA64ISAPlugin.h
+    include/loongarch64.h
     include/IA64EfiHandoffLayout.h
     include/IA64SalFirmware.h
     include/IA64AcpiFirmware.h
@@ -705,6 +707,25 @@ add_executable(test_riscv_minimal_execution
     
     src/decoder/riscv_decoder.cpp
 )
+
+# LA64 foundational arithmetic qualification through the existing ISA plugin,
+# CPU::step(), and VirtualMachine::step() execution path.
+add_executable(test_loongarch64
+    tests/test_loongarch64.cpp
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+if(WIN32)
+    target_link_libraries(test_loongarch64 PRIVATE ws2_32)
+endif()
+file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}/tests/fixtures/loongarch64/arithmetic.bin" LA64_FIXTURE_BIN_PATH)
+target_compile_definitions(test_loongarch64 PRIVATE LA64_FIXTURE_BIN_PATH="${LA64_FIXTURE_BIN_PATH}")
+if(MSVC)
+    target_compile_options(test_loongarch64 PRIVATE /W4)
+else()
+    target_compile_options(test_loongarch64 PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
+endif()
+add_test(NAME LoongArch64Qualification COMMAND test_loongarch64)
 
 if(MSVC)
 else()

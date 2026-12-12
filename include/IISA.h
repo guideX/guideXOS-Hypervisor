@@ -273,6 +273,25 @@ public:
      * @param pc New PC/IP value
      */
     virtual void setPC(uint64_t pc) = 0;
+
+    /**
+     * Architecture-neutral general register access for VM clients.
+     *
+     * The legacy CPU API exposes IA-64 CPUState directly. Plugins for other
+     * architectures can opt into the VM's readGR/writeGR entry points here
+     * without pretending to have IA-64 registers. Return false when the
+     * requested register is outside the plugin's supported interface.
+     */
+    virtual bool readGeneralRegister(size_t index, uint64_t& value) const {
+        (void)index;
+        (void)value;
+        return false;
+    }
+    virtual bool writeGeneralRegister(size_t index, uint64_t value) {
+        (void)index;
+        (void)value;
+        return false;
+    }
     
     // ========================================================================
     // Serialization (for checkpointing and migration)

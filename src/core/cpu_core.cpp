@@ -214,8 +214,6 @@ bool CPU::step() {
         const auto advanceITC = [this]() {
             if (auto* ia64 = dynamic_cast<IA64ISAPlugin*>(isaPlugin_)) {
                 ia64->advanceITC();
-            } else {
-                getState().AdvanceITC();
             }
         };
         
@@ -688,6 +686,9 @@ void CPU::setInterruptsEnabled(bool enabled) {
             return;
         }
     }
+    if (isaPlugin_) {
+        return;
+    }
     const uint64_t psr = state_.GetPSR();
     state_.SetPSR(enabled ? (psr | 0x1ULL) : (psr & ~0x1ULL));
 }
@@ -697,6 +698,7 @@ bool CPU::areInterruptsEnabled() const {
         if (const auto* ia64 = dynamic_cast<const IA64ISAPlugin*>(isaPlugin_)) {
             return ia64->areInterruptsEnabled();
         }
+        return false;
     }
     return (state_.GetPSR() & 0x1ULL) != 0;
 }
@@ -783,6 +785,11 @@ uint64_t CPU::readGR(size_t index) const {
         if (const auto* ia64 = dynamic_cast<const IA64ISAPlugin*>(isaPlugin_)) {
             return ia64->readGR(index);
         }
+        uint64_t pluginValue = 0;
+        if (isaPlugin_->readGeneralRegister(index, pluginValue)) {
+            return pluginValue;
+        }
+        throw std::out_of_range("ISA plugin does not expose this general register index");
     }
 
     // Profile register read
@@ -799,6 +806,10 @@ void CPU::writeGR(size_t index, uint64_t value) {
             ia64->writeGR(index, value);
             return;
         }
+        if (isaPlugin_->writeGeneralRegister(index, value)) {
+            return;
+        }
+        throw std::out_of_range("ISA plugin does not expose this general register index");
     }
 
     // Profile register write
@@ -814,6 +825,9 @@ bool CPU::readPR(size_t index) const {
         if (const auto* ia64 = dynamic_cast<const IA64ISAPlugin*>(isaPlugin_)) {
             return ia64->readPR(index);
         }
+    }
+    if (isaPlugin_) {
+        return false;
     }
 
     // Profile register read
@@ -831,6 +845,9 @@ void CPU::writePR(size_t index, bool value) {
             return;
         }
     }
+    if (isaPlugin_) {
+        return;
+    }
 
     // Profile register write
     if (isProfilingEnabled()) {
@@ -845,6 +862,9 @@ uint64_t CPU::readBR(size_t index) const {
         if (const auto* ia64 = dynamic_cast<const IA64ISAPlugin*>(isaPlugin_)) {
             return ia64->readBR(index);
         }
+    }
+    if (isaPlugin_) {
+        return 0;
     }
 
     // Branch registers are never rotated
@@ -863,6 +883,9 @@ void CPU::writeBR(size_t index, uint64_t value) {
             ia64->writeBR(index, value);
             return;
         }
+    }
+    if (isaPlugin_) {
+        return;
     }
 
     // Profile register write
@@ -898,6 +921,9 @@ uint64_t CPU::getCFM() const {
             return ia64->getCFM();
         }
     }
+    if (isaPlugin_) {
+        return 0;
+    }
 
     return state_.GetCFM();
 }
@@ -908,6 +934,9 @@ void CPU::setCFM(uint64_t value) {
             ia64->setCFM(value);
             return;
         }
+    }
+    if (isaPlugin_) {
+        return;
     }
 
     state_.SetCFM(value);
