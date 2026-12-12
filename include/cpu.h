@@ -209,6 +209,7 @@ public:
     bool isUsingISAPlugin() const { return isaPlugin_ != nullptr; }
     IISA* getISAPlugin() const { return isaPlugin_; }
     bool isHalted() const { return halted_; }
+    bool didLastStepRetire() const { return lastStepRetired_; }
 
     void queueInterrupt(uint8_t vector);
     bool hasPendingInterrupt() const;
@@ -230,6 +231,7 @@ SyscallDispatcher* syscallDispatcher_; // Optional syscall dispatcher
 Profiler* profiler_;                // Optional profiler for performance analysis
 IISA* isaPlugin_;                   // Optional ISA plugin (new architecture)
 bool halted_;
+bool lastStepRetired_;
     
 // Current bundle tracking (for multi-instruction execution)
 Bundle currentBundle_;

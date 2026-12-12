@@ -76,10 +76,11 @@ protected:
 enum class ISAExecutionResult {
     CONTINUE,       // Continue normal execution
     HALT,           // Halt execution (HLT instruction or similar)
-    EXCEPTION,      // Exception occurred (trap, fault, etc.)
+    EXCEPTION,      // Execution failed or an exception could not be delivered
     INTERRUPT,      // Interrupt occurred
     SYSCALL,        // System call instruction
-    BREAKPOINT      // Debug breakpoint hit
+    BREAKPOINT,     // Debug breakpoint hit
+    TRAP            // A precise architectural trap was delivered; no instruction retired
 };
 
 /**

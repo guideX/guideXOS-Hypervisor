@@ -450,6 +450,10 @@ add_executable(test_syscall_dispatcher
     ${HEADERS}
 )
 
+if(WIN32)
+    target_link_libraries(test_syscall_dispatcher PRIVATE ws2_32)
+endif()
+
 if(MSVC)
     target_compile_options(test_syscall_dispatcher PRIVATE /W4)
 else()
@@ -512,6 +516,10 @@ add_executable(test_debugger
     ${HEADERS}
 )
 
+if(WIN32)
+    target_link_libraries(test_debugger PRIVATE ws2_32)
+endif()
+
 if(MSVC)
     target_compile_options(test_debugger PRIVATE /W4)
 else()
@@ -530,9 +538,9 @@ if(WIN32)
 endif()
 
 if(MSVC)
-    target_compile_options(test_isa_plugin PRIVATE /W4)
+    target_compile_options(test_isa_plugin PRIVATE /W4 /UNDEBUG)
 else()
-    target_compile_options(test_isa_plugin PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(test_isa_plugin PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
 endif()
 
 # VMManager test
@@ -579,6 +587,10 @@ add_executable(test_profiler
     ${HEADERS}
 )
 
+if(WIN32)
+    target_link_libraries(test_profiler PRIVATE ws2_32)
+endif()
+
 if(MSVC)
     target_compile_options(test_profiler PRIVATE /W4)
 else()
@@ -592,6 +604,10 @@ add_executable(test_fuzzer
     ${HEADERS}
 )
 
+if(WIN32)
+    target_link_libraries(test_fuzzer PRIVATE ws2_32)
+endif()
+
 if(MSVC)
     target_compile_options(test_fuzzer PRIVATE /W4)
 else()
@@ -604,6 +620,10 @@ add_executable(test_vm_isolation
     ${ALL_SOURCES}
     ${HEADERS}
 )
+
+if(WIN32)
+    target_link_libraries(test_vm_isolation PRIVATE ws2_32)
+endif()
 
 if(MSVC)
     target_compile_options(test_vm_isolation PRIVATE /W4)
@@ -703,6 +723,9 @@ add_test(NAME RiscVDecoderSmokeTest COMMAND test_riscv_decoder)
 add_test(NAME SPARC64MinimalExecution
     COMMAND test_sparc64_minimal_execution
         "${CMAKE_SOURCE_DIR}/test_programs/sparc64/phase1_integer.bin")
+add_test(NAME SPARC64TrapEntry
+    COMMAND test_sparc64_minimal_execution --trap
+        "${CMAKE_SOURCE_DIR}/test_programs/sparc64/phase1r1_nested_traps.bin")
 add_test(NAME ELFValidationTests COMMAND test_elf_validation)
 
 # Installation rules (optional)

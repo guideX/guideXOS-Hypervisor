@@ -12,6 +12,7 @@
 #include "logger.h"
 #include "ISAPluginRegistry.h"
 #include "IA64ISAPlugin.h"
+#include "SPARC64ISAPlugin.h"
 #include "VMSnapshot.h"
 #include "VMSnapshotManager.h"
 #include "VMCheckpoint.h"
@@ -1148,6 +1149,12 @@ void VirtualMachine::captureSnapshotIfBoundary(int cpuIndex) {
     if (cpu == nullptr) {
         return;
     }
+    if (dynamic_cast<SPARC64ISAPlugin*>(cpu->getISAPlugin()) != nullptr) {
+        // The VM snapshot format still stores the IA-64 CPUState structure.
+        // SPARC64 state has its own plugin serializer and is not silently
+        // projected into that unrelated format.
+        return;
+    }
 
     if (!snapshotHistory_.empty() && snapshotHistory_.back().cyclesExecuted == cyclesExecuted_) {
         return;
@@ -1293,7 +1300,9 @@ if (!isValidCPUIndex(cpuIndex)) {
         }
 
         activeCPUIndex_ = cpuIndex;
-        memory_->GetMMU().SetCPUStateReference(&cpu->getState());
+        if (dynamic_cast<SPARC64ISAPlugin*>(cpu->getISAPlugin()) == nullptr) {
+            memory_->GetMMU().SetCPUStateReference(&cpu->getState());
+        }
 
         captureSnapshotIfBoundary(cpuIndex);
 
@@ -1324,6 +1333,16 @@ if (!isValidCPUIndex(cpuIndex)) {
                 return false;
             }
 
+            if (auto* sparc = dynamic_cast<SPARC64ISAPlugin*>(cpu->getISAPlugin())) {
+                const std::string reason = sparc->lastDiagnostic().empty()
+                    ? "SPARC64 execution stopped without architectural trap delivery"
+                    : sparc->lastDiagnostic();
+                LOG_ERROR(reason);
+                state_ = VMState::ERROR;
+                bootStateMachine_.transition(VMBootState::KERNEL_PANIC, reason);
+                return false;
+            }
+
             // CPU step failed - this could be a kernel panic condition
             // Capture panic state
             KernelPanic panic = panicDetector_.captureExceptionPanic(
@@ -1338,12 +1357,13 @@ if (!isValidCPUIndex(cpuIndex)) {
         }
 
         ctx.cyclesExecuted++;
-        ctx.instructionsExecuted++;
+        if (cpu->didLastStepRetire()) ctx.instructionsExecuted++;
         cyclesExecuted_++;
         scheduler_->onCPUExecuted(cpuIndex, 1);
         
         // Record instruction milestone every 10000 instructions
-        if (bootTraceSystem_.isEnabled() && ctx.instructionsExecuted % 10000 == 0) {
+        if (cpu->didLastStepRetire() && bootTraceSystem_.isEnabled() &&
+            ctx.instructionsExecuted % 10000 == 0) {
             bootTraceSystem_.recordInstructionMilestone(ctx.instructionsExecuted, cyclesExecuted_, currentIP);
         }
 
@@ -1364,11 +1384,13 @@ if (!isValidCPUIndex(cpuIndex)) {
         // Capture exception as kernel panic
         CPU* cpu = getCPUForIndex(cpuIndex);
         if (cpu) {
-            KernelPanic panic = panicDetector_.captureExceptionPanic(
-                e.what(), cpu->getState(), Bundle(), 0,
-                cyclesExecuted_, cyclesExecuted_
-            );
-            lastPanic_ = std::make_unique<KernelPanic>(panic);
+            if (dynamic_cast<SPARC64ISAPlugin*>(cpu->getISAPlugin()) == nullptr) {
+                KernelPanic panic = panicDetector_.captureExceptionPanic(
+                    e.what(), cpu->getState(), Bundle(), 0,
+                    cyclesExecuted_, cyclesExecuted_
+                );
+                lastPanic_ = std::make_unique<KernelPanic>(panic);
+            }
         }
         
         state_ = VMState::ERROR;
@@ -1568,6 +1590,13 @@ VMStateSnapshot snapshot = snapshotManager_->resolveSnapshot(snapshotId);
 
 VMStateSnapshot VirtualMachine::captureVMSnapshot() const {
     VMStateSnapshot snapshot;
+
+    for (const CPUContext& ctx : cpus_) {
+        if (ctx.cpu && dynamic_cast<const SPARC64ISAPlugin*>(ctx.cpu->getISAPlugin()) != nullptr) {
+            throw std::runtime_error(
+                "Full VM snapshots are not supported for SPARC64; serialize its ISA plugin state directly");
+        }
+    }
     
     // Capture CPU states
     for (size_t i = 0; i < cpus_.size(); ++i) {
@@ -1626,6 +1655,12 @@ VMStateSnapshot VirtualMachine::captureVMSnapshot() const {
 }
 
 bool VirtualMachine::restoreVMSnapshot(const VMStateSnapshot& snapshot) {
+    for (const CPUContext& ctx : cpus_) {
+        if (ctx.cpu && dynamic_cast<const SPARC64ISAPlugin*>(ctx.cpu->getISAPlugin()) != nullptr) {
+            LOG_ERROR("Full VM snapshot restore is not supported for SPARC64");
+            return false;
+        }
+    }
     // Validate snapshot
     if (snapshot.cpus.size() != cpus_.size()) {
         LOG_ERROR("Snapshot CPU count mismatch");

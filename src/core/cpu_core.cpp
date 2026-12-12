@@ -5,6 +5,7 @@
 #include "SyscallDispatcher.h"
 #include "logger.h"
 #include "IA64ISAPlugin.h"
+#include "SPARC64ISAPlugin.h"
 #include <iostream>
 #include <stdexcept>
 #include <cstring>
@@ -121,6 +122,7 @@ CPU::CPU(IMemory& memory, IDecoder& decoder)
       profiler_(nullptr),
       isaPlugin_(nullptr),
       halted_(false),
+      lastStepRetired_(false),
       currentSlot_(0),
       bundleValid_(false),
       pendingInterrupts_(),
@@ -136,6 +138,7 @@ CPU::CPU(IMemory& memory, IDecoder& decoder, SyscallDispatcher* syscallDispatche
       profiler_(nullptr),
       isaPlugin_(nullptr),
       halted_(false),
+      lastStepRetired_(false),
       currentSlot_(0),
       bundleValid_(false),
       pendingInterrupts_(),
@@ -151,6 +154,7 @@ CPU::CPU(IMemory& memory, IISA& isaPlugin)
       profiler_(nullptr),
       isaPlugin_(&isaPlugin),
       halted_(false),
+      lastStepRetired_(false),
       currentSlot_(0),
       bundleValid_(false),
       pendingInterrupts_(),
@@ -164,6 +168,7 @@ CPU::~CPU() {
 
 void CPU::reset() {
 halted_ = false;
+lastStepRetired_ = false;
 // If using ISA plugin, delegate reset to it
 if (isaPlugin_) {
     isaPlugin_->reset();
@@ -202,25 +207,29 @@ state_.Reset();
 }
 
 bool CPU::step() {
+    lastStepRetired_ = false;
     // If using ISA plugin, delegate execution to it
     if (isaPlugin_) {
         if (halted_) {
             return false;
         }
-        servicePendingInterrupt();
+        if (dynamic_cast<SPARC64ISAPlugin*>(isaPlugin_) == nullptr) {
+            servicePendingInterrupt();
+        }
         
         ISAExecutionResult result = isaPlugin_->step(memory_);
 
         const auto advanceITC = [this]() {
             if (auto* ia64 = dynamic_cast<IA64ISAPlugin*>(isaPlugin_)) {
                 ia64->advanceITC();
-            } else {
+            } else if (dynamic_cast<SPARC64ISAPlugin*>(isaPlugin_) == nullptr) {
                 getState().AdvanceITC();
             }
         };
         
         switch (result) {
         case ISAExecutionResult::CONTINUE:
+            lastStepRetired_ = true;
             advanceITC();
             return true;
         case ISAExecutionResult::HALT:
@@ -229,24 +238,32 @@ bool CPU::step() {
         case ISAExecutionResult::EXCEPTION:
             std::cerr << "Exception during execution\n";
             return false;
+        case ISAExecutionResult::TRAP:
+            // A precise synchronous trap transfers control but does not retire
+            // the faulting SPARC64 instruction or touch IA-64 timing state.
+            return true;
         case ISAExecutionResult::INTERRUPT:
             // Interrupt was handled, continue
+            lastStepRetired_ = true;
             advanceITC();
             return true;
         case ISAExecutionResult::SYSCALL:
             // Syscall was handled, continue
+            lastStepRetired_ = true;
             advanceITC();
             return true;
         case ISAExecutionResult::BREAKPOINT:
             // Breakpoint hit, pause execution
             return false;
         default:
+            lastStepRetired_ = true;
             advanceITC();
             return true;
         }
     }
     
     // Legacy implementation
+    lastStepRetired_ = true;
     servicePendingInterrupt();
 
     // Fetch bundle if needed (every 3 instructions, or if invalid)
@@ -925,6 +942,9 @@ const CPUState& CPU::getState() const {
         if (const auto* ia64State = dynamic_cast<const IA64ISAState*>(&isaPlugin_->getState())) {
             return ia64State->getCPUState();
         }
+        if (dynamic_cast<const SPARC64ISAPlugin*>(isaPlugin_) != nullptr) {
+            throw std::logic_error("SPARC64 architectural state is ISA-plugin state, not IA-64 CPUState");
+        }
     }
     return state_;
 }
@@ -933,6 +953,9 @@ CPUState& CPU::getState() {
     if (isaPlugin_) {
         if (auto* ia64State = dynamic_cast<IA64ISAState*>(&isaPlugin_->getState())) {
             return ia64State->getCPUState();
+        }
+        if (dynamic_cast<SPARC64ISAPlugin*>(isaPlugin_) != nullptr) {
+            throw std::logic_error("SPARC64 architectural state is ISA-plugin state, not IA-64 CPUState");
         }
     }
     return state_;

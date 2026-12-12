@@ -1,6 +1,13 @@
 project=guideXOS_Hypervisor
 arch=SPARC64
-status=IN_PROGRESS
-current_phase=SPARC64-1
-last_completed=NONE
-next_expected=SPARC64-1
+status=ACCEPTED
+current_phase=SPARC64-2
+last_completed=SPARC64-1
+next_expected=SPARC64-2
+accepted_scope=SPARC64-1 integer subset; precise ILLTRAP entry; nested TL1-TL4; TL4-to-TL5 RED-state entry
+deferred_scope=JMPL alignment traps; continued RED/error_state-WDR processing; full VM checkpoints; interrupts/MMU delivery; firmware and OS boot
+history_prior_status=IN_PROGRESS
+history_prior_current_phase=SPARC64-1
+history_prior_last_completed=NONE
+history_prior_next_expected=SPARC64-1
+history_closeout=SPARC64-1R1 closed with SPARC64_FOUNDATION_AND_TRAP_ENTRY_ACCEPTED on 2026-12-11

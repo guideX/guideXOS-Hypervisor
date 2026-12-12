@@ -3,6 +3,7 @@
 #include "IMemory.h"
 #include "ISAPluginRegistry.h"
 
+#include <algorithm>
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
@@ -10,8 +11,12 @@
 namespace ia64 {
 namespace {
 
-constexpr size_t kSerializedSize = 1116;
-constexpr uint32_t kStateVersion = 1;
+constexpr size_t kLegacySerializedSize = 1116;
+constexpr size_t kSerializedSize = 1476;
+constexpr uint32_t kLegacyStateVersion = 1;
+constexpr uint32_t kStateVersion = 2;
+constexpr uint16_t kIllegalInstructionTrap = 0x010;
+constexpr uint64_t kUltraSparcIiRedStateVector = 0xFFFFFFFFF0000000ULL;
 constexpr uint8_t kOpFormat2 = 0;
 constexpr uint8_t kOpFormat3 = 2;
 constexpr uint8_t kOpLoadStore = 3;
@@ -19,6 +24,11 @@ constexpr uint8_t kOpLoadStore = 3;
 void writeU32BE(uint8_t* buffer, size_t& offset, uint32_t value) {
     buffer[offset++] = static_cast<uint8_t>(value >> 24);
     buffer[offset++] = static_cast<uint8_t>(value >> 16);
+    buffer[offset++] = static_cast<uint8_t>(value >> 8);
+    buffer[offset++] = static_cast<uint8_t>(value);
+}
+
+void writeU16BE(uint8_t* buffer, size_t& offset, uint16_t value) {
     buffer[offset++] = static_cast<uint8_t>(value >> 8);
     buffer[offset++] = static_cast<uint8_t>(value);
 }
@@ -35,6 +45,12 @@ uint32_t readU32BE(const uint8_t* buffer, size_t& offset) {
         value = (value << 8) | buffer[offset++];
     }
     return value;
+}
+
+uint16_t readU16BE(const uint8_t* buffer, size_t& offset) {
+    const uint16_t high = buffer[offset++];
+    const uint16_t low = buffer[offset++];
+    return static_cast<uint16_t>((high << 8) | low);
 }
 
 uint64_t readU64BE(const uint8_t* buffer, size_t& offset) {
@@ -66,6 +82,11 @@ std::string instructionText(const uint32_t word, uint8_t op, uint8_t op2, uint8_
         const uint32_t imm22 = word & 0x3fffffU;
         if (rd == 0 && imm22 == 0) return "nop";
         text << "sethi 0x" << std::hex << imm22 << ", " << registerName(rd);
+        return text.str();
+    }
+
+    if (op == kOpFormat2 && op2 == 0) {
+        text << "illtrap 0x" << std::hex << (word & 0x3fffffU);
         return text.str();
     }
 
@@ -137,14 +158,25 @@ void SPARC64ISAState::serialize(uint8_t* buffer) const {
     buffer[offset++] = 'S';
     buffer[offset++] = 'T';
     writeU32BE(buffer, offset, kStateVersion);
+    buffer[offset++] = tl_;
     buffer[offset++] = cwp_;
     buffer[offset++] = ccr_;
-    buffer[offset++] = 0;
-    buffer[offset++] = 0;
+    buffer[offset++] = asi_;
+    writeU16BE(buffer, offset, pstate_);
+    writeU16BE(buffer, offset, 0);
+    writeU64BE(buffer, offset, tba_);
     writeU64BE(buffer, offset, pc_);
     writeU64BE(buffer, offset, npc_);
 
-    for (uint64_t value : globals_) writeU64BE(buffer, offset, value);
+    for (const auto& entry : trapStack_) {
+        writeU64BE(buffer, offset, entry.tpc);
+        writeU64BE(buffer, offset, entry.tnpc);
+        writeU64BE(buffer, offset, entry.tstate);
+        writeU16BE(buffer, offset, entry.tt);
+    }
+    for (const auto& bank : globalBanks_) {
+        for (uint64_t value : bank) writeU64BE(buffer, offset, value);
+    }
     for (const auto& window : locals_) {
         for (uint64_t value : window) writeU64BE(buffer, offset, value);
     }
@@ -167,39 +199,108 @@ void SPARC64ISAState::deserialize(const uint8_t* buffer) {
         buffer[offset++] != 'S' || buffer[offset++] != 'T') {
         throw std::invalid_argument("Invalid SPARC64 state signature");
     }
-    if (readU32BE(buffer, offset) != kStateVersion) {
+    const uint32_t version = readU32BE(buffer, offset);
+    if (version == kLegacyStateVersion) {
+        const uint8_t newCwp = buffer[offset++];
+        const uint8_t newCcr = buffer[offset++];
+        const uint8_t reserved0 = buffer[offset++];
+        const uint8_t reserved1 = buffer[offset++];
+        if (newCwp >= WindowCount || reserved0 != 0 || reserved1 != 0) {
+            throw std::invalid_argument("Invalid legacy SPARC64 state control fields");
+        }
+
+        const uint64_t newPC = readU64BE(buffer, offset);
+        const uint64_t newNPC = readU64BE(buffer, offset);
+        std::array<std::array<uint64_t, 8>, 4> newGlobalBanks{};
+        std::array<std::array<uint64_t, 8>, WindowCount> newLocals{};
+        std::array<std::array<uint64_t, 8>, WindowCount> newOuts{};
+        for (uint64_t& value : newGlobalBanks[0]) value = readU64BE(buffer, offset);
+        for (auto& window : newLocals) {
+            for (uint64_t& value : window) value = readU64BE(buffer, offset);
+        }
+        for (auto& window : newOuts) {
+            for (uint64_t& value : window) value = readU64BE(buffer, offset);
+        }
+        if (offset != kLegacySerializedSize || newGlobalBanks[0][0] != 0) {
+            throw std::invalid_argument("Invalid legacy SPARC64 serialized register data");
+        }
+
+        globalBanks_ = newGlobalBanks;
+        locals_ = newLocals;
+        outs_ = newOuts;
+        trapStack_.fill(SPARC64TrapStackEntry{});
+        tba_ = 0;
+        tl_ = 0;
+        cwp_ = newCwp;
+        ccr_ = newCcr;
+        asi_ = 0;
+        pstate_ = 0;
+        pc_ = newPC;
+        npc_ = newNPC;
+        return;
+    }
+    if (version != kStateVersion) {
         throw std::invalid_argument("Unsupported SPARC64 state version");
     }
 
+    const uint8_t newTL = buffer[offset++];
     const uint8_t newCwp = buffer[offset++];
     const uint8_t newCcr = buffer[offset++];
-    const uint8_t reserved0 = buffer[offset++];
-    const uint8_t reserved1 = buffer[offset++];
-    if (newCwp >= WindowCount || reserved0 != 0 || reserved1 != 0) {
+    const uint8_t newASI = buffer[offset++];
+    const uint16_t newPState = readU16BE(buffer, offset);
+    const uint16_t reserved = readU16BE(buffer, offset);
+    const uint64_t newTBA = readU64BE(buffer, offset);
+    if (newTL > MaxTrapLevel || newCwp >= WindowCount || reserved != 0 ||
+        (newPState & ~PStateImplementedMask) != 0 ||
+        ((newPState & PStateAG) != 0 && (newPState & (PStateIG | PStateMG)) != 0) ||
+        ((newPState & PStateIG) != 0 && (newPState & PStateMG) != 0) ||
+        (newTBA & 0x7fffU) != 0) {
         throw std::invalid_argument("Invalid SPARC64 state control fields");
     }
 
     const uint64_t newPC = readU64BE(buffer, offset);
     const uint64_t newNPC = readU64BE(buffer, offset);
-    std::array<uint64_t, 8> newGlobals{};
+    std::array<SPARC64TrapStackEntry, TrapStackEntryCount> newTrapStack{};
+    for (auto& entry : newTrapStack) {
+        entry.tpc = readU64BE(buffer, offset);
+        entry.tnpc = readU64BE(buffer, offset);
+        entry.tstate = readU64BE(buffer, offset);
+        entry.tt = readU16BE(buffer, offset);
+        if (entry.tt > 0x1ffU) {
+            throw std::invalid_argument("Invalid SPARC64 trap type in serialized state");
+        }
+    }
+    std::array<std::array<uint64_t, 8>, 4> newGlobalBanks{};
     std::array<std::array<uint64_t, 8>, WindowCount> newLocals{};
     std::array<std::array<uint64_t, 8>, WindowCount> newOuts{};
-    for (uint64_t& value : newGlobals) value = readU64BE(buffer, offset);
+    for (auto& bank : newGlobalBanks) {
+        for (uint64_t& value : bank) value = readU64BE(buffer, offset);
+    }
     for (auto& window : newLocals) {
         for (uint64_t& value : window) value = readU64BE(buffer, offset);
     }
     for (auto& window : newOuts) {
         for (uint64_t& value : window) value = readU64BE(buffer, offset);
     }
-    if (offset != kSerializedSize || newGlobals[0] != 0) {
+    const bool invalidZeroGlobal = std::any_of(
+        newGlobalBanks.begin(), newGlobalBanks.end(),
+        [](const auto& bank) { return bank[0] != 0; });
+    if (offset != kSerializedSize || invalidZeroGlobal ||
+        newTrapStack[0].tpc != 0 || newTrapStack[0].tnpc != 0 ||
+        newTrapStack[0].tstate != 0 || newTrapStack[0].tt != 0) {
         throw std::invalid_argument("Invalid SPARC64 serialized register data");
     }
 
+    tl_ = newTL;
     cwp_ = newCwp;
     ccr_ = newCcr;
+    asi_ = newASI;
+    pstate_ = newPState;
+    tba_ = newTBA;
     pc_ = newPC;
     npc_ = newNPC;
-    globals_ = newGlobals;
+    trapStack_ = newTrapStack;
+    globalBanks_ = newGlobalBanks;
     locals_ = newLocals;
     outs_ = newOuts;
 }
@@ -208,7 +309,12 @@ std::string SPARC64ISAState::toString() const {
     std::ostringstream text;
     text << "SPARC V9 state: PC=0x" << std::hex << pc_
          << " nPC=0x" << npc_ << " CWP=" << std::dec << static_cast<unsigned>(cwp_)
-         << " CCR=0x" << std::hex << static_cast<unsigned>(ccr_) << '\n';
+         << " CCR=0x" << std::hex << static_cast<unsigned>(ccr_)
+         << " TL=" << std::dec << static_cast<unsigned>(tl_)
+         << "/" << static_cast<unsigned>(MaxTrapLevel)
+         << " PSTATE=0x" << std::hex << pstate_
+         << " ASI=0x" << static_cast<unsigned>(asi_)
+         << " TBA=0x" << tba_ << '\n';
     for (size_t reg = 0; reg < 32; ++reg) {
         text << "  " << registerName(static_cast<uint8_t>(reg)) << "=0x"
              << std::hex << readRegister(reg) << ((reg % 4 == 3) ? '\n' : ' ');
@@ -217,11 +323,16 @@ std::string SPARC64ISAState::toString() const {
 }
 
 void SPARC64ISAState::reset() {
-    globals_.fill(0);
+    for (auto& bank : globalBanks_) bank.fill(0);
     for (auto& window : locals_) window.fill(0);
     for (auto& window : outs_) window.fill(0);
+    trapStack_.fill(SPARC64TrapStackEntry{});
+    tba_ = 0;
     cwp_ = 0;
     ccr_ = 0;
+    tl_ = 0;
+    asi_ = 0;
+    pstate_ = 0;
     pc_ = 0;
     npc_ = 4;
 }
@@ -229,7 +340,7 @@ void SPARC64ISAState::reset() {
 uint64_t SPARC64ISAState::readRegister(size_t index) const {
     if (index >= 32) throw std::out_of_range("SPARC64 register index out of range");
     if (index == 0) return 0;
-    if (index < 8) return globals_[index];
+    if (index < 8) return readGlobalRegister(activeGlobalBank(), index);
     if (index < 16) return outs_[cwp_][index - 8];
     if (index < 24) return locals_[cwp_][index - 16];
 
@@ -241,7 +352,7 @@ void SPARC64ISAState::writeRegister(size_t index, uint64_t value) {
     if (index >= 32) throw std::out_of_range("SPARC64 register index out of range");
     if (index == 0) return;
     if (index < 8) {
-        globals_[index] = value;
+        writeGlobalRegister(activeGlobalBank(), index, value);
     } else if (index < 16) {
         outs_[cwp_][index - 8] = value;
     } else if (index < 24) {
@@ -257,10 +368,124 @@ void SPARC64ISAState::setCWP(uint8_t cwp) {
     cwp_ = cwp;
 }
 
+void SPARC64ISAState::setTL(uint8_t tl) {
+    if (tl > MaxTrapLevel) throw std::out_of_range("SPARC64 TL exceeds the UltraSPARC-IIi MAXTL");
+    tl_ = tl;
+}
+
+void SPARC64ISAState::setPState(uint16_t pstate) {
+    if ((pstate & ~PStateImplementedMask) != 0 ||
+        ((pstate & PStateAG) != 0 && (pstate & (PStateIG | PStateMG)) != 0) ||
+        ((pstate & PStateIG) != 0 && (pstate & PStateMG) != 0)) {
+        throw std::invalid_argument("SPARC64 PSTATE has reserved bits or a reserved global-bank selection");
+    }
+    pstate_ = pstate;
+}
+
+const SPARC64TrapStackEntry& SPARC64ISAState::getTrapStackEntry(size_t level) const {
+    if (level == 0 || level > MaxTrapLevel) {
+        throw std::out_of_range("SPARC64 trap-stack level must be in the range 1..MAXTL");
+    }
+    return trapStack_[level];
+}
+
+SPARC64ISAState::GlobalBank SPARC64ISAState::activeGlobalBank() const {
+    if ((pstate_ & PStateIG) != 0) return GlobalBank::Interrupt;
+    if ((pstate_ & PStateMG) != 0) return GlobalBank::MMU;
+    if ((pstate_ & PStateAG) != 0) return GlobalBank::Alternate;
+    return GlobalBank::Primary;
+}
+
+uint64_t SPARC64ISAState::readGlobalRegister(GlobalBank bank, size_t index) const {
+    const size_t bankIndex = static_cast<size_t>(bank);
+    if (bankIndex >= globalBanks_.size() || index >= 8) {
+        throw std::out_of_range("SPARC64 global-register bank or index is out of range");
+    }
+    return index == 0 ? 0 : globalBanks_[bankIndex][index];
+}
+
+void SPARC64ISAState::writeGlobalRegister(GlobalBank bank, size_t index, uint64_t value) {
+    const size_t bankIndex = static_cast<size_t>(bank);
+    if (bankIndex >= globalBanks_.size() || index >= 8) {
+        throw std::out_of_range("SPARC64 global-register bank or index is out of range");
+    }
+    if (index != 0) globalBanks_[bankIndex][index] = value;
+}
+
+void SPARC64ISAState::saveTrapEntry(uint8_t level, uint64_t pc, uint64_t npc,
+                                    uint64_t tstate, uint16_t tt) {
+    if (level == 0 || level > MaxTrapLevel || tt > 0x1ffU) {
+        throw std::out_of_range("Invalid SPARC64 trap-stack entry");
+    }
+    trapStack_[level] = SPARC64TrapStackEntry{pc, npc, tstate, tt};
+}
+
 void SPARC64ISAPlugin::reset() {
     state_.reset();
     decoded_ = DecodedInstruction{};
     lastDiagnostic_.clear();
+}
+
+bool SPARC64ISAPlugin::enterSynchronousTrap(uint16_t trapType) {
+    const uint8_t oldTL = state_.getTL();
+    const uint16_t oldPState = state_.getPState();
+    if (trapType > 0x1ffU) {
+        lastDiagnostic_ = "SPARC64 trap type exceeds the architectural 9-bit TT field";
+        return false;
+    }
+    if (oldTL >= SPARC64ISAState::MaxTrapLevel) {
+        lastDiagnostic_ = "SPARC64 trap at TL=MAXTL enters error_state and requests WDR; this boundary is not modeled";
+        return false;
+    }
+    if ((oldPState & SPARC64ISAState::PStateRED) != 0) {
+        lastDiagnostic_ = "SPARC64 trap while already in RED_state is not modeled";
+        return false;
+    }
+
+    const uint8_t newTL = static_cast<uint8_t>(oldTL + 1U);
+    const uint64_t tstate =
+        (static_cast<uint64_t>(state_.getCCR()) << 32) |
+        (static_cast<uint64_t>(state_.getASI()) << 24) |
+        (static_cast<uint64_t>(oldPState) << 8) |
+        static_cast<uint64_t>(state_.getCWP());
+    state_.saveTrapEntry(newTL, state_.getPC(), state_.getNPC(), tstate, trapType);
+    state_.setTL(newTL);
+
+    if (oldTL == SPARC64ISAState::MaxTrapLevel - 1U) {
+        // UltraSPARC-IIi sends a TL5 trap to RSTVaddr+0x40. PSTATE.TLE is
+        // architecturally undefined on this RED_state transition (V9 erratum
+        // 65); choosing zero here is the profile's deterministic state value.
+        const uint16_t redPState = static_cast<uint16_t>(
+            SPARC64ISAState::PStateRED | SPARC64ISAState::PStatePriv |
+            SPARC64ISAState::PStateAG |
+            ((oldPState & SPARC64ISAState::PStateTLE) != 0
+                ? SPARC64ISAState::PStateCLE : 0));
+        state_.setPState(redPState);
+        state_.setPCAndNPC(kUltraSparcIiRedStateVector + 0x40U,
+                           kUltraSparcIiRedStateVector + 0x44U);
+        lastDiagnostic_.clear();
+        return true;
+    }
+
+    uint16_t trapPState = static_cast<uint16_t>(
+        (oldPState & SPARC64ISAState::PStateMM) |
+        (oldPState & SPARC64ISAState::PStateTLE) |
+        SPARC64ISAState::PStatePriv | SPARC64ISAState::PStateAG);
+    if ((oldPState & SPARC64ISAState::PStateTLE) != 0) {
+        trapPState = static_cast<uint16_t>(trapPState | SPARC64ISAState::PStateCLE);
+    }
+    state_.setPState(trapPState);
+
+    const uint64_t vector = state_.getTBA() |
+        (oldTL != 0 ? (uint64_t{1} << 14) : 0U) |
+        (static_cast<uint64_t>(trapType) << 5);
+    state_.setPCAndNPC(vector, vector + 4U);
+    lastDiagnostic_.clear();
+    return true;
+}
+
+bool SPARC64ISAPlugin::deliverIllegalInstructionTrap() {
+    return enterSynchronousTrap(kIllegalInstructionTrap);
 }
 
 ISADecodeResult SPARC64ISAPlugin::decode(IMemory& memory) {
@@ -272,6 +497,16 @@ size_t SPARC64ISAPlugin::getInstructionLength(IMemory&, uint64_t) {
 }
 
 ISADecodeResult SPARC64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
+    ISADecodeResult result;
+    result.instructionAddress = address;
+    result.instructionLength = 4;
+    if ((address & 0x3U) != 0) {
+        lastDiagnostic_ = "Misaligned SPARC64 PC is rejected as externally initialized VM state; "
+                          "JMPL/RETURN mem_address_not_aligned trap delivery is not implemented";
+        result.disassembly = "<misaligned instruction address>";
+        return result;
+    }
+
     uint8_t bytes[4]{};
     memory.Read(address, bytes, sizeof(bytes));
     decoded_.word = (static_cast<uint32_t>(bytes[0]) << 24) |
@@ -286,9 +521,6 @@ ISADecodeResult SPARC64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
     decoded_.rs2 = static_cast<uint8_t>(decoded_.word & 0x1fU);
     decoded_.immediate = ((decoded_.word >> 13) & 1U) != 0;
 
-    ISADecodeResult result;
-    result.instructionAddress = address;
-    result.instructionLength = 4;
     result.internalData = &decoded_;
 
     bool defined = true;
@@ -329,6 +561,11 @@ ISAExecutionResult SPARC64ISAPlugin::execute(IMemory&, const ISADecodeResult& de
     }
 
     const uint32_t word = decoded_.word;
+    if (decoded_.op == kOpFormat2 && decoded_.op2 == 0) {
+        if (deliverIllegalInstructionTrap()) return ISAExecutionResult::TRAP;
+        return ISAExecutionResult::EXCEPTION;
+    }
+
     uint64_t resultValue = 0;
     bool implemented = false;
     if (decoded_.op == kOpFormat2 && decoded_.op2 == 4) {
@@ -409,7 +646,7 @@ std::vector<uint8_t> SPARC64ISAPlugin::serialize_state() const {
 }
 
 bool SPARC64ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
-    if (data.size() != state_.getStateSize()) return false;
+    if (data.size() != state_.getStateSize() && data.size() != kLegacySerializedSize) return false;
     try {
         SPARC64ISAState restored;
         restored.deserialize(data.data());

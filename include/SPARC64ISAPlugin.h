@@ -9,9 +9,33 @@
 
 namespace ia64 {
 
+struct SPARC64TrapStackEntry {
+    uint64_t tpc = 0;
+    uint64_t tnpc = 0;
+    uint64_t tstate = 0;
+    uint16_t tt = 0;
+};
+
 class SPARC64ISAState final : public ISAState {
 public:
     static constexpr size_t WindowCount = 8;
+    static constexpr uint8_t MaxTrapLevel = 5;
+    static constexpr size_t TrapStackEntryCount = static_cast<size_t>(MaxTrapLevel) + 1;
+
+    static constexpr uint16_t PStateAG = 1U << 0;
+    static constexpr uint16_t PStateIE = 1U << 1;
+    static constexpr uint16_t PStatePriv = 1U << 2;
+    static constexpr uint16_t PStateAM = 1U << 3;
+    static constexpr uint16_t PStatePEF = 1U << 4;
+    static constexpr uint16_t PStateRED = 1U << 5;
+    static constexpr uint16_t PStateMM = 3U << 6;
+    static constexpr uint16_t PStateTLE = 1U << 8;
+    static constexpr uint16_t PStateCLE = 1U << 9;
+    static constexpr uint16_t PStateMG = 1U << 10;
+    static constexpr uint16_t PStateIG = 1U << 11;
+    static constexpr uint16_t PStateImplementedMask = 0x0fffU;
+
+    enum class GlobalBank : uint8_t { Primary = 0, Alternate = 1, Interrupt = 2, MMU = 3 };
 
     SPARC64ISAState();
 
@@ -33,28 +57,50 @@ public:
     void setCWP(uint8_t cwp);
     uint8_t getCCR() const { return ccr_; }
     void setCCR(uint8_t ccr) { ccr_ = ccr; }
+    uint8_t getTL() const { return tl_; }
+    void setTL(uint8_t tl);
+    uint64_t getTBA() const { return tba_; }
+    void setTBA(uint64_t tba) { tba_ = tba & ~uint64_t{0x7fff}; }
+    uint16_t getPState() const { return pstate_; }
+    void setPState(uint16_t pstate);
+    uint8_t getASI() const { return asi_; }
+    void setASI(uint8_t asi) { asi_ = asi; }
+    const SPARC64TrapStackEntry& getTrapStackEntry(size_t level) const;
+    GlobalBank activeGlobalBank() const;
+    uint64_t readGlobalRegister(GlobalBank bank, size_t index) const;
+    void writeGlobalRegister(GlobalBank bank, size_t index, uint64_t value);
+
+    // These fixture-oriented setters model a completed architectural trap save.
+    void saveTrapEntry(uint8_t level, uint64_t pc, uint64_t npc,
+                       uint64_t tstate, uint16_t tt);
 
 private:
-    std::array<uint64_t, 8> globals_{};
+    std::array<std::array<uint64_t, 8>, 4> globalBanks_{};
     std::array<std::array<uint64_t, 8>, WindowCount> locals_{};
     std::array<std::array<uint64_t, 8>, WindowCount> outs_{};
+    std::array<SPARC64TrapStackEntry, TrapStackEntryCount> trapStack_{};
+    uint64_t tba_ = 0;
     uint8_t cwp_ = 0;
     uint8_t ccr_ = 0;
+    uint8_t tl_ = 0;
+    uint8_t asi_ = 0;
+    uint16_t pstate_ = 0;
     uint64_t pc_ = 0;
     uint64_t npc_ = 4;
 };
 
 /**
- * SPARC V9 big-endian integer subset plugin. Register windows and PC/nPC are
- * represented architecturally; SAVE/RESTORE, traps, MMU and platform support
- * remain outside this initial execution profile.
+ * SPARC V9 big-endian integer subset plugin for an UltraSPARC-IIi-compatible
+ * trap profile. The initial trap support covers ILLTRAP and ordinary nested
+ * illegal-instruction traps; other instruction and platform functionality is
+ * intentionally limited.
  */
 class SPARC64ISAPlugin final : public IISA {
 public:
     SPARC64ISAPlugin() = default;
 
     std::string getName() const override { return "SPARC64"; }
-    std::string getVersion() const override { return "SPARC V9 R1.4.5 subset"; }
+    std::string getVersion() const override { return "SPARC V9 R1.4.5 / UltraSPARC-IIi trap subset"; }
     void reset() override;
     ISADecodeResult decode(IMemory& memory) override;
     size_t getInstructionLength(IMemory& memory, uint64_t address) override;
@@ -78,6 +124,7 @@ public:
     bool writeGeneralRegister(size_t index, uint64_t value) override;
 
     const std::string& lastDiagnostic() const { return lastDiagnostic_; }
+    bool enterSynchronousTrap(uint16_t trapType);
 
 private:
     struct DecodedInstruction {
@@ -95,6 +142,7 @@ private:
     static bool isDefinedArithmeticOp3(uint8_t op3);
     static bool isDefinedMemoryOp3(uint8_t op3);
     static int64_t signExtend13(uint16_t value);
+    bool deliverIllegalInstructionTrap();
 
     SPARC64ISAState state_;
     DecodedInstruction decoded_;

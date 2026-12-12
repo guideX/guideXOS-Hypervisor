@@ -1,0 +1,17 @@
+Capstone 6.0.0; SPARC V9; big-endian
+Fixture: phase1r1_nested_traps.bin (16904 bytes)
+
+Program address 0x00000000:
+00000000: 01000000  nop
+00000004: 00000001  unimp 1
+
+Program address 0x00000200:
+00000200: 01000000  nop
+00000204: 00000002  unimp 2
+
+Program address 0x00004200:
+00004200: 03048d14  sethi 0x48d14, %g1
+00004204: 00000003  unimp 3
+
+Capstone spells the V9 op=00/op2=000 ILLTRAP encoding as the legacy alias "unimp".
+For this V9 profile, these words are the deliberate ILLTRAP instructions and take TT=0x10.
