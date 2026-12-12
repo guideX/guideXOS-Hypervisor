@@ -1219,6 +1219,23 @@ else()
 endif()
 add_test(NAME Mips64Config0Tests COMMAND test_mips64_config0)
 
+# MIPS64-36 encoded CP0 Config2 qualification and authentic Linux audit.
+add_executable(test_mips64_config2
+    tests/test_mips64_config2.cpp
+    tests/test_mips64_config2_authentic.cpp
+    ${ALL_SOURCES}
+)
+target_include_directories(test_mips64_config2 PRIVATE ${CMAKE_SOURCE_DIR}/tests/support)
+if(WIN32)
+    target_link_libraries(test_mips64_config2 PRIVATE ws2_32)
+endif()
+if(MSVC)
+    target_compile_options(test_mips64_config2 PRIVATE /W4)
+else()
+    target_compile_options(test_mips64_config2 PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME Mips64Config2Tests COMMAND test_mips64_config2)
+
 # MIPS64-34 encoded CP0 SRSCtl qualification and authenticated Linux replay.
 add_executable(test_mips64_srsctl
     tests/test_mips64_srsctl.cpp

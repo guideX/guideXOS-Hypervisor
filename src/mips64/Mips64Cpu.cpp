@@ -1084,13 +1084,16 @@ bool Mips64Cpu::readCp0(unsigned rd, unsigned sel, uint64_t& out) const {
     }
     if (rd == kCp0RegConfig && sel == kCp0SelConfig0) {
         // Config0 is a 32-bit, read-only capability report derived from the
-        // configured CPU profile. Config0.M is backed by the minimal Config1
-        // report below; its M bit is clear so no absent Config2 is advertised.
+        // configured CPU profile. Config0.M is backed by Config1 below.
         out = mips64Config0(endianness_);
         return true;
     }
     if (rd == kCp0RegConfig && sel == kCp0SelConfig1) {
         out = mips64Config1();
+        return true;
+    }
+    if (rd == kCp0RegConfig && sel == kCp0SelConfig2) {
+        out = mips64Config2();
         return true;
     }
     if (rd == kCp0RegIndex && sel == kCp0SelIndex) {

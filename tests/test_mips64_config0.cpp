@@ -31,7 +31,8 @@ unsigned gFail = 0;
 // Independently calculated from the PRA fields and the qualified CPU profile.
 constexpr uint32_t kExpectedConfig0Big = 0x8000C483U;
 constexpr uint32_t kExpectedConfig0Little = 0x80004483U;
-constexpr uint32_t kExpectedConfig1 = 0x1E000000U;
+constexpr uint32_t kExpectedConfig1 = 0x9E000000U;
+constexpr uint64_t kExpectedConfig1Mfc = 0xFFFFFFFF9E000000ULL;
 constexpr uint64_t kExpectedMfc0Big = 0xFFFFFFFF8000C483ULL;
 constexpr uint64_t kExpectedMfc0Little = 0xFFFFFFFF80004483ULL;
 constexpr uint64_t kExpectedDmfc0Big = 0x000000008000C483ULL;
@@ -208,9 +209,9 @@ void testEncodingAndFieldValues() {
     }
     CHECK(kExpectedConfig0Big == 0x8000C483U);
     CHECK(kExpectedConfig0Little == 0x80004483U);
-    CHECK(kExpectedConfig1 == 0x1E000000U);
+    CHECK(kExpectedConfig1 == 0x9E000000U);
     CHECK(((kExpectedConfig1 >> 25) & 0x3FU) == 15U); // 16 TLB entries - 1.
-    CHECK((kExpectedConfig1 & (1U << 31)) == 0);     // Config2 absent.
+    CHECK((kExpectedConfig1 & (1U << 31)) != 0);    // Config2 implemented.
     CHECK((kExpectedConfig1 & 0x01FFFFFFU) == 0);     // No cache/options advertised.
     CHECK(kMips64CpuPrId == 0x00018900U);
     CHECK(kCp0RegConfig == 16 && kCp0SelConfig0 == 0);
@@ -273,7 +274,7 @@ void testMfc0Dmfc0ReadsAndStateIsolation() {
             if (retired >= 6) CHECK(cpu.readGpr(12) ==
                 static_cast<uint64_t>(static_cast<int64_t>(
                     static_cast<int32_t>(cpu.cp0EBase()))));
-            if (retired >= 7) CHECK(cpu.readGpr(13) == kExpectedConfig1);
+            if (retired >= 7) CHECK(cpu.readGpr(13) == kExpectedConfig1Mfc);
             if (retired >= 8) CHECK(cpu.readGpr(14) == kExpectedConfig1);
             CHECK(cpu.cp0Status() == status && cpu.cp0Cause() == cause);
             CHECK(cpu.cp0Epc() == epc && cpu.cp0EBase() == ebase);
@@ -321,7 +322,7 @@ void testUnsupportedSelectorsAndConfigWrites() {
                          Mips64Endianness::Big) == Mips64StepResult::Continue);
         CHECK(cpu.readGpr(11) == kExpectedMfc0Big);
     }
-    for (uint8_t sel : {uint8_t(2), uint8_t(7)}) {
+    for (uint8_t sel : {uint8_t(3), uint8_t(7)}) {
         mips64_extended_test::SparsePhysicalMemory memory;
         Mips64Cpu cpu(Mips64Endianness::Big);
         const uint32_t instruction = encCp0(0, 11, 16, sel);
@@ -530,8 +531,7 @@ void testFullVmDelaySlotReplayAndConfigChainBoundary() {
 
     CHECK(cpu.readGpr(6) == kExpectedMfc0Big);
     CHECK((static_cast<uint32_t>(cpu.readGpr(6)) & (1U << 31)) != 0);
-    // Config1 is architecturally required and reports the actual TLB count.
-    // Config1.M=0 keeps the unimplemented Config2 selector unavailable.
+    // Config1 is architecturally required and reports TLB count plus Config2.
     Mips64Cpu boundary(Mips64Endianness::Big);
     mips64_extended_test::SparsePhysicalMemory memory;
     CHECK(executeCp0(boundary, memory, 0, 11, 15, 0,
@@ -542,9 +542,12 @@ void testFullVmDelaySlotReplayAndConfigChainBoundary() {
     CHECK(boundary.readGpr(12) == 0xFFFFFFFF80000000ULL);
     CHECK(executeCp0(boundary, memory, 0, 13, 16, 1,
                      Mips64Endianness::Big) == Mips64StepResult::Continue);
-    CHECK(boundary.readGpr(13) == kExpectedConfig1);
-    CHECK((boundary.readGpr(13) & (1U << 31)) == 0);
+    CHECK(boundary.readGpr(13) == kExpectedConfig1Mfc);
+    CHECK((boundary.readGpr(13) & (1U << 31)) != 0);
     CHECK(executeCp0(boundary, memory, 0, 14, 16, 2,
+                     Mips64Endianness::Big) == Mips64StepResult::Continue);
+    CHECK(boundary.readGpr(14) == 0);
+    CHECK(executeCp0(boundary, memory, 0, 15, 16, 3,
                      Mips64Endianness::Big) == Mips64StepResult::Fault);
     CHECK(boundary.fault() == Mips64Fault::Cp0Violation);
 }

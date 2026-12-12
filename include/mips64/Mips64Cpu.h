@@ -81,10 +81,11 @@ enum class Mips64Endianness : uint8_t {
 // CP0 Config0 identity for the implemented MIPS64 Release 2 CPU subset.
 // Fields not backed by this profile (K23/KU, implementation bits, and VI)
 // read as zero. Config0.M is set because Config1 is architecturally required;
-// Config1 reports the actual TLB size and does not advertise Config2.
+// Config1 reports the actual TLB size and advertises the implemented Config2.
 constexpr unsigned kCp0RegConfig = 16;
 constexpr unsigned kCp0SelConfig0 = 0;
 constexpr unsigned kCp0SelConfig1 = 1;
+constexpr unsigned kCp0SelConfig2 = 2;
 constexpr uint32_t kConfig0M = 1U << 31;
 constexpr uint32_t kConfig0Be = 1U << 15;
 constexpr uint32_t kConfig0AtMips64 = 2U << 13;
@@ -337,11 +338,18 @@ enum class Mips64Segment : uint8_t {
 
 constexpr unsigned kTlbEntries = 16;  // fixed JTLB size for this phase
 constexpr unsigned kConfig1TlbSizeShift = 25;
+constexpr uint32_t kConfig1M = 1U << 31;
 constexpr uint32_t mips64Config1() {
-    // Config1 MMUSize is the number of TLB entries minus one. Zero-valued
-    // cache and option fields describe the non-modeled features in this core;
-    // M=0 prevents Linux from probing an unimplemented Config2.
-    return static_cast<uint32_t>(kTlbEntries - 1U) << kConfig1TlbSizeShift;
+    // Config1 MMUSize is the number of TLB entries minus one. Config2 is
+    // implemented as an all-zero capability word: this profile has no
+    // modeled L2/L3 cache, cache arrays, or Config3/optional controls.
+    return kConfig1M | (static_cast<uint32_t>(kTlbEntries - 1U)
+                        << kConfig1TlbSizeShift);
+}
+
+constexpr uint32_t mips64Config2() {
+    // Optional cache geometry/control fields are absent in this CPU profile.
+    return 0U;
 }
 
 // TLBWI/TLBWR are constrained by Wired: Random cycles deterministically in
