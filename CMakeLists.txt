@@ -1210,6 +1210,8 @@ if(WIN32)
 endif()
 target_compile_definitions(test_ppc64_phase28 PRIVATE
     PPC64_PHASE28_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    # Phase 28 records DIVW as an unsupported DIVD neighbor.
+    PPC64_LEGACY_DIVW_UNSUPPORTED=1
 )
 if(MSVC)
     target_compile_options(test_ppc64_phase28 PRIVATE /W4)
@@ -1710,6 +1712,8 @@ if(WIN32)
 endif()
 target_compile_definitions(test_ppc64_phase52 PRIVATE
     PPC64_PHASE33_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    # Preserve Phase 52's captured pre-DIVW Linux frontier.
+    PPC64_LEGACY_DIVW_UNSUPPORTED=1
 )
 if(MSVC)
     target_compile_options(test_ppc64_phase52 PRIVATE /W4)
@@ -1718,6 +1722,26 @@ else()
 endif()
 add_test(NAME PPC64Phase52Tests COMMAND test_ppc64_phase52)
 set_tests_properties(PPC64Phase52Tests PROPERTIES TIMEOUT 3600)
+
+# POWER9 signed DIVW XO-form semantics and authentic Linux continuation.
+add_executable(test_ppc64_phase53
+    tests/test_ppc64_phase53.cpp
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+if(WIN32)
+    target_link_libraries(test_ppc64_phase53 PRIVATE ws2_32)
+endif()
+target_compile_definitions(test_ppc64_phase53 PRIVATE
+    PPC64_PHASE33_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+)
+if(MSVC)
+    target_compile_options(test_ppc64_phase53 PRIVATE /W4)
+else()
+    target_compile_options(test_ppc64_phase53 PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME PPC64Phase53Tests COMMAND test_ppc64_phase53)
+set_tests_properties(PPC64Phase53Tests PROPERTIES TIMEOUT 3600)
 
 # Hosted PPC64 console demonstration; consumes real stdio through the bridge.
 add_executable(ppc64_console_demo

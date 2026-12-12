@@ -1340,6 +1340,23 @@ struct AuthenticReplay {
     std::vector<std::string> phase52NorPrecedingInstructions;
     std::vector<std::array<uint64_t, 32>> phase52NorPrecedingGprs;
     std::vector<std::string> phase52NorFollowingInstructions;
+    bool phase53DivwFetched = false;
+    bool phase53DivwRetired = false;
+    uint64_t phase53DivwTotalRetiredBefore = 0;
+    uint64_t phase53DivwTotalRetired = 0;
+    uint64_t phase53DivwCyclesBefore = 0;
+    uint64_t phase53DivwCyclesAfter = 0;
+    uint64_t phase53DivwTimebaseBefore = 0;
+    uint64_t phase53DivwTimebaseAfter = 0;
+    uint64_t phase53DivwRamBefore = 0;
+    uint64_t phase53DivwRamAfter = 0;
+    uint16_t phase53DivwLPID = 0;
+    uint32_t phase53DivwRawWord = 0;
+    PPC64RegisterView phase53DivwBefore{};
+    PPC64RegisterView phase53DivwAfter{};
+    PPC64VirtualInterruptSnapshot phase53DivwInterruptBefore{};
+    PPC64VirtualInterruptSnapshot phase53DivwInterruptAfter{};
+    std::string phase53DivwDecode;
     std::string extshDecode;
     std::string extshTraceLine;
     std::vector<std::string> extshPrecedingInstructions;
@@ -2480,6 +2497,24 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
                     }
                 }
             }
+            const bool phase53DivwInstruction =
+                before.nip == 0xC000000001F21F94ULL &&
+                following.kind == DecodedKind::DIVW &&
+                !result.phase53DivwFetched;
+            if (phase53DivwInstruction) {
+                result.phase53DivwFetched = true;
+                result.phase53DivwRawWord = following.raw;
+                result.phase53DivwDecode = next.disassembly;
+                result.phase53DivwBefore = before;
+                result.phase53DivwTotalRetiredBefore =
+                    result.prefixRetired + result.continuationRetired;
+                result.phase53DivwLPID = cpu->getActiveLPID();
+                result.phase53DivwCyclesBefore = vm.getCyclesExecuted();
+                result.phase53DivwTimebaseBefore = vm.getPPC64Timebase();
+                result.phase53DivwRamBefore = fingerprintRam(*memory);
+                result.phase53DivwInterruptBefore =
+                    vm.getPPC64InterruptSnapshot();
+            }
             const bool phase51BclrInstruction =
                 before.nip == 0xC000000001388404ULL &&
                 following.kind == DecodedKind::BCLR &&
@@ -2512,6 +2547,18 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
                 result.phase52NorTimebaseAfter = vm.getPPC64Timebase();
                 result.phase52NorRamAfter = fingerprintRam(*memory);
                 result.phase52NorInterruptAfter =
+                    vm.getPPC64InterruptSnapshot();
+            } else if (phase53DivwInstruction) {
+                result.phase53DivwAfter = after;
+                result.phase53DivwRetired = retired &&
+                    after.nip == before.nip + 4U;
+                result.phase53DivwTotalRetired =
+                    result.phase53DivwTotalRetiredBefore +
+                    (result.phase53DivwRetired ? 1U : 0U);
+                result.phase53DivwCyclesAfter = vm.getCyclesExecuted();
+                result.phase53DivwTimebaseAfter = vm.getPPC64Timebase();
+                result.phase53DivwRamAfter = fingerprintRam(*memory);
+                result.phase53DivwInterruptAfter =
                     vm.getPPC64InterruptSnapshot();
             } else if (result.phase52NorRetired &&
                        result.phase52NorFollowingInstructions.size() < 16U) {

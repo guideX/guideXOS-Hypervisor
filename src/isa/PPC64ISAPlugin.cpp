@@ -1878,6 +1878,17 @@ DecodedInstruction PPC64ISAPlugin::decodeWord(uint32_t word) {
                 // operation is available in both modes of this PPC64 CPU.
                 instr.kind = DecodedKind::DIVD;
                 instr.supported = true;
+            } else if (base == XO_DIVW) {
+                // DIVW uses the same OE/Rc field split as DIVD. Older phase
+                // binaries retain their recorded unsupported frontier via a
+                // target-scoped compatibility definition.
+#if defined(PPC64_LEGACY_DIVW_UNSUPPORTED)
+                instr.kind = DecodedKind::UNSUPPORTED;
+                instr.supported = false;
+#else
+                instr.kind = DecodedKind::DIVW;
+                instr.supported = true;
+#endif
             } else if (combined == XO_SLD) {
                 // SLD is a 64-bit-implementation facility; SF controls the
                 // current execution mode, not whether this POWER9 CPU has
@@ -2188,6 +2199,15 @@ std::string PPC64ISAPlugin::disassembleDecoded(const DecodedInstruction& instr, 
             break;
         case DecodedKind::DIVD:
             out << (instr.oe ? "divdo" : "divd");
+            if (instr.rc) {
+                out << ".";
+            }
+            out << " r" << static_cast<int>(instr.rt)
+                << ",r" << static_cast<int>(instr.ra)
+                << ",r" << static_cast<int>(instr.rb);
+            break;
+        case DecodedKind::DIVW:
+            out << (instr.oe ? "divwo" : "divw");
             if (instr.rc) {
                 out << ".";
             }
@@ -3983,6 +4003,55 @@ ISAExecutionResult PPC64ISAPlugin::executeDecoded(IMemory& memory,
                 // undefined. updateCR0 records the chosen zero quotient while
                 // still copying the architecturally current XER.SO value.
                 updateCR0(state_, quotient);
+            }
+            state_.nip = cia + INSN_WIDTH;
+            return ISAExecutionResult::CONTINUE;
+        }
+        case DecodedKind::DIVW: {
+            // DIVW uses the low 32-bit source words regardless of SF. Keep
+            // both values before writing RT so every RT/RA/RB alias works.
+            const uint32_t dividend =
+                static_cast<uint32_t>(state_.gpr[instr.ra]);
+            const uint32_t divisor =
+                static_cast<uint32_t>(state_.gpr[instr.rb]);
+            const bool exceptional = divisor == 0U ||
+                (dividend == 0x80000000U && divisor == 0xFFFFFFFFU);
+
+            // The ISA leaves RT (and Rc's LT/GT/EQ) undefined for these
+            // exceptional pairs and leaves RT[0:31] undefined for DIVW in
+            // general. Choose a deterministic zero on exceptions and a
+            // zero-extended low word otherwise, matching the pinned QEMU
+            // translator's PPC64 behavior without signed-host overflow.
+            uint32_t quotientBits = 0U;
+            if (!exceptional) {
+                const bool dividendNegative =
+                    (dividend & 0x80000000U) != 0U;
+                const bool divisorNegative =
+                    (divisor & 0x80000000U) != 0U;
+                const uint32_t dividendMagnitude = dividendNegative
+                    ? uint32_t{0} - dividend : dividend;
+                const uint32_t divisorMagnitude = divisorNegative
+                    ? uint32_t{0} - divisor : divisor;
+                const uint32_t quotientMagnitude =
+                    dividendMagnitude / divisorMagnitude;
+                quotientBits = dividendNegative != divisorNegative
+                    ? uint32_t{0} - quotientMagnitude
+                    : quotientMagnitude;
+            }
+
+            const uint64_t quotient = quotientBits;
+            state_.gpr[instr.rt] = quotient;
+            if (instr.oe) {
+                setXEROverflow(state_, exceptional);
+                setXEROverflow32(state_, exceptional);
+            }
+            if (instr.rc) {
+                uint64_t recordValue = quotient;
+                if ((state_.msr & MSR_SF) == 0U &&
+                    (quotientBits & 0x80000000U) != 0U) {
+                    recordValue |= 0xFFFFFFFF00000000ULL;
+                }
+                updateCR0(state_, recordValue);
             }
             state_.nip = cia + INSN_WIDTH;
             return ISAExecutionResult::CONTINUE;
