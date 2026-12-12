@@ -48,6 +48,8 @@ struct Options {
         "artifact-c:size=13035024;sha256=81B843ACDD1F69456D5D1BF2C6FE7059ECB8730BAAD1405BFFA109872EF23B45;iso-size=4695296000;gzip-sha256=4C62D04431645C8F5F4CC30861DE30A153C47D5B487549B5CFCCF2DE03B8B94";
     std::string equivalenceLogPath;
     std::string dumpRamPath;
+    std::string dumpInitialRamPath;
+    std::string taskCopyCapturePath;
     struct MemoryRangeDump {
         uint64_t address = 0;
         uint64_t size = 0;
@@ -191,6 +193,10 @@ bool parseOptions(int argc, char** argv, Options& options) {
             options.equivalenceLogPath = argv[++i];
         } else if (argument == "--dump-ram" && i + 1 < argc) {
             options.dumpRamPath = argv[++i];
+        } else if (argument == "--dump-initial-ram" && i + 1 < argc) {
+            options.dumpInitialRamPath = argv[++i];
+        } else if (argument == "--capture-task-copy" && i + 1 < argc) {
+            options.taskCopyCapturePath = argv[++i];
         } else if (argument == "--dump-memory-range" && i + 3 < argc) {
             Options::MemoryRangeDump dump;
             if (!parseUnsigned(argv[++i], dump.address) ||
@@ -266,6 +272,8 @@ void printUsage() {
                  "[--checkpoint-write PATH | --checkpoint-read PATH] "
                  "[--handoff-cycles N] [--post-checkpoint-cycles N] "
                  "[--equivalence-log PATH] [--guest-identity ID] [--dump-ram PATH] "
+                 "[--dump-initial-ram PATH] "
+                 "[--capture-task-copy PATH] "
                  "[--dump-memory-range BASE SIZE PATH] [--hot-ips PATH] [--lock-trace PATH] "
                  "[--probe-ip-all IP]... [--probe-cycle-range START END] "
                  "[--probe-event-log PATH] "
@@ -836,13 +844,15 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
                                    const std::string& probeEventLogPath = {},
                                    bool probeCycleRangeEnabled = false,
                                    uint64_t probeCycleStart = 0,
-                                   uint64_t probeCycleEnd = 0) {
+                                   uint64_t probeCycleEnd = 0,
+                                   const std::string& taskCopyCapturePath = {}) {
     constexpr uint64_t panicEntryVma = 0xA00000010081AC70ULL;
     constexpr uint64_t doExitEntryVma = 0xA0000001000929A0ULL;
     constexpr uint64_t doOneInitcallEntryVma = 0xA00000010000A500ULL;
     constexpr uint64_t nativeSwitchEntryVma = 0xA00000010000B380ULL;
     constexpr uint64_t nativeSwitchTaskUpdateVma = 0xA00000010000B3F0ULL;
     constexpr uint64_t nativeSwitchResumeVma = 0xA00000010000B420ULL;
+    constexpr uint64_t memcpyEntryVma = 0xA00000010040D540ULL;
     ContinuationRecord record;
     record.vmCycleStart = vm.getCyclesExecuted();
     record.firstInstructions.reserve(64);
@@ -852,6 +862,7 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
     std::unordered_set<uint64_t> uniqueInstructions;
     std::unordered_set<uint64_t> uniqueBundles;
     ia64::InstructionDecoder traceDecoder;
+    const uint8_t* rawMemory = vm.getMemory().GetRawData();
     std::unordered_map<uint64_t, size_t> probeLineIndex;
     std::vector<uint64_t> recentPath;
     recentPath.reserve(16384);
@@ -877,6 +888,131 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
                       << probeEventLogPath << "\"\n";
         }
     }
+    struct PendingTaskCopyCapture {
+        bool active = false;
+        uint64_t index = 0;
+        uint64_t destinationVA = 0;
+        uint64_t sourceVA = 0;
+        uint64_t destinationPA = 0;
+        uint64_t sourcePA = 0;
+        uint64_t length = 0;
+        uint64_t returnIP = 0;
+        size_t returnSlot = 0;
+        uint64_t task = 0;
+        uint64_t entryCycle = 0;
+        uint64_t interruptEntries = 0;
+        uint64_t interruptReturns = 0;
+        std::vector<uint8_t> sourceBefore;
+        std::vector<uint8_t> destinationBefore;
+        bool firstMismatchStoreSeen = false;
+        uint64_t firstMismatchCycle = 0;
+        uint64_t firstMismatchIP = 0;
+        size_t firstMismatchSlot = 0;
+        uint64_t firstMismatchPA = 0;
+        uint8_t firstMismatchBefore = 0;
+        uint8_t firstMismatchExpected = 0;
+        uint8_t firstMismatchWritten = 0;
+    } taskCopyCapture;
+    std::ofstream taskCopyCaptureLog;
+    ia64::Memory* taskCopyCaptureMemory = nullptr;
+    size_t taskCopyWriteHookId = 0;
+    if (!taskCopyCapturePath.empty()) {
+        std::error_code directoryError;
+        const std::filesystem::path parent =
+            std::filesystem::path(taskCopyCapturePath).parent_path();
+        if (!parent.empty()) std::filesystem::create_directories(parent, directoryError);
+        taskCopyCaptureLog.open(taskCopyCapturePath + ".events.txt", std::ios::trunc);
+        if (!taskCopyCaptureLog || directoryError) {
+            throw std::runtime_error("cannot initialize task-copy capture: " +
+                                     taskCopyCapturePath);
+        }
+        taskCopyCaptureLog << "# Candidate memcpy calls with 0x800..0x10000 bytes; "
+                              "source snapshot at function entry and destination at return.\n";
+    }
+    const auto taskCopySnapshotPath = [&](uint64_t index, const char* suffix) {
+        std::ostringstream path;
+        path << taskCopyCapturePath << ".memcpy-" << std::setw(4)
+             << std::setfill('0') << index << '.' << suffix << ".bin";
+        return path.str();
+    };
+    const auto writeTaskCopySnapshot = [&](uint64_t index, const char* suffix,
+                                           const std::vector<uint8_t>& bytes) {
+        std::ofstream output(taskCopySnapshotPath(index, suffix),
+                             std::ios::binary | std::ios::trunc);
+        if (!output) return false;
+        output.write(reinterpret_cast<const char*>(bytes.data()),
+                     static_cast<std::streamsize>(bytes.size()));
+        output.flush();
+        return static_cast<bool>(output);
+    };
+    const auto removeTaskCopyWriteHook = [&]() {
+        if (taskCopyWriteHookId != 0 && taskCopyCaptureMemory != nullptr) {
+            taskCopyCaptureMemory->GetMMU().UnregisterWriteHook(taskCopyWriteHookId);
+            taskCopyWriteHookId = 0;
+        }
+    };
+    const auto finishTaskCopyCapture = [&](uint64_t returnCycle) {
+        if (!taskCopyCapture.active) return;
+        removeTaskCopyWriteHook();
+        const size_t length = static_cast<size_t>(taskCopyCapture.length);
+        std::vector<uint8_t> sourceAfter(length);
+        std::vector<uint8_t> destinationAfter(length);
+        std::memcpy(sourceAfter.data(), rawMemory + taskCopyCapture.sourcePA, length);
+        std::memcpy(destinationAfter.data(), rawMemory + taskCopyCapture.destinationPA, length);
+        const auto mismatch = std::mismatch(taskCopyCapture.sourceBefore.begin(),
+                                            taskCopyCapture.sourceBefore.end(),
+                                            destinationAfter.begin());
+        const bool equal = mismatch.first == taskCopyCapture.sourceBefore.end();
+        const size_t mismatchOffset = equal
+            ? length
+            : static_cast<size_t>(std::distance(taskCopyCapture.sourceBefore.begin(),
+                                                mismatch.first));
+        const bool snapshotsWritten =
+            writeTaskCopySnapshot(taskCopyCapture.index, "source-before",
+                                  taskCopyCapture.sourceBefore) &&
+            writeTaskCopySnapshot(taskCopyCapture.index, "destination-before",
+                                  taskCopyCapture.destinationBefore) &&
+            writeTaskCopySnapshot(taskCopyCapture.index, "source-return",
+                                  sourceAfter) &&
+            writeTaskCopySnapshot(taskCopyCapture.index, "destination-return",
+                                  destinationAfter);
+        taskCopyCaptureLog << "event=memcpy_return index=" << taskCopyCapture.index
+                           << " entry_cycle=" << taskCopyCapture.entryCycle
+                           << " return_cycle=" << returnCycle
+                           << " task=0x" << std::hex << taskCopyCapture.task
+                           << " destination_va=0x" << taskCopyCapture.destinationVA
+                           << " source_va=0x" << taskCopyCapture.sourceVA
+                           << " destination_pa=0x" << taskCopyCapture.destinationPA
+                           << " source_pa=0x" << taskCopyCapture.sourcePA
+                           << " length=0x" << taskCopyCapture.length
+                           << " return_ip=0x" << taskCopyCapture.returnIP
+                           << " return_slot=" << std::dec << taskCopyCapture.returnSlot
+                           << std::dec << " byte_equal=" << (equal ? 1 : 0)
+                           << " first_mismatch_offset=";
+        if (equal) taskCopyCaptureLog << "none";
+        else taskCopyCaptureLog << "0x" << std::hex << mismatchOffset << std::dec;
+        taskCopyCaptureLog << " first_mismatch_store_seen="
+                           << (taskCopyCapture.firstMismatchStoreSeen ? 1 : 0)
+                           << " interrupt_entries=" << taskCopyCapture.interruptEntries
+                           << " interrupt_returns=" << taskCopyCapture.interruptReturns;
+        if (taskCopyCapture.firstMismatchStoreSeen) {
+            taskCopyCaptureLog << " first_store_cycle=" << taskCopyCapture.firstMismatchCycle
+                               << " first_store_ip=0x" << std::hex
+                               << taskCopyCapture.firstMismatchIP
+                               << " first_store_slot=" << std::dec
+                               << taskCopyCapture.firstMismatchSlot
+                               << " first_store_pa=0x" << std::hex
+                               << taskCopyCapture.firstMismatchPA
+                               << " before=0x" << static_cast<unsigned>(taskCopyCapture.firstMismatchBefore)
+                               << " expected=0x" << static_cast<unsigned>(taskCopyCapture.firstMismatchExpected)
+                               << " written=0x" << static_cast<unsigned>(taskCopyCapture.firstMismatchWritten);
+        }
+        taskCopyCaptureLog << " snapshots_written=" << (snapshotsWritten ? 1 : 0) << "\n";
+        taskCopyCaptureLog.flush();
+        taskCopyCapture.active = false;
+        taskCopyCapture.sourceBefore.clear();
+        taskCopyCapture.destinationBefore.clear();
+    };
     constexpr size_t faultRingSize = 64;
     std::array<FaultStep, faultRingSize> faultRing{};
     size_t faultRingCount = 0;
@@ -885,7 +1021,6 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
     std::ofstream lockTrace;
     ia64::Memory* concreteMemory = nullptr;
     size_t lockWriteHookId = 0;
-    const uint8_t* rawMemory = vm.getMemory().GetRawData();
     const auto writeEvent = [&](const char* kind, uint64_t eventIp,
                                 const ia64::CPUState& cpu,
                                 uint64_t eventCycle, size_t eventSlot) {
@@ -937,6 +1072,9 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
                       << " bsp=0x" << cpu.GetBSP()
                       << " bspstore=0x" << cpu.GetBSPSTORE()
                       << " rnat=0x" << cpu.GetRNAT()
+                      << " ar_unat=0x" << cpu.GetAR(36)
+                      << " ar_lc=0x" << cpu.GetAR(65)
+                      << " ar_ec=0x" << cpu.GetAR(66)
                       << " psr=0x" << cpu.GetPSR()
                       << " ipsr=0x" << cpu.GetCR(ia64::IA64_CR_IPSR)
                       << " isr=0x" << cpu.GetCR(ia64::IA64_CR_ISR)
@@ -947,8 +1085,19 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
         probeEventLog << " itir=0x" << cpu.GetCR(21)
                       << " iha=0x" << cpu.GetCR(25)
                       << " ifs=0x" << cpu.GetCR(23)
+                      << " cr_tpr=0x" << cpu.GetCR(ia64::IA64_CR_TPR)
+                      << " cr_itm=0x" << cpu.GetCR(ia64::IA64_CR_ITM)
+                      << " cr_itv=0x" << cpu.GetCR(ia64::IA64_CR_ITV)
+                      << " cr_irr0=0x" << cpu.GetCR(ia64::IA64_CR_IRR0)
+                      << " cr_irr1=0x" << cpu.GetCR(ia64::IA64_CR_IRR1)
+                      << " cr_irr2=0x" << cpu.GetCR(ia64::IA64_CR_IRR2)
+                      << " cr_irr3=0x" << cpu.GetCR(ia64::IA64_CR_IRR3)
                       << " predicate_mask=0x" << predicateMask
                       << " gr_nat_mask=0x" << natMask;
+        for (size_t branch = 1; branch < 8; ++branch) {
+            probeEventLog << " b" << branch << "=0x" << std::hex
+                          << cpu.GetBR(branch);
+        }
         if (eventIp == nativeSwitchEntryVma ||
             eventIp == nativeSwitchTaskUpdateVma ||
             eventIp == nativeSwitchResumeVma) {
@@ -1299,6 +1448,173 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
         if (recentPath.size() > 16384) {
             recentPath.erase(recentPath.begin(), recentPath.begin() + 4096);
         }
+        if (taskCopyCapture.active &&
+            canonicalIp == taskCopyCapture.returnIP &&
+            slot == taskCopyCapture.returnSlot) {
+            finishTaskCopyCapture(globalCycle);
+        }
+        if (!taskCopyCapturePath.empty() && !taskCopyCapture.active &&
+            slot == 0 && canonicalIp == memcpyEntryVma) {
+            const ia64::CPUState& copyCpu = vm.getCPUState(0);
+            const uint64_t destinationVA = copyCpu.GetGR(32);
+            const uint64_t sourceVA = copyCpu.GetGR(33);
+            const uint64_t length = copyCpu.GetGR(34);
+            if (length >= 0x800 && length <= 0x10000 && rawMemory != nullptr) {
+                uint64_t destinationPA = 0;
+                uint64_t sourcePA = 0;
+                const char* destinationTranslation = "unresolved";
+                const char* sourceTranslation = "unresolved";
+                const bool destinationValid =
+                    guestDataPhysicalAddress(copyCpu, destinationVA, destinationPA,
+                                             destinationTranslation) &&
+                    destinationPA <= vm.getMemory().GetTotalSize() &&
+                    length <= vm.getMemory().GetTotalSize() - destinationPA;
+                const bool sourceValid =
+                    guestDataPhysicalAddress(copyCpu, sourceVA, sourcePA,
+                                             sourceTranslation) &&
+                    sourcePA <= vm.getMemory().GetTotalSize() &&
+                    length <= vm.getMemory().GetTotalSize() - sourcePA;
+                if (destinationValid && sourceValid) {
+                    taskCopyCaptureMemory =
+                        dynamic_cast<ia64::Memory*>(&vm.getMemory());
+                    if (taskCopyCaptureMemory != nullptr) {
+                        taskCopyCapture.active = true;
+                        ++taskCopyCapture.index;
+                        taskCopyCapture.destinationVA = destinationVA;
+                        taskCopyCapture.sourceVA = sourceVA;
+                        taskCopyCapture.destinationPA = destinationPA;
+                        taskCopyCapture.sourcePA = sourcePA;
+                        taskCopyCapture.length = length;
+                        taskCopyCapture.returnIP =
+                            canonicalKernelVma(copyCpu.GetBR(0)) & ~0xFULL;
+                        taskCopyCapture.returnSlot =
+                            static_cast<size_t>(copyCpu.GetBR(0) & 0xFULL);
+                        taskCopyCapture.task = copyCpu.GetGR(13);
+                        taskCopyCapture.entryCycle = globalCycle;
+                        taskCopyCapture.interruptEntries = 0;
+                        taskCopyCapture.interruptReturns = 0;
+                        taskCopyCapture.sourceBefore.assign(rawMemory + sourcePA,
+                                                            rawMemory + sourcePA + length);
+                        taskCopyCapture.destinationBefore.assign(
+                            rawMemory + destinationPA, rawMemory + destinationPA + length);
+                        const bool entrySnapshotsWritten =
+                            writeTaskCopySnapshot(taskCopyCapture.index, "source-before",
+                                                  taskCopyCapture.sourceBefore) &&
+                            writeTaskCopySnapshot(taskCopyCapture.index, "destination-before",
+                                                  taskCopyCapture.destinationBefore);
+                        taskCopyCaptureLog << "event=memcpy_entry index="
+                                           << taskCopyCapture.index
+                                           << " cycle=" << globalCycle
+                                           << " task=0x" << std::hex << taskCopyCapture.task
+                                           << " destination_va=0x" << destinationVA
+                                           << " destination_pa=0x" << destinationPA
+                                           << " destination_translation=" << destinationTranslation
+                                           << " source_va=0x" << sourceVA
+                                           << " source_pa=0x" << sourcePA
+                                           << " source_translation=" << sourceTranslation
+                                           << " length=0x" << length
+                                           << " return_ip=0x" << taskCopyCapture.returnIP
+                                           << " return_slot=" << std::dec
+                                           << taskCopyCapture.returnSlot
+                                           << " cfm=0x" << std::hex << copyCpu.GetCFM()
+                                           << " pfs=0x" << copyCpu.GetPFS()
+                                           << " rsc=0x" << copyCpu.GetRSC()
+                                           << " bsp=0x" << copyCpu.GetBSP()
+                                           << " bspstore=0x" << copyCpu.GetBSPSTORE()
+                                           << " rnat=0x" << copyCpu.GetRNAT()
+                                           << " psr=0x" << copyCpu.GetPSR()
+                                           << " ipsr=0x" << copyCpu.GetCR(ia64::IA64_CR_IPSR)
+                                           << " iip=0x" << copyCpu.GetCR(ia64::IA64_CR_IIP)
+                                           << " ifs=0x" << copyCpu.GetCR(23)
+                                           << std::dec << " entry_snapshots_written="
+                                           << (entrySnapshotsWritten ? 1 : 0) << "\n";
+                        taskCopyCaptureLog.flush();
+                        taskCopyWriteHookId =
+                            taskCopyCaptureMemory->GetMMU().RegisterWriteHook(
+                                [&taskCopyCapture, &taskCopyCaptureLog, rawMemory,
+                                 &vm](
+                                    ia64::HookContext& context, uint8_t* data) {
+                                    if (!taskCopyCapture.active ||
+                                        taskCopyCapture.firstMismatchStoreSeen ||
+                                        data == nullptr || context.size == 0 ||
+                                        context.physicalAddress >
+                                            std::numeric_limits<uint64_t>::max() -
+                                                context.size) {
+                                        return;
+                                    }
+                                    const uint64_t writeEnd =
+                                        context.physicalAddress + context.size;
+                                    const uint64_t destinationEnd =
+                                        taskCopyCapture.destinationPA +
+                                        taskCopyCapture.length;
+                                    const uint64_t overlapStart = std::max(
+                                        context.physicalAddress,
+                                        taskCopyCapture.destinationPA);
+                                    const uint64_t overlapEnd = std::min(
+                                        writeEnd, destinationEnd);
+                                    for (uint64_t address = overlapStart;
+                                         address < overlapEnd; ++address) {
+                                        const size_t destinationOffset =
+                                            static_cast<size_t>(address -
+                                                taskCopyCapture.destinationPA);
+                                        const uint8_t expected =
+                                            taskCopyCapture.sourceBefore[destinationOffset];
+                                        const uint8_t written = data[address -
+                                            context.physicalAddress];
+                                        if (written == expected) continue;
+                                        const uint64_t writeCycle =
+                                            vm.getCyclesExecuted();
+                                        const uint64_t writeIP = vm.getIP(0);
+                                        const ia64::IA64ISAPlugin* writePlugin =
+                                            getPlugin(vm);
+                                        const size_t writeSlot = writePlugin == nullptr
+                                            ? 0
+                                            : writePlugin->getCurrentSlot();
+                                        taskCopyCapture.firstMismatchStoreSeen = true;
+                                        taskCopyCapture.firstMismatchCycle = writeCycle;
+                                        taskCopyCapture.firstMismatchIP = writeIP;
+                                        taskCopyCapture.firstMismatchSlot = writeSlot;
+                                        taskCopyCapture.firstMismatchPA = address;
+                                        taskCopyCapture.firstMismatchBefore =
+                                            rawMemory[address];
+                                        taskCopyCapture.firstMismatchExpected = expected;
+                                        taskCopyCapture.firstMismatchWritten = written;
+                                        taskCopyCaptureLog
+                                            << "event=first_mismatch_store cycle="
+                                            << writeCycle << " ip=0x" << std::hex
+                                            << writeIP << " slot=" << std::dec
+                                            << writeSlot << " pa=0x" << std::hex
+                                            << address << " destination_offset=0x"
+                                            << destinationOffset << " before=0x"
+                                            << static_cast<unsigned>(rawMemory[address])
+                                            << " expected=0x"
+                                            << static_cast<unsigned>(expected)
+                                            << " written=0x"
+                                            << static_cast<unsigned>(written) << "\n";
+                                        taskCopyCaptureLog.flush();
+                                        break;
+                                    }
+                                });
+                    } else {
+                        taskCopyCaptureLog
+                            << "event=memcpy_entry_skipped cycle=" << globalCycle
+                            << " reason=non_concrete_guest_memory\n";
+                    }
+                } else {
+                    taskCopyCaptureLog << "event=memcpy_entry_skipped cycle="
+                                       << globalCycle << " destination_va=0x"
+                                       << std::hex << destinationVA << " source_va=0x"
+                                       << sourceVA << " length=0x" << length
+                                       << " destination_translation="
+                                       << destinationTranslation
+                                       << " source_translation=" << sourceTranslation
+                                       << " destination_valid=" << std::dec
+                                       << (destinationValid ? 1 : 0)
+                                       << " source_valid=" << (sourceValid ? 1 : 0)
+                                       << "\n";
+                }
+            }
+        }
         if (probeEventLog && slot == 0 && !pendingInitcalls.empty()) {
             const ia64::CPUState& eventCpu = vm.getCPUState(0);
             for (auto it = pendingInitcalls.rbegin(); it != pendingInitcalls.rend(); ++it) {
@@ -1483,6 +1799,7 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
                               << " bsp=0x" << cpu.GetBSP()
                               << " bspstore=0x" << cpu.GetBSPSTORE()
                               << " rnat=0x" << cpu.GetRNAT()
+                              << " ar_unat=0x" << cpu.GetAR(36)
                               << " ar_lc=0x" << cpu.GetAR(65)
                               << " ar_ec=0x" << cpu.GetAR(66)
                               << " psr=0x" << psr
@@ -1494,6 +1811,13 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
                               << " itir=0x" << cpu.GetCR(21)
                               << " iha=0x" << cpu.GetCR(25)
                               << " ifs=0x" << cpu.GetCR(23)
+                              << " cr_tpr=0x" << cpu.GetCR(ia64::IA64_CR_TPR)
+                              << " cr_itm=0x" << cpu.GetCR(ia64::IA64_CR_ITM)
+                              << " cr_itv=0x" << cpu.GetCR(ia64::IA64_CR_ITV)
+                              << " cr_irr0=0x" << cpu.GetCR(ia64::IA64_CR_IRR0)
+                              << " cr_irr1=0x" << cpu.GetCR(ia64::IA64_CR_IRR1)
+                              << " cr_irr2=0x" << cpu.GetCR(ia64::IA64_CR_IRR2)
+                              << " cr_irr3=0x" << cpu.GetCR(ia64::IA64_CR_IRR3)
                               << " interrupt_controller_pending="
                               << (interruptController != nullptr &&
                                           interruptController->HasPendingInterrupt()
@@ -1504,6 +1828,10 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
                               << " predicate_mask=0x" << predicateMask
                               << " gr_nat_mask=0x" << grNaTMask
                               << " b0=0x" << cpu.GetBR(0);
+                    for (size_t branch = 1; branch < 8; ++branch) {
+                        probeLine << " b" << branch << "=0x" << std::hex
+                                  << cpu.GetBR(branch);
+                    }
                     for (size_t reg = 1; reg < 64; ++reg) {
                         probeLine << " r" << std::dec << reg << "=0x" << std::hex
                                   << cpu.GetGR(reg);
@@ -1778,7 +2106,85 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
             r14TraceStepActive = true;
         }
         ++record.attemptedSteps;
+        const bool taskCopyActiveBeforeStep = taskCopyCapture.active;
+        const ia64::IA64ISAPlugin* taskCopyPrePlugin =
+            taskCopyActiveBeforeStep ? getPlugin(vm) : nullptr;
+        const uint64_t taskCopyInterruptEntriesBefore =
+            taskCopyPrePlugin == nullptr
+                ? 0
+                : taskCopyPrePlugin->getInterruptTelemetry().interruptEntries;
+        const uint64_t taskCopyInterruptReturnsBefore =
+            taskCopyPrePlugin == nullptr
+                ? 0
+                : taskCopyPrePlugin->getInterruptTelemetry().interruptReturns;
+        ia64::CPUState taskCopyPreCpu;
+        if (taskCopyActiveBeforeStep) taskCopyPreCpu = vm.getCPUState(0);
         const bool stepSucceeded = vm.step();
+        if (taskCopyActiveBeforeStep) {
+            const ia64::IA64ISAPlugin* taskCopyPostPlugin = getPlugin(vm);
+            const uint64_t taskCopyInterruptEntriesAfter =
+                taskCopyPostPlugin == nullptr
+                    ? taskCopyInterruptEntriesBefore
+                    : taskCopyPostPlugin->getInterruptTelemetry().interruptEntries;
+            const uint64_t taskCopyInterruptReturnsAfter =
+                taskCopyPostPlugin == nullptr
+                    ? taskCopyInterruptReturnsBefore
+                    : taskCopyPostPlugin->getInterruptTelemetry().interruptReturns;
+            const ia64::CPUState& taskCopyPostCpu = vm.getCPUState(0);
+            const auto writeTaskCopyInterruptEvent = [&](const char* kind,
+                                                          uint64_t eventIndex) {
+                taskCopyCaptureLog << "event=" << kind
+                    << " copy_index=" << taskCopyCapture.index
+                    << " cycle=" << globalCycle
+                    << " event_index=" << eventIndex
+                    << " pre_ip=0x" << std::hex << ip
+                    << " pre_slot=" << std::dec << slot
+                    << " pre_task=0x" << std::hex << taskCopyPreCpu.GetGR(13)
+                    << " pre_psr=0x" << taskCopyPreCpu.GetPSR()
+                    << " pre_psr_ri=0x"
+                    << ((taskCopyPreCpu.GetPSR() >> ia64::IA64_PSR_RI_SHIFT) & 3ULL)
+                    << " pre_iip=0x" << taskCopyPreCpu.GetCR(ia64::IA64_CR_IIP)
+                    << " pre_ipsr=0x" << taskCopyPreCpu.GetCR(ia64::IA64_CR_IPSR)
+                    << " pre_ifs=0x" << taskCopyPreCpu.GetCR(23)
+                    << " pre_cfm=0x" << taskCopyPreCpu.GetCFM()
+                    << " pre_pfs=0x" << taskCopyPreCpu.GetPFS()
+                    << " pre_rsc=0x" << taskCopyPreCpu.GetRSC()
+                    << " pre_bsp=0x" << taskCopyPreCpu.GetBSP()
+                    << " pre_bspstore=0x" << taskCopyPreCpu.GetBSPSTORE()
+                    << " pre_rnat=0x" << taskCopyPreCpu.GetRNAT()
+                    << " pre_unat=0x" << taskCopyPreCpu.GetAR(36)
+                    << " post_ip=0x" << vm.getIP(0)
+                    << " post_slot=" << std::dec
+                    << (taskCopyPostPlugin == nullptr
+                            ? 0
+                            : taskCopyPostPlugin->getCurrentSlot())
+                    << " post_task=0x" << std::hex << taskCopyPostCpu.GetGR(13)
+                    << " post_psr=0x" << taskCopyPostCpu.GetPSR()
+                    << " post_psr_ri=0x"
+                    << ((taskCopyPostCpu.GetPSR() >> ia64::IA64_PSR_RI_SHIFT) & 3ULL)
+                    << " post_iip=0x" << taskCopyPostCpu.GetCR(ia64::IA64_CR_IIP)
+                    << " post_ipsr=0x" << taskCopyPostCpu.GetCR(ia64::IA64_CR_IPSR)
+                    << " post_ifs=0x" << taskCopyPostCpu.GetCR(23)
+                    << " post_cfm=0x" << taskCopyPostCpu.GetCFM()
+                    << " post_pfs=0x" << taskCopyPostCpu.GetPFS()
+                    << " post_rsc=0x" << taskCopyPostCpu.GetRSC()
+                    << " post_bsp=0x" << taskCopyPostCpu.GetBSP()
+                    << " post_bspstore=0x" << taskCopyPostCpu.GetBSPSTORE()
+                    << " post_rnat=0x" << taskCopyPostCpu.GetRNAT()
+                    << " post_unat=0x" << taskCopyPostCpu.GetAR(36) << "\n";
+                taskCopyCaptureLog.flush();
+            };
+            for (uint64_t event = taskCopyInterruptEntriesBefore;
+                 event < taskCopyInterruptEntriesAfter; ++event) {
+                ++taskCopyCapture.interruptEntries;
+                writeTaskCopyInterruptEvent("copy_interrupt_entry", event + 1);
+            }
+            for (uint64_t event = taskCopyInterruptReturnsBefore;
+                 event < taskCopyInterruptReturnsAfter; ++event) {
+                ++taskCopyCapture.interruptReturns;
+                writeTaskCopyInterruptEvent("copy_interrupt_return", event + 1);
+            }
+        }
         if (r14TraceThisStep) {
             r14TraceStepActive = false;
             ++r14TraceStepCount;
@@ -1909,6 +2315,20 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
             break;
         }
         ++record.cycles;
+    }
+    if (taskCopyCapture.active) {
+        removeTaskCopyWriteHook();
+        taskCopyCaptureLog << "event=memcpy_incomplete index="
+                           << taskCopyCapture.index
+                           << " entry_cycle=" << taskCopyCapture.entryCycle
+                           << " final_cycle=" << vm.getCyclesExecuted()
+                           << " final_ip=0x" << std::hex
+                           << canonicalKernelVma(vm.getIP(0)) << std::dec
+                           << " first_mismatch_store_seen="
+                           << (taskCopyCapture.firstMismatchStoreSeen ? 1 : 0)
+                           << "\n";
+        taskCopyCaptureLog.flush();
+        taskCopyCapture.active = false;
     }
     r14TraceStepActive = false;
     if (r14HooksActive && concreteMemory != nullptr) {
@@ -2438,6 +2858,7 @@ int main(int argc, char** argv) {
             } else {
                 restoredEfiDiagnostics << "[IA64-CHECKPOINT] restored-efi-summary unavailable\n";
             }
+            dumpGuestRam(*vm, options.dumpInitialRamPath);
             const uint64_t consoleBytesBefore = vm->getConsoleTotalBytes();
             const uint64_t restoredCheckpointIP = vm->getIP(0);
             const bool collectHotIps = !options.hotIpsPath.empty();
@@ -2455,7 +2876,8 @@ int main(int argc, char** argv) {
                                                                 options.probeEventLogPath,
                                                                 options.probeCycleRangeEnabled,
                                                                 options.probeCycleStart,
-                                                                options.probeCycleEnd);
+                                                                options.probeCycleEnd,
+                                                                options.taskCopyCapturePath);
             const std::string restoreLog = options.equivalenceLogPath.empty()
                 ? std::string()
                 : options.equivalenceLogPath + ".restore.log";
