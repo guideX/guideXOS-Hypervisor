@@ -122,6 +122,8 @@ struct FramebufferDeviceState {
  */
 struct CPUSnapshotRecord {
     uint32_t cpuId;                      // CPU identifier
+    std::string architecture;            // Architecture identity for opaque state
+    std::vector<uint8_t> isaState;       // Serialized architecture-specific state
     CPUState architecturalState;         // Full architectural state (registers)
     CPUExecutionState executionState;    // Execution state (IDLE, RUNNING, etc.)
     uint64_t cyclesExecuted;             // Total cycles executed
@@ -139,6 +141,8 @@ struct CPUSnapshotRecord {
     
     CPUSnapshotRecord()
         : cpuId(0)
+        , architecture()
+        , isaState()
         , architecturalState()
         , executionState(CPUExecutionState::IDLE)
         , cyclesExecuted(0)
@@ -191,6 +195,7 @@ struct VMSnapshotMetadata {
  */
 struct VMStateSnapshot {
     VMSnapshotMetadata metadata;         // Snapshot metadata
+    std::string architecture;            // Common architecture identity for all CPUs
     
     // CPU state
     std::vector<CPUSnapshotRecord> cpus; // All CPU states
@@ -212,6 +217,7 @@ struct VMStateSnapshot {
     
     VMStateSnapshot()
         : metadata()
+        , architecture()
         , cpus()
         , activeCPUIndex(-1)
         , memoryState()

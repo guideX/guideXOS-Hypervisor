@@ -9,6 +9,7 @@
 #include "InterruptController.h"
 #include "FramebufferDevice.h"
 #include "memory.h"
+#include "loongarch64.h"
 
 #include <algorithm>
 #include <array>
@@ -23,6 +24,7 @@ namespace ia64 {
 namespace {
 
 constexpr char kMagic[] = "GXIA64VM";
+constexpr char kGenericMagic[] = "GXVMCKPT";
 constexpr size_t kMagicSize = sizeof(kMagic) - 1;
 constexpr uint32_t kPayloadVersion = 1;
 constexpr size_t kMaxHeaderString = 1U << 20;
@@ -32,6 +34,7 @@ constexpr size_t kMaxCpuCount = 64;
 constexpr size_t kMaxDeviceBytes = 256U * 1024U * 1024U;
 constexpr uint32_t kLittleEndianMarker = 0x01020304U;
 constexpr const char* kCheckpointBuildIdentity = "guideXOS-Hypervisor/IA64-checkpoint-v1";
+constexpr const char* kGenericCheckpointBuildIdentity = "guideXOS-Hypervisor/generic-vm-checkpoint-v2";
 
 void setError(std::string* error, const std::string& message) {
     if (error != nullptr) *error = message;
@@ -260,7 +263,9 @@ struct Header {
 };
 
 void writeHeader(Writer& writer, const Header& header) {
-    writer.raw(reinterpret_cast<const uint8_t*>(kMagic), kMagicSize);
+    const char* magic = header.version == VMCheckpointCodec::kFormatVersion
+        ? kMagic : kGenericMagic;
+    writer.raw(reinterpret_cast<const uint8_t*>(magic), kMagicSize);
     writer.u32(header.version);
     writer.u32(0); // patched after variable-length fields are written
     writer.u64(header.payloadSize);
@@ -319,14 +324,20 @@ bool readString(std::istream& input, std::string& value, size_t maximum) {
 bool readHeader(std::istream& input, Header& header, std::string* error) {
     const std::streampos headerStart = input.tellg();
     std::array<uint8_t, kMagicSize> magic{};
-    if (!readExact(input, magic.data(), magic.size()) ||
-        std::memcmp(magic.data(), kMagic, kMagicSize) != 0) {
+    if (!readExact(input, magic.data(), magic.size())) {
+        setError(error, "invalid checkpoint magic or truncated header");
+        return false;
+    }
+    const bool legacyMagic = std::memcmp(magic.data(), kMagic, kMagicSize) == 0;
+    const bool genericMagic = std::memcmp(magic.data(), kGenericMagic, kMagicSize) == 0;
+    if (!legacyMagic && !genericMagic) {
         setError(error, "invalid checkpoint magic or truncated header");
         return false;
     }
     uint32_t headerSize = 0;
     if (!readU32(input, header.version) || !readU32(input, headerSize) ||
-        header.version != VMCheckpointCodec::kFormatVersion) {
+        (legacyMagic && header.version != VMCheckpointCodec::kFormatVersion) ||
+        (genericMagic && header.version != VMCheckpointCodec::kGenericFormatVersion)) {
         setError(error, "unsupported checkpoint format version");
         return false;
     }
@@ -473,19 +484,42 @@ bool VMCheckpointCodec::write(const VirtualMachine& vm,
         const auto* scheduler = dynamic_cast<const SimpleCPUScheduler*>(vm.scheduler_.get());
         if (scheduler == nullptr) { setError(error, "unsupported scheduler for checkpoint"); return false; }
 
+        std::string architecture;
+        for (const CPUContext& context : vm.cpus_) {
+            if (!context.isaPlugin || !context.cpu) {
+                setError(error, "checkpoint CPU lacks an architecture plugin or core"); return false;
+            }
+            if (architecture.empty()) architecture = context.isaPlugin->getName();
+            if (context.isaPlugin->getName() != architecture) {
+                setError(error, "checkpoint requires one architecture identity across its CPUs"); return false;
+            }
+        }
+        const bool legacyIA64 = architecture == "IA-64";
+        const bool genericLA64 = architecture == "LA64";
+        if (!legacyIA64 && !genericLA64) {
+            setError(error, "checkpoint architecture is not supported by this codec"); return false;
+        }
+
         Writer payload;
         payload.u32(kPayloadVersion);
         payload.u32(static_cast<uint32_t>(vm.cpus_.size()));
         for (const CPUContext& context : vm.cpus_) {
-            if (!context.cpu || !context.isaPlugin) { setError(error, "CPU lacks IA-64 plugin state"); return false; }
-            const auto* plugin = dynamic_cast<const IA64ISAPlugin*>(context.isaPlugin.get());
-            if (plugin == nullptr) { setError(error, "checkpoint requires IA-64 plugin CPUs"); return false; }
             const CPURuntimeStateSnapshot runtime = context.cpu->createSnapshot();
             if (runtime.bundleValid || runtime.currentSlot != 0) {
                 setError(error, "checkpoint is not at an instruction bundle boundary"); return false;
             }
-            const std::vector<uint8_t> pluginState = plugin->serializeCheckpointState();
-            if (pluginState.empty()) { setError(error, "IA-64 plugin rejected non-handoff checkpoint state"); return false; }
+            std::vector<uint8_t> pluginState;
+            if (legacyIA64) {
+                const auto* plugin = dynamic_cast<const IA64ISAPlugin*>(context.isaPlugin.get());
+                if (plugin == nullptr) { setError(error, "legacy checkpoint requires IA-64 plugin CPUs"); return false; }
+                pluginState = plugin->serializeCheckpointState();
+                if (pluginState.empty()) {
+                    setError(error, "IA-64 plugin rejected non-handoff checkpoint state"); return false;
+                }
+            } else {
+                pluginState = context.isaPlugin->serialize_state();
+                if (pluginState.empty()) { setError(error, "architecture plugin returned empty state"); return false; }
+            }
             payload.u32(context.cpuId);
             payload.u32(static_cast<uint32_t>(context.state));
             payload.u64(context.cyclesExecuted); payload.u64(context.instructionsExecuted); payload.u64(context.idleCycles);
@@ -528,7 +562,7 @@ bool VMCheckpointCodec::write(const VirtualMachine& vm,
 
         if (payload.data.size() > kMaxPayloadBytes) { setError(error, "checkpoint payload is too large"); return false; }
         Header header;
-        header.version = kFormatVersion;
+        header.version = legacyIA64 ? kFormatVersion : kGenericFormatVersion;
         header.payloadSize = payload.data.size();
         header.payloadHash = sha256(payload.data);
         header.ramSize = ramSize;
@@ -538,9 +572,12 @@ bool VMCheckpointCodec::write(const VirtualMachine& vm,
         header.consoleBase = vm.consoleDevice_->GetBaseAddress(); header.timerBase = vm.timerDevice_->GetBaseAddress();
         header.framebufferBase = framebuffer.baseAddress; header.framebufferSize = framebuffer.framebuffer.size();
         header.checkpointCycles = vm.cyclesExecuted_; header.checkpointIP = vm.cpus_[0].cpu->getIP(); header.checkpointSlot = 0;
-        header.guestIdentity = guestIdentity; header.architecture = "IA-64";
-        header.checkpointKind = "after-ExitBootServices-kernel-handoff";
-        header.buildIdentity = kCheckpointBuildIdentity;
+        header.guestIdentity = guestIdentity;
+        header.architecture = architecture;
+        header.checkpointKind = legacyIA64
+            ? "after-ExitBootServices-kernel-handoff" : "full-generic-vm-state";
+        header.buildIdentity = legacyIA64
+            ? kCheckpointBuildIdentity : kGenericCheckpointBuildIdentity;
         Writer headerBytes; writeHeader(headerBytes, header);
 
         std::ofstream output(path, std::ios::binary | std::ios::trunc);
@@ -562,13 +599,28 @@ bool VMCheckpointCodec::read(VirtualMachine& vm,
     try {
         std::ifstream input(path, std::ios::binary);
         if (!input) { setError(error, "cannot open checkpoint for reading"); return false; }
+        if (!vm.memory_ || !vm.consoleDevice_ || !vm.timerDevice_ ||
+            !vm.interruptController_ || !vm.framebufferDevice_) {
+            setError(error, "checkpoint target VM is incomplete"); return false;
+        }
         Header header;
         if (!readHeader(input, header, error)) return false;
-        if (header.architecture != "IA-64" ||
-            header.buildIdentity != kCheckpointBuildIdentity ||
-            header.checkpointKind != "after-ExitBootServices-kernel-handoff" ||
+        const bool validLegacyIA64 = header.version == kFormatVersion &&
+            header.architecture == "IA-64" &&
+            header.buildIdentity == kCheckpointBuildIdentity &&
+            header.checkpointKind == "after-ExitBootServices-kernel-handoff";
+        const bool validGenericLA64 = header.version == kGenericFormatVersion &&
+            header.architecture == "LA64" &&
+            header.buildIdentity == kGenericCheckpointBuildIdentity &&
+            header.checkpointKind == "full-generic-vm-state";
+        if ((!validLegacyIA64 && !validGenericLA64) ||
             (!expectedGuestIdentity.empty() && header.guestIdentity != expectedGuestIdentity)) {
-            setError(error, "checkpoint guest identity or architecture mismatch"); return false;
+            setError(error, "checkpoint format, guest identity, or architecture mismatch"); return false;
+        }
+        for (const CPUContext& context : vm.cpus_) {
+            if (!context.isaPlugin || context.isaPlugin->getName() != header.architecture) {
+                setError(error, "checkpoint architecture does not match the target VM"); return false;
+            }
         }
         if (header.ramSize != vm.memory_->GetTotalSize() || header.cpuCount != vm.cpus_.size() ||
             header.pageSize != vm.memory_->GetMMU().GetPageSize() ||
@@ -600,19 +652,41 @@ bool VMCheckpointCodec::read(VirtualMachine& vm,
             ParsedCPU parsed;
             parsed.id = reader.u32(); parsed.executionState = static_cast<CPUExecutionState>(reader.u32());
             parsed.cycles = reader.u64(); parsed.instructions = reader.u64(); parsed.idle = reader.u64();
-            parsed.enabled = reader.u8() != 0; parsed.lastActivation = reader.u64();
-            parsed.halted = reader.u8() != 0; parsed.slot = static_cast<size_t>(reader.u64());
-            parsed.bundleValid = reader.u8() != 0;
+            const uint8_t enabled = reader.u8(); parsed.lastActivation = reader.u64();
+            const uint8_t halted = reader.u8(); parsed.slot = static_cast<size_t>(reader.u64());
+            const uint8_t bundleValid = reader.u8();
+            parsed.enabled = enabled != 0;
+            parsed.halted = halted != 0;
+            parsed.bundleValid = bundleValid != 0;
             parsed.pendingInterrupts = reader.bytes(1'000'000); parsed.interruptVectorBase = reader.u64();
             const uint64_t inputCount = reader.u64();
             if (!reader.valid() || inputCount > 1'000'000) { setError(error, "invalid CPU pending-input state"); return false; }
             parsed.pendingCallInputs.reserve(static_cast<size_t>(inputCount));
             for (uint64_t n = 0; n < inputCount; ++n) parsed.pendingCallInputs.push_back(reader.u64());
             parsed.plugin = reader.bytes(64U * 1024U * 1024U);
-            if (!reader.valid() || parsed.id != i || parsed.bundleValid || parsed.slot != 0 || parsed.plugin.empty()) {
+            if (!reader.valid() || enabled > 1 || halted > 1 || bundleValid > 1 ||
+                parsed.id != i || parsed.bundleValid || parsed.slot != 0 || parsed.plugin.empty()) {
                 setError(error, "invalid CPU checkpoint state"); return false;
             }
             parsedCPUs.push_back(std::move(parsed));
+        }
+
+        std::vector<loongarch64::CPUState> stagedLA64States;
+        if (validGenericLA64) {
+            stagedLA64States.reserve(parsedCPUs.size());
+            for (const ParsedCPU& parsed : parsedCPUs) {
+                loongarch64::CPUState staged;
+                if (!staged.deserializeVersioned(parsed.plugin) ||
+                    staged.retiredInstructions() != parsed.instructions) {
+                    setError(error, "LA64 checkpoint plugin state is malformed or inconsistent");
+                    return false;
+                }
+                stagedLA64States.push_back(std::move(staged));
+            }
+            if (stagedLA64States.empty() || stagedLA64States[0].getPC() != header.checkpointIP) {
+                setError(error, "LA64 checkpoint header PC does not match serialized CPU state");
+                return false;
+            }
         }
 
         const uint64_t payloadRamSize = reader.u64();
@@ -629,13 +703,27 @@ bool VMCheckpointCodec::read(VirtualMachine& vm,
         std::vector<uint8_t> ram(reader.rawBytes(static_cast<size_t>(payloadRamSize)));
         if (ram.size() != payloadRamSize) { setError(error, "truncated checkpoint RAM section"); return false; }
         const uint64_t pageCount = reader.u64();
-        if (!reader.valid() || pageCount > kMaxPageEntries) { setError(error, "invalid checkpoint page table count"); return false; }
+        if (!reader.valid() || pageCount > kMaxPageEntries || pageCount > reader.remaining() / 20) {
+            setError(error, "invalid checkpoint page table count"); return false;
+        }
         std::map<uint64_t, PageEntry> pageTable;
         for (uint64_t i = 0; i < pageCount; ++i) {
             const uint64_t virtualAddress = reader.u64();
             PageEntry entry;
-            entry.physicalAddress = reader.u64(); entry.permissions = static_cast<PermissionFlags>(reader.u8());
-            entry.present = reader.u8() != 0; entry.accessed = reader.u8() != 0; entry.dirty = reader.u8() != 0;
+            entry.physicalAddress = reader.u64();
+            const uint8_t permissions = reader.u8();
+            const uint8_t present = reader.u8();
+            const uint8_t accessed = reader.u8();
+            const uint8_t dirty = reader.u8();
+            entry.permissions = static_cast<PermissionFlags>(permissions);
+            entry.present = present != 0; entry.accessed = accessed != 0; entry.dirty = dirty != 0;
+            if (!reader.valid() || (virtualAddress & (header.pageSize - 1)) != 0 ||
+                (entry.physicalAddress & (header.pageSize - 1)) != 0 ||
+                entry.physicalAddress >= header.ramSize || (permissions & 0xf8u) != 0 ||
+                present > 1 || accessed > 1 || dirty > 1) {
+                setError(error, "checkpoint page table contains invalid mapping metadata");
+                return false;
+            }
             if (!pageTable.emplace(virtualAddress, entry).second) {
                 setError(error, "checkpoint page table contains duplicate virtual address");
                 return false;
@@ -675,7 +763,8 @@ bool VMCheckpointCodec::read(VirtualMachine& vm,
             schedulerState.cpuBundleCounters.size() == header.cpuCount;
         if (!reader.valid() || reader.remaining() != 0 || activeCPU < -1 || activeCPU >= static_cast<int>(header.cpuCount) ||
             schedulerState.numCPUs != static_cast<int>(header.cpuCount) || !vmStateValid || !bootStateValid ||
-            !previousBootStateValid || !framebufferShapeValid || !schedulerShapeValid) {
+            !previousBootStateValid || !framebufferShapeValid || !schedulerShapeValid ||
+            header.checkpointCycles != cycles || header.checkpointSlot != 0) {
             setError(error, "checkpoint payload has invalid trailing or VM state"); return false;
         }
 
@@ -687,32 +776,51 @@ bool VMCheckpointCodec::read(VirtualMachine& vm,
             }
         }
 
-        if (vm.cpus_.size() != 1) { setError(error, "current diagnostic restore supports one IA-64 CPU"); return false; }
-        auto* plugin = dynamic_cast<IA64ISAPlugin*>(vm.cpus_[0].isaPlugin.get());
-        if (plugin == nullptr || !plugin->deserializeCheckpointState(parsedCPUs[0].plugin)) {
-            setError(error, "IA-64 plugin rejected checkpoint state"); return false;
+        if (validLegacyIA64) {
+            if (vm.cpus_.size() != 1) {
+                setError(error, "legacy IA-64 handoff restore supports one CPU"); return false;
+            }
+            auto* plugin = dynamic_cast<IA64ISAPlugin*>(vm.cpus_[0].isaPlugin.get());
+            if (plugin == nullptr || !plugin->deserializeCheckpointState(parsedCPUs[0].plugin)) {
+                setError(error, "IA-64 plugin rejected checkpoint state"); return false;
+            }
         }
-        vm.memory_->loadBuffer(0, ram.data(), ram.size());
-        vm.memory_->GetMMU().RestorePageTable(pageTable);
-        vm.memory_->SetMMUEnabled(header.mmuEnabled);
+
+        MemorySnapshot memorySnapshot;
+        memorySnapshot.data = std::move(ram);
+        memorySnapshot.pageTable = std::move(pageTable);
+        memorySnapshot.mmuEnabled = header.mmuEnabled;
+        vm.memory_->ValidateSnapshot(memorySnapshot);
+        vm.memory_->RestoreSnapshot(memorySnapshot);
         vm.consoleDevice_->restoreSnapshot(console);
         vm.timerDevice_->restoreSnapshot(timer);
         vm.interruptController_->restoreSnapshot(interrupts);
         if (!vm.framebufferDevice_->restoreSnapshot(framebuffer)) { setError(error, "framebuffer restore failed"); return false; }
 
-        CPURuntimeStateSnapshot runtime = vm.cpus_[0].cpu->createSnapshot();
-        runtime.currentSlot = parsedCPUs[0].slot; runtime.bundleValid = parsedCPUs[0].bundleValid;
-        runtime.pendingInterrupts = parsedCPUs[0].pendingInterrupts; runtime.interruptVectorBase = parsedCPUs[0].interruptVectorBase;
-        runtime.halted = parsedCPUs[0].halted; runtime.pendingCallInputs = parsedCPUs[0].pendingCallInputs;
-        vm.cpus_[0].cpu->restoreSnapshot(runtime);
-        vm.cpus_[0].state = parsedCPUs[0].executionState; vm.cpus_[0].cyclesExecuted = parsedCPUs[0].cycles;
-        vm.cpus_[0].instructionsExecuted = parsedCPUs[0].instructions; vm.cpus_[0].idleCycles = parsedCPUs[0].idle;
-        vm.cpus_[0].enabled = parsedCPUs[0].enabled; vm.cpus_[0].lastActivationTime = parsedCPUs[0].lastActivation;
+        for (size_t i = 0; i < vm.cpus_.size(); ++i) {
+            CPURuntimeStateSnapshot runtime = vm.cpus_[i].cpu->createSnapshot();
+            runtime.isaName = header.architecture;
+            if (validGenericLA64) runtime.isaState = parsedCPUs[i].plugin;
+            runtime.currentSlot = parsedCPUs[i].slot; runtime.bundleValid = parsedCPUs[i].bundleValid;
+            runtime.pendingInterrupts = parsedCPUs[i].pendingInterrupts;
+            runtime.interruptVectorBase = parsedCPUs[i].interruptVectorBase;
+            runtime.halted = parsedCPUs[i].halted;
+            runtime.pendingCallInputs = parsedCPUs[i].pendingCallInputs;
+            vm.cpus_[i].cpu->restoreSnapshot(runtime);
+            vm.cpus_[i].state = parsedCPUs[i].executionState;
+            vm.cpus_[i].cyclesExecuted = parsedCPUs[i].cycles;
+            vm.cpus_[i].instructionsExecuted = parsedCPUs[i].instructions;
+            vm.cpus_[i].idleCycles = parsedCPUs[i].idle;
+            vm.cpus_[i].enabled = parsedCPUs[i].enabled;
+            vm.cpus_[i].lastActivationTime = parsedCPUs[i].lastActivation;
+        }
         vm.activeCPUIndex_ = activeCPU; vm.state_ = vmState; vm.cyclesExecuted_ = cycles;
         auto* scheduler = dynamic_cast<SimpleCPUScheduler*>(vm.scheduler_.get());
         if (scheduler == nullptr || !scheduler->restoreSnapshot(schedulerState)) { setError(error, "scheduler restore failed"); return false; }
         vm.bootStateMachine_.restoreCheckpointState(bootState, previousBootState);
-        vm.memory_->GetMMU().SetCPUStateReference(&vm.cpus_[0].cpu->getState());
+        if (validLegacyIA64) {
+            vm.memory_->GetMMU().SetCPUStateReference(&vm.cpus_[0].cpu->getState());
+        }
         return true;
     } catch (const std::exception& exception) {
         setError(error, std::string("checkpoint restore exception: ") + exception.what());

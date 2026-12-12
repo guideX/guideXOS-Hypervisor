@@ -727,6 +727,34 @@ else()
 endif()
 add_test(NAME LoongArch64Qualification COMMAND test_loongarch64)
 
+# LOONGARCH-2 control-flow, execute-permission, and production VM checkpoint
+# qualification. The independently assembled fixture is pinned as raw bytes.
+add_executable(test_loongarch64_control_flow
+    tests/test_loongarch64_control_flow.cpp
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+if(WIN32)
+    target_link_libraries(test_loongarch64_control_flow PRIVATE ws2_32)
+endif()
+file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}/tests/fixtures/loongarch64/control-flow.bin" LA64_CONTROL_FLOW_FIXTURE_BIN_PATH)
+file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}/tests/fixtures/loongarch64/branch-bounds.bin" LA64_BRANCH_BOUNDS_FIXTURE_BIN_PATH)
+set(LA64_PHASE2_EVIDENCE_DIR "${CMAKE_BINARY_DIR}/loongarch2-evidence" CACHE PATH
+    "Directory for LOONGARCH-2 qualification traces and checkpoint evidence")
+file(MAKE_DIRECTORY "${LA64_PHASE2_EVIDENCE_DIR}")
+file(TO_CMAKE_PATH "${LA64_PHASE2_EVIDENCE_DIR}" LA64_PHASE2_EVIDENCE_DIR)
+target_compile_definitions(test_loongarch64_control_flow PRIVATE
+    LA64_CONTROL_FLOW_FIXTURE_BIN_PATH="${LA64_CONTROL_FLOW_FIXTURE_BIN_PATH}"
+    LA64_BRANCH_BOUNDS_FIXTURE_BIN_PATH="${LA64_BRANCH_BOUNDS_FIXTURE_BIN_PATH}"
+    LA64_PHASE2_EVIDENCE_DIR="${LA64_PHASE2_EVIDENCE_DIR}"
+)
+if(MSVC)
+    target_compile_options(test_loongarch64_control_flow PRIVATE /W4)
+else()
+    target_compile_options(test_loongarch64_control_flow PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
+endif()
+add_test(NAME LoongArch64ControlFlowQualification COMMAND test_loongarch64_control_flow)
+
 if(MSVC)
 else()
 endif()

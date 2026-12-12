@@ -1582,10 +1582,18 @@ VMStateSnapshot VirtualMachine::captureVMSnapshot() const {
             
             // Capture runtime state
             auto runtimeSnapshot = ctx.cpu->createSnapshot();
+            cpuRecord.architecture = runtimeSnapshot.isaName;
+            cpuRecord.isaState = runtimeSnapshot.isaState;
             cpuRecord.currentSlot = runtimeSnapshot.currentSlot;
             cpuRecord.bundleValid = runtimeSnapshot.bundleValid;
             cpuRecord.pendingInterrupts = runtimeSnapshot.pendingInterrupts;
             cpuRecord.interruptVectorBase = runtimeSnapshot.interruptVectorBase;
+        }
+
+        if (i == 0) {
+            snapshot.architecture = cpuRecord.architecture;
+        } else if (snapshot.architecture != cpuRecord.architecture) {
+            snapshot.architecture = "MIXED";
         }
         
         snapshot.cpus.push_back(cpuRecord);
@@ -1622,70 +1630,82 @@ VMStateSnapshot VirtualMachine::captureVMSnapshot() const {
 }
 
 bool VirtualMachine::restoreVMSnapshot(const VMStateSnapshot& snapshot) {
-    // Validate snapshot
-    if (snapshot.cpus.size() != cpus_.size()) {
-        LOG_ERROR("Snapshot CPU count mismatch");
+    if (snapshot.cpus.size() != cpus_.size() || snapshot.architecture == "MIXED" ||
+        snapshot.activeCPUIndex < -1 || snapshot.activeCPUIndex >= static_cast<int>(cpus_.size()) ||
+        snapshot.vmStateValue > static_cast<uint32_t>(VMState::RESTORING) ||
+        snapshot.quantumSize == 0 || !memory_) {
+        LOG_ERROR("Snapshot shape, architecture, or VM state is invalid");
         return false;
     }
-    
-    // Restore memory state
-    if (memory_) {
-        memory_->RestoreSnapshot(snapshot.memoryState);
-    }
-    
-    // Restore CPU states
-    for (size_t i = 0; i < cpus_.size() && i < snapshot.cpus.size(); ++i) {
-        CPUContext& ctx = cpus_[i];
-        const CPUSnapshotRecord& cpuRecord = snapshot.cpus[i];
-        
-        if (ctx.cpu) {
-            // Restore architectural state
-            CPURuntimeStateSnapshot runtimeState;
-            runtimeState.architecturalState = cpuRecord.architecturalState;
-            runtimeState.currentSlot = cpuRecord.currentSlot;
-            runtimeState.bundleValid = cpuRecord.bundleValid;
-            runtimeState.pendingInterrupts = cpuRecord.pendingInterrupts;
-            runtimeState.interruptVectorBase = cpuRecord.interruptVectorBase;
-            
-            ctx.cpu->restoreSnapshot(runtimeState);
+
+    try {
+        memory_->ValidateSnapshot(snapshot.memoryState);
+        std::vector<CPURuntimeStateSnapshot> runtimeStates;
+        runtimeStates.reserve(cpus_.size());
+        for (size_t i = 0; i < cpus_.size(); ++i) {
+            const CPUContext& ctx = cpus_[i];
+            const CPUSnapshotRecord& record = snapshot.cpus[i];
+            const std::string liveArchitecture = ctx.isaPlugin ? ctx.isaPlugin->getName() : std::string();
+            if (!ctx.cpu || record.cpuId != i || record.architecture != liveArchitecture ||
+                snapshot.architecture != liveArchitecture ||
+                static_cast<uint32_t>(record.executionState) >
+                    static_cast<uint32_t>(CPUExecutionState::ERROR)) {
+                LOG_ERROR("Snapshot CPU architecture or execution state is incompatible");
+                return false;
+            }
+
+            CPURuntimeStateSnapshot runtime = ctx.cpu->createSnapshot();
+            runtime.architecturalState = record.architecturalState;
+            runtime.isaName = record.architecture;
+            runtime.isaState = record.isaState;
+            runtime.currentSlot = record.currentSlot;
+            runtime.bundleValid = record.bundleValid;
+            runtime.pendingInterrupts = record.pendingInterrupts;
+            runtime.interruptVectorBase = record.interruptVectorBase;
+
+            // Validate plugin state on a detached clone before changing memory
+            // or the live CPU. LA64 uses this path so rejected snapshots are
+            // transactional with respect to architectural state.
+            if (ctx.isaPlugin && liveArchitecture != "IA-64") {
+                if (runtime.isaState.empty()) {
+                    LOG_ERROR("Snapshot is missing serialized architecture state");
+                    return false;
+                }
+                std::unique_ptr<ISAState> staged = ctx.isaPlugin->getState().clone();
+                if (!staged || staged->getStateSize() != runtime.isaState.size()) {
+                    LOG_ERROR("Snapshot architecture state has an incompatible size");
+                    return false;
+                }
+                staged->deserialize(runtime.isaState.data());
+            }
+            runtimeStates.push_back(std::move(runtime));
         }
-        
-        // Restore execution context
-        ctx.state = cpuRecord.executionState;
-        ctx.cyclesExecuted = cpuRecord.cyclesExecuted;
-        ctx.instructionsExecuted = cpuRecord.instructionsExecuted;
-        ctx.idleCycles = cpuRecord.idleCycles;
-        ctx.enabled = cpuRecord.enabled;
-        ctx.lastActivationTime = cpuRecord.lastActivationTime;
+
+        memory_->RestoreSnapshot(snapshot.memoryState);
+        for (size_t i = 0; i < cpus_.size(); ++i) {
+            CPUContext& ctx = cpus_[i];
+            const CPUSnapshotRecord& record = snapshot.cpus[i];
+            ctx.cpu->restoreSnapshot(runtimeStates[i]);
+            ctx.state = record.executionState;
+            ctx.cyclesExecuted = record.cyclesExecuted;
+            ctx.instructionsExecuted = record.instructionsExecuted;
+            ctx.idleCycles = record.idleCycles;
+            ctx.enabled = record.enabled;
+            ctx.lastActivationTime = record.lastActivationTime;
+        }
+
+        activeCPUIndex_ = snapshot.activeCPUIndex;
+        if (consoleDevice_) consoleDevice_->restoreSnapshot(snapshot.consoleState);
+        if (timerDevice_) timerDevice_->restoreSnapshot(snapshot.timerState);
+        if (interruptController_) interruptController_->restoreSnapshot(snapshot.interruptControllerState);
+        state_ = static_cast<VMState>(snapshot.vmStateValue);
+        cyclesExecuted_ = snapshot.totalCyclesExecuted;
+        if (scheduler_) scheduler_->setQuantumSize(snapshot.quantumSize);
+        return true;
+    } catch (const std::exception& exception) {
+        LOG_ERROR(std::string("Snapshot restore rejected: ") + exception.what());
+        return false;
     }
-    
-    // Restore active CPU
-    activeCPUIndex_ = snapshot.activeCPUIndex;
-    
-    // Restore console device state
-    if (consoleDevice_) {
-        consoleDevice_->restoreSnapshot(snapshot.consoleState);
-    }
-    
-    // Restore timer device state
-    if (timerDevice_) {
-        timerDevice_->restoreSnapshot(snapshot.timerState);
-    }
-    
-    // Restore interrupt controller state
-    if (interruptController_) {
-        interruptController_->restoreSnapshot(snapshot.interruptControllerState);
-    }
-    
-    // Restore VM state
-    state_ = static_cast<VMState>(snapshot.vmStateValue);
-    cyclesExecuted_ = snapshot.totalCyclesExecuted;
-    
-    if (scheduler_ && snapshot.quantumSize > 0) {
-        scheduler_->setQuantumSize(snapshot.quantumSize);
-    }
-    
-    return true;
 }
 
 bool VirtualMachine::writeDiagnosticCheckpoint(const std::string& path,

@@ -20,6 +20,8 @@ namespace ia64 {
 
 struct CPURuntimeStateSnapshot {
     CPUState architecturalState;
+    std::string isaName;
+    std::vector<uint8_t> isaState;
     Bundle currentBundle;
     size_t currentSlot;
     bool bundleValid;
@@ -30,6 +32,8 @@ struct CPURuntimeStateSnapshot {
 
     CPURuntimeStateSnapshot()
         : architecturalState()
+        , isaName()
+        , isaState()
         , currentBundle()
         , currentSlot(0)
         , bundleValid(false)

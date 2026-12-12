@@ -104,6 +104,15 @@ public:
     virtual void Read(uint64_t address, uint8_t* dest, size_t size) const = 0;
 
     /**
+     * Fetch instruction bytes from memory. Implementations with execute
+     * permissions may override this operation; legacy memory providers retain
+     * their historical behavior by using Read().
+     */
+    virtual void Fetch(uint64_t address, uint8_t* dest, size_t size) const {
+        Read(address, dest, size);
+    }
+
+    /**
      * Write raw bytes to memory
      * @param address Virtual address to write to
      * @param src Source buffer (must contain at least 'size' bytes)

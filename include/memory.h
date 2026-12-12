@@ -113,6 +113,7 @@ public:
 
     // IMemory interface implementation
     void Read(uint64_t address, uint8_t* dest, size_t size) const override;
+    void Fetch(uint64_t address, uint8_t* dest, size_t size) const override;
     void Write(uint64_t address, const uint8_t* src, size_t size) override;
     void loadBuffer(uint64_t address, const uint8_t* buffer, size_t size) override;
     void loadBuffer(uint64_t address, const std::vector<uint8_t>& buffer) override;
@@ -146,6 +147,7 @@ public:
      */
     bool IsMMUEnabled() const { return mmu_->IsEnabled(); }
     MemorySnapshot CreateSnapshot() const;
+    void ValidateSnapshot(const MemorySnapshot& snapshot) const;
     void RestoreSnapshot(const MemorySnapshot& snapshot);
 
 private:
@@ -164,6 +166,9 @@ void checkBounds(uint64_t address, size_t size) const;
  * @param size Size to read
  */
 void mmuRead(uint64_t address, uint8_t* dest, size_t size) const;
+
+/** Perform MMU-aware instruction fetch with execute checks on every page. */
+void mmuFetch(uint64_t address, uint8_t* dest, size_t size) const;
 
 /**
  * Perform MMU-aware write with permission checks and hooks

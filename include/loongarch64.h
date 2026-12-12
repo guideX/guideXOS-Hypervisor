@@ -29,7 +29,18 @@ enum class InstructionId : uint8_t {
     AddiW,
     AddiD,
     SubW,
-    SubD
+    SubD,
+    B,
+    BL,
+    JIRL,
+    BEQ,
+    BNE,
+    BLT,
+    BGE,
+    BLTU,
+    BGEU,
+    BEQZ,
+    BNEZ
 };
 
 enum class DecodeClass : uint8_t {
@@ -41,6 +52,7 @@ enum class DecodeClass : uint8_t {
 enum class FaultKind : uint8_t {
     MisalignedInstructionAddress,
     InstructionFetchOutOfBounds,
+    InstructionFetchExecutePermissionDenied,
     InstructionFetchAccessFailure,
     UnsupportedInstruction,
     InvalidInstructionEncoding,

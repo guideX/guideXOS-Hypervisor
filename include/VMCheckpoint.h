@@ -14,7 +14,10 @@ class VirtualMachine;
  */
 class VMCheckpointCodec {
 public:
+    // Version 1 is the legacy IA-64 handoff checkpoint. Version 2 uses the
+    // generic VM magic and plugin-owned serialized architecture state.
     static constexpr uint32_t kFormatVersion = 1;
+    static constexpr uint32_t kGenericFormatVersion = 2;
 
     static bool write(const VirtualMachine& vm,
                       const std::string& path,

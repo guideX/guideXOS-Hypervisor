@@ -66,6 +66,16 @@ void Memory::Read(uint64_t address, uint8_t* dest, size_t size) const {
     mmuRead(address, dest, size);
 }
 
+void Memory::Fetch(uint64_t address, uint8_t* dest, size_t size) const {
+    if (size == 0) {
+        return;
+    }
+    if (dest == nullptr) {
+        throw std::invalid_argument("Instruction fetch destination cannot be null");
+    }
+    mmuFetch(address, dest, size);
+}
+
 void Memory::Write(uint64_t address, const uint8_t* src, size_t size) {
     if (size == 0) {
         return; // Nothing to write
@@ -139,13 +149,28 @@ MemorySnapshot Memory::CreateSnapshot() const {
 }
 
 void Memory::RestoreSnapshot(const MemorySnapshot& snapshot) {
-    if (snapshot.data.size() != data_.size()) {
-        throw std::invalid_argument("Memory snapshot size mismatch");
-    }
+    ValidateSnapshot(snapshot);
 
     data_ = snapshot.data;
     mmu_->RestorePageTable(snapshot.pageTable);
     mmu_->SetEnabled(snapshot.mmuEnabled);
+}
+
+void Memory::ValidateSnapshot(const MemorySnapshot& snapshot) const {
+    if (snapshot.data.size() != data_.size()) {
+        throw std::invalid_argument("Memory snapshot size mismatch");
+    }
+    const uint64_t pageSize = static_cast<uint64_t>(mmu_->GetPageSize());
+    const uint64_t memorySize = static_cast<uint64_t>(data_.size());
+    for (const auto& [virtualAddress, entry] : snapshot.pageTable) {
+        const uint8_t permissions = static_cast<uint8_t>(entry.permissions);
+        if ((virtualAddress & (pageSize - 1)) != 0 ||
+            (entry.physicalAddress & (pageSize - 1)) != 0 ||
+            (permissions & static_cast<uint8_t>(~0x07u)) != 0 ||
+            entry.physicalAddress >= memorySize) {
+            throw std::invalid_argument("Memory snapshot contains an invalid page mapping");
+        }
+    }
 }
 
 void Memory::checkBounds(uint64_t address, size_t size) const {
@@ -202,6 +227,36 @@ void Memory::mmuRead(uint64_t address, uint8_t* dest, size_t size) const {
         MMU::LogPageFault(fault);
         // Re-throw for caller to handle
         throw;
+    }
+}
+
+void Memory::mmuFetch(uint64_t address, uint8_t* dest, size_t size) const {
+    checkBounds(address, size);
+
+    if (!mmu_->IsEnabled()) {
+        std::memcpy(dest, &data_[address], size);
+        return;
+    }
+
+    const uint64_t pageSize = static_cast<uint64_t>(mmu_->GetPageSize());
+    uint64_t currentAddress = address;
+    size_t copied = 0;
+    while (copied < size) {
+        mmu_->CheckPermissionOrThrow(currentAddress, MemoryAccessType::EXECUTE);
+        const uint64_t physicalAddress = mmu_->TranslateAddress(currentAddress);
+        const uint64_t pageOffset = currentAddress & (pageSize - 1);
+        const size_t chunk = std::min(size - copied,
+                                      static_cast<size_t>(pageSize - pageOffset));
+        checkBounds(physicalAddress, chunk);
+        if (!mmu_->InvokeReadHooks(currentAddress, physicalAddress, chunk, dest + copied)) {
+            std::ostringstream oss;
+            oss << "Instruction fetch denied by memory hook at address 0x"
+                << std::hex << currentAddress;
+            throw std::runtime_error(oss.str());
+        }
+        std::memcpy(dest + copied, &data_[physicalAddress], chunk);
+        copied += chunk;
+        currentAddress += static_cast<uint64_t>(chunk);
     }
 }
 

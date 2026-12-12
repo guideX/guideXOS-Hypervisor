@@ -1,4 +1,5 @@
 #include "loongarch64.h"
+#include "PageFault.h"
 
 #include <array>
 #include <cstring>
@@ -93,6 +94,23 @@ int64_t signExtend12(uint32_t value) {
         : static_cast<int64_t>(immediate);
 }
 
+int64_t signExtendScaledOffset(uint32_t value, unsigned width) {
+    const uint64_t mask = (uint64_t{1} << width) - 1;
+    const uint64_t sign = uint64_t{1} << (width - 1);
+    const uint64_t immediate = static_cast<uint64_t>(value) & mask;
+    int64_t signedImmediate = static_cast<int64_t>(immediate);
+    if ((immediate & sign) != 0) {
+        signedImmediate -= static_cast<int64_t>(uint64_t{1} << width);
+    }
+    // Multiply after sign extension instead of shifting a negative value.
+    return signedImmediate * static_cast<int64_t>(kInstructionSize);
+}
+
+bool signedLessThan(uint64_t lhs, uint64_t rhs) {
+    constexpr uint64_t sign = uint64_t{1} << 63;
+    return (lhs ^ sign) < (rhs ^ sign);
+}
+
 void write16le(uint8_t* out, uint16_t value) {
     out[0] = static_cast<uint8_t>(value);
     out[1] = static_cast<uint8_t>(value >> 8);
@@ -119,12 +137,38 @@ uint64_t read64le(const uint8_t* in) {
 
 std::string formatInstruction(const DecodedInstruction& instruction) {
     std::ostringstream out;
-    out << instructionName(instruction.id) << " r" << static_cast<unsigned>(instruction.rd)
-        << ", r" << static_cast<unsigned>(instruction.rj) << ", ";
-    if (instruction.id == InstructionId::AddiW || instruction.id == InstructionId::AddiD) {
-        out << instruction.immediate;
-    } else {
-        out << "r" << static_cast<unsigned>(instruction.rk);
+    out << instructionName(instruction.id);
+    switch (instruction.id) {
+    case InstructionId::B:
+    case InstructionId::BL:
+        out << " " << instruction.immediate;
+        break;
+    case InstructionId::BEQZ:
+    case InstructionId::BNEZ:
+        out << " r" << static_cast<unsigned>(instruction.rj) << ", " << instruction.immediate;
+        break;
+    case InstructionId::JIRL:
+        out << " r" << static_cast<unsigned>(instruction.rd)
+            << ", r" << static_cast<unsigned>(instruction.rj) << ", " << instruction.immediate;
+        break;
+    case InstructionId::BEQ:
+    case InstructionId::BNE:
+    case InstructionId::BLT:
+    case InstructionId::BGE:
+    case InstructionId::BLTU:
+    case InstructionId::BGEU:
+        out << " r" << static_cast<unsigned>(instruction.rj)
+            << ", r" << static_cast<unsigned>(instruction.rd) << ", " << instruction.immediate;
+        break;
+    default:
+        out << " r" << static_cast<unsigned>(instruction.rd)
+            << ", r" << static_cast<unsigned>(instruction.rj) << ", ";
+        if (instruction.id == InstructionId::AddiW || instruction.id == InstructionId::AddiD) {
+            out << instruction.immediate;
+        } else {
+            out << "r" << static_cast<unsigned>(instruction.rk);
+        }
+        break;
     }
     return out.str();
 }
@@ -156,7 +200,12 @@ InstructionFetchResult fetchInstruction(const ia64::IMemory& memory, uint64_t pc
 
     std::array<uint8_t, kInstructionSize> bytes{};
     try {
-        memory.Read(pc, bytes.data(), bytes.size());
+        memory.Fetch(pc, bytes.data(), bytes.size());
+    } catch (const ia64::PageFault& error) {
+        const FaultKind kind = error.getType() == ia64::PageFaultType::PERMISSION_EXEC
+            ? FaultKind::InstructionFetchExecutePermissionDenied
+            : FaultKind::InstructionFetchAccessFailure;
+        return fail(kind, std::string("LA64 instruction fetch failed: ") + error.what());
     } catch (const std::exception& error) {
         return fail(FaultKind::InstructionFetchAccessFailure,
                     std::string("LA64 instruction fetch failed: ") + error.what());
@@ -207,6 +256,42 @@ DecodeResult decodeInstruction(uint32_t rawWord) {
         return {instruction, instruction.classification};
     }
 
+    const uint32_t branchOpcode = rawWord & 0xfc000000u;
+    switch (branchOpcode) {
+    case 0x4c000000u: instruction.id = InstructionId::JIRL; break;
+    case 0x50000000u: instruction.id = InstructionId::B; break;
+    case 0x54000000u: instruction.id = InstructionId::BL; break;
+    case 0x58000000u: instruction.id = InstructionId::BEQ; break;
+    case 0x5c000000u: instruction.id = InstructionId::BNE; break;
+    case 0x60000000u: instruction.id = InstructionId::BLT; break;
+    case 0x64000000u: instruction.id = InstructionId::BGE; break;
+    case 0x68000000u: instruction.id = InstructionId::BLTU; break;
+    case 0x6c000000u: instruction.id = InstructionId::BGEU; break;
+    case 0x40000000u: instruction.id = InstructionId::BEQZ; break;
+    case 0x44000000u: instruction.id = InstructionId::BNEZ; break;
+    default: break;
+    }
+    if (instruction.id != InstructionId::Invalid) {
+        if (instruction.id == InstructionId::B || instruction.id == InstructionId::BL) {
+            const uint32_t offs26 = ((rawWord & 0x3ffu) << 16) | ((rawWord >> 10) & 0xffffu);
+            instruction.immediate = signExtendScaledOffset(offs26, 26);
+            instruction.rd = 0;
+            instruction.rj = 0;
+            instruction.rk = 0;
+        } else if (instruction.id == InstructionId::BEQZ ||
+                   instruction.id == InstructionId::BNEZ) {
+            const uint32_t offs21 = ((rawWord & 0x1fu) << 16) | ((rawWord >> 10) & 0xffffu);
+            instruction.immediate = signExtendScaledOffset(offs21, 21);
+            instruction.rd = 0;
+            instruction.rk = 0;
+        } else {
+            instruction.immediate = signExtendScaledOffset(rawWord >> 10, 16);
+            instruction.rk = 0;
+        }
+        instruction.classification = DecodeClass::Supported;
+        return {instruction, instruction.classification};
+    }
+
     if (matchesAny(rawWord, kKnownRegisterOperations) ||
         matchesAny(rawWord, kKnownImmediateOperations)) {
         instruction.classification = DecodeClass::RecognizedUnsupported;
@@ -222,6 +307,17 @@ std::string instructionName(InstructionId id) {
     case InstructionId::AddiD: return "addi.d";
     case InstructionId::SubW: return "sub.w";
     case InstructionId::SubD: return "sub.d";
+    case InstructionId::B: return "b";
+    case InstructionId::BL: return "bl";
+    case InstructionId::JIRL: return "jirl";
+    case InstructionId::BEQ: return "beq";
+    case InstructionId::BNE: return "bne";
+    case InstructionId::BLT: return "blt";
+    case InstructionId::BGE: return "bge";
+    case InstructionId::BLTU: return "bltu";
+    case InstructionId::BGEU: return "bgeu";
+    case InstructionId::BEQZ: return "beqz";
+    case InstructionId::BNEZ: return "bnez";
     default: return "invalid";
     }
 }
@@ -400,29 +496,88 @@ ia64::ISAExecutionResult ISAPlugin::execute(
         return ia64::ISAExecutionResult::EXCEPTION;
     }
 
+    const uint64_t instructionPC = state_.getPC();
+    const uint64_t sequentialPC = instructionPC + kInstructionSize;
     const uint64_t lhs = state_.readGR(currentInstruction_.rj);
     const uint64_t rhs = currentInstruction_.id == InstructionId::AddiW ||
                          currentInstruction_.id == InstructionId::AddiD
         ? static_cast<uint64_t>(currentInstruction_.immediate)
         : state_.readGR(currentInstruction_.rk);
     uint64_t value = 0;
+    uint64_t nextPC = sequentialPC;
+    bool writeResult = false;
+    bool writeLink = false;
+    size_t linkRegister = 0;
 
     switch (currentInstruction_.id) {
     case InstructionId::AddW:
         value = signExtend32(static_cast<uint32_t>(lhs) + static_cast<uint32_t>(rhs));
+        writeResult = true;
         break;
     case InstructionId::AddD:
     case InstructionId::AddiD:
         value = lhs + rhs;
+        writeResult = true;
         break;
     case InstructionId::AddiW:
         value = signExtend32(static_cast<uint32_t>(lhs) + static_cast<uint32_t>(rhs));
+        writeResult = true;
         break;
     case InstructionId::SubW:
         value = signExtend32(static_cast<uint32_t>(lhs) - static_cast<uint32_t>(rhs));
+        writeResult = true;
         break;
     case InstructionId::SubD:
         value = lhs - rhs;
+        writeResult = true;
+        break;
+    case InstructionId::B:
+        nextPC = instructionPC + static_cast<uint64_t>(currentInstruction_.immediate);
+        break;
+    case InstructionId::BL:
+        linkRegister = 1;
+        writeLink = true;
+        nextPC = instructionPC + static_cast<uint64_t>(currentInstruction_.immediate);
+        break;
+    case InstructionId::JIRL: {
+        // Capture the source before writing rd: rd and rj may alias.
+        const uint64_t targetBase = state_.readGR(currentInstruction_.rj);
+        linkRegister = currentInstruction_.rd;
+        writeLink = true;
+        nextPC = targetBase + static_cast<uint64_t>(currentInstruction_.immediate);
+        break;
+    }
+    case InstructionId::BEQ:
+        if (lhs == state_.readGR(currentInstruction_.rd))
+            nextPC = instructionPC + static_cast<uint64_t>(currentInstruction_.immediate);
+        break;
+    case InstructionId::BNE:
+        if (lhs != state_.readGR(currentInstruction_.rd))
+            nextPC = instructionPC + static_cast<uint64_t>(currentInstruction_.immediate);
+        break;
+    case InstructionId::BLT:
+        if (signedLessThan(lhs, state_.readGR(currentInstruction_.rd)))
+            nextPC = instructionPC + static_cast<uint64_t>(currentInstruction_.immediate);
+        break;
+    case InstructionId::BGE:
+        if (!signedLessThan(lhs, state_.readGR(currentInstruction_.rd)))
+            nextPC = instructionPC + static_cast<uint64_t>(currentInstruction_.immediate);
+        break;
+    case InstructionId::BLTU:
+        if (lhs < state_.readGR(currentInstruction_.rd))
+            nextPC = instructionPC + static_cast<uint64_t>(currentInstruction_.immediate);
+        break;
+    case InstructionId::BGEU:
+        if (lhs >= state_.readGR(currentInstruction_.rd))
+            nextPC = instructionPC + static_cast<uint64_t>(currentInstruction_.immediate);
+        break;
+    case InstructionId::BEQZ:
+        if (lhs == 0)
+            nextPC = instructionPC + static_cast<uint64_t>(currentInstruction_.immediate);
+        break;
+    case InstructionId::BNEZ:
+        if (lhs != 0)
+            nextPC = instructionPC + static_cast<uint64_t>(currentInstruction_.immediate);
         break;
     default: {
         ExecutionFault fault;
@@ -436,8 +591,13 @@ ia64::ISAExecutionResult ISAPlugin::execute(
     }
     }
 
-    state_.writeGR(currentInstruction_.rd, value);
-    state_.setPC(state_.getPC() + kInstructionSize);
+    if (writeResult) {
+        state_.writeGR(currentInstruction_.rd, value);
+    }
+    if (writeLink) {
+        state_.writeGR(linkRegister, sequentialPC);
+    }
+    state_.setPC(nextPC);
     state_.setStatus(ExecutionStatus::Running);
     state_.setRetiredInstructions(state_.retiredInstructions() + 1);
     currentInstructionValid_ = false;

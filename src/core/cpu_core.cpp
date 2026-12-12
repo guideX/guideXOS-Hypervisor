@@ -733,6 +733,10 @@ size_t CPU::getCurrentSlot() const {
 CPURuntimeStateSnapshot CPU::createSnapshot() const {
     CPURuntimeStateSnapshot snapshot;
     snapshot.architecturalState = getState();
+    if (isaPlugin_ != nullptr) {
+        snapshot.isaName = isaPlugin_->getName();
+        snapshot.isaState = isaPlugin_->serialize_state();
+    }
     snapshot.currentBundle = currentBundle_;
     snapshot.currentSlot = currentSlot_;
     snapshot.bundleValid = bundleValid_;
@@ -752,6 +756,11 @@ void CPU::restoreSnapshot(const CPURuntimeStateSnapshot& snapshot) {
         // leaves a plugin CPU unchanged and makes a snapshot appear to work
         // while resuming from the wrong machine state.
         ia64Plugin->getCPUState() = snapshot.architecturalState;
+    } else {
+        if (snapshot.isaName != isaPlugin_->getName() || snapshot.isaState.empty() ||
+            !isaPlugin_->deserialize_state(snapshot.isaState)) {
+            throw std::invalid_argument("CPU snapshot architecture state is invalid or incompatible");
+        }
     }
     currentBundle_ = snapshot.currentBundle;
     currentSlot_ = snapshot.currentSlot;
