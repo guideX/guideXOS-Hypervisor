@@ -135,6 +135,10 @@ inline constexpr uint32_t kPstateModeMask = 0x1Fu;
 // This AArch64-only profile does not implement AArch32, FEAT_PAN,
 // FEAT_LSMAOC, FEAT_CSV2_2 / FEAT_CSV2_1p2, FEAT_ExS, FEAT_MixedEnd,
 // FEAT_MixedEndEL0, FEAT_PAuth_EnhCtl, FEAT_SPECRES, or FEAT_LSE2.
+// It also does not implement Advanced SIMD/FP, SVE, SME, FEAT_S1POE, or
+// system-register access to a trace unit. Consequently every CPACR_EL1 bit
+// (including FPEN) is RES0 in this profile; writes are ignored and reads are
+// zero. No FP/SIMD/SVE/SME execution state or permission controls are implied.
 // Data access and translation-table byte order are little-endian only, so
 // SCTLR_EL1.EE/E0E are RES0; absent FEAT_IESB is RES1 and absent ITD is RAZ/WI.
 // The corresponding SCTLR_EL1 fields have the architecture-defined RES0,
@@ -161,6 +165,9 @@ inline constexpr uint64_t kSctlrEl1WriteAcceptedMask =
     kSctlrEl1RazWiMask |
     (uint64_t{1} << 19) | (uint64_t{1} << 15) | (uint64_t{1} << 12) |
     (uint64_t{1} << 2) | (uint64_t{1} << 0); // WXN, UCT, I, C, M
+
+inline constexpr uint64_t kCpacrEl1ProfileRes0Mask = UINT64_MAX;
+inline constexpr uint64_t kCpacrEl1ResetValue = 0;
 
 enum class ExceptionLevel : uint8_t { EL0 = 0, EL1 = 1 };
 
@@ -448,6 +455,7 @@ public:
         farEl1_ = value;
     }
     uint64_t sctlrEl1() const { return sctlrEl1_; }
+    uint64_t cpacrEl1() const { return kCpacrEl1ResetValue; }
     uint64_t tcrEl1() const { return tcrEl1_; }
     uint64_t ttbr0El1() const { return ttbr0El1_; }
     uint64_t ttbr1El1() const { return ttbr1El1_; }

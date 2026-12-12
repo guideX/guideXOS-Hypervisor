@@ -705,6 +705,7 @@ add_test(NAME AArch64ConditionalSelectTests COMMAND test_aarch64_conditional_sel
 add_test(NAME AArch64BranchRegisterTests COMMAND test_aarch64_branch_register)
 add_test(NAME AArch64CacheMaintenanceTests COMMAND test_aarch64_cache_maintenance)
 add_test(NAME AArch64SctlrProfileTests COMMAND test_aarch64_sctlr_profile)
+add_test(NAME AArch64CpacrProfileTests COMMAND test_aarch64_cpacr_profile)
 set_tests_properties(AArch64DeviceSnapshotTests PROPERTIES TIMEOUT 60)
 set_tests_properties(AArch64GenericTimerTests PROPERTIES TIMEOUT 120)
 set_tests_properties(AArch64GICv3Tests PROPERTIES TIMEOUT 120)
@@ -883,6 +884,25 @@ add_executable(test_aarch64_sctlr_profile
     ${ALL_SOURCES}
     ${HEADERS}
 )
+
+# AARCH64-24: CPACR_EL1 feature-dependent RES0 behavior for the selected
+# no-FP/SIMD, no-SVE/SME, no-trace, no-S1POE CPU profile.
+add_executable(test_aarch64_cpacr_profile
+    tests/test_aarch64_cpacr_profile.cpp
+    ${AARCH64_SOURCES}
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+
+if(WIN32)
+    target_link_libraries(test_aarch64_cpacr_profile PRIVATE ws2_32)
+endif()
+
+if(MSVC)
+    target_compile_options(test_aarch64_cpacr_profile PRIVATE /W4)
+else()
+    target_compile_options(test_aarch64_cpacr_profile PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 
 if(WIN32)
     target_link_libraries(test_aarch64_sctlr_profile PRIVATE ws2_32)
@@ -1173,6 +1193,7 @@ if(MSVC)
     target_compile_options(test_aarch64_conditional_select PRIVATE /W4)
     target_compile_options(test_aarch64_branch_register PRIVATE /W4)
     target_compile_options(test_aarch64_cache_maintenance PRIVATE /W4)
+    target_compile_options(test_aarch64_cpacr_profile PRIVATE /W4)
 else()
     target_compile_options(test_aarch64_snapshot PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(test_aarch64_device_snapshot PRIVATE -Wall -Wextra -Wpedantic)
@@ -1189,6 +1210,7 @@ else()
     target_compile_options(test_aarch64_conditional_select PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(test_aarch64_branch_register PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(test_aarch64_cache_maintenance PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(test_aarch64_cpacr_profile PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 if(MSVC)

@@ -188,6 +188,7 @@ const char* sysregName(uint8_t op0, uint8_t op1, uint8_t crn,
     case sysregKey(3, 0, 5, 2, 0): return "esr_el1";
     case sysregKey(3, 0, 6, 0, 0): return "far_el1";
     case sysregKey(3, 0, 1, 0, 0): return "sctlr_el1";
+    case sysregKey(3, 0, 1, 0, 2): return "cpacr_el1";
     case sysregKey(3, 0, 2, 0, 2): return "tcr_el1";
     case sysregKey(3, 0, 2, 0, 0): return "ttbr0_el1";
     case sysregKey(3, 0, 2, 0, 1): return "ttbr1_el1";
@@ -2075,6 +2076,7 @@ Fault Cpu::executeSystemRegister(const Decoded& decoded) {
     const uint16_t esrKey = sysregKey(3, 0, 5, 2, 0);
     const uint16_t farKey = sysregKey(3, 0, 6, 0, 0);
     const uint16_t sctlrKey = sysregKey(3, 0, 1, 0, 0);
+    const uint16_t cpacrKey = sysregKey(3, 0, 1, 0, 2);
     const uint16_t tcrKey = sysregKey(3, 0, 2, 0, 2);
     const uint16_t ttbr0Key = sysregKey(3, 0, 2, 0, 0);
     const uint16_t ttbr1Key = sysregKey(3, 0, 2, 0, 1);
@@ -2096,7 +2098,7 @@ Fault Cpu::executeSystemRegister(const Decoded& decoded) {
     constexpr uint32_t kSupportedSpsrFields =
         0xF0000000u | kPstateDAIF | (1u << 20) | kPstateModeMask;
 
-    const bool known = key == ctrKey || key == clidrKey ||
+    const bool known = key == ctrKey || key == clidrKey || key == cpacrKey ||
                        key == currentElKey || key == nzcvKey || key == daifKey ||
                        key == spEl0Key || key == spselKey || key == spsrKey ||
                        key == elrKey || key == vbarKey || key == esrKey ||
@@ -2148,6 +2150,16 @@ Fault Cpu::executeSystemRegister(const Decoded& decoded) {
     }
     if (isRead && key == clidrKey) {
         if (decoded.rd != 31) x_[decoded.rd] = kClidrEl1Value;
+        pc_ += kInstructionSize;
+        return Fault::None;
+    }
+
+    if (key == cpacrKey) {
+        // This virtual CPU implements none of the optional features controlled
+        // by CPACR_EL1. E0POE, TTA, SMEN, FPEN, ZEN and all other positions are
+        // therefore RES0: MSR is write-ignored and MRS reads zero. The EL0
+        // privilege check above remains separate and takes UNDEFINED.
+        if (isRead && decoded.rd != 31) x_[decoded.rd] = kCpacrEl1ResetValue;
         pc_ += kInstructionSize;
         return Fault::None;
     }
