@@ -37,6 +37,7 @@ set(CORE_SOURCES
 
 set(ISA_SOURCES
     src/isa/IA64ISAPlugin.cpp
+    src/isa/IA32ISAPlugin.cpp
     src/isa/ISAPluginRegistry.cpp
     src/isa/ExampleISAPlugin.cpp
 )
@@ -170,6 +171,7 @@ set(HEADERS
     include/IMemory.h
     include/IISA.h
     include/IA64ISAPlugin.h
+    include/IA32ISAPlugin.h
     include/IA64EfiHandoffLayout.h
     include/IA64SalFirmware.h
     include/IA64AcpiFirmware.h
@@ -364,6 +366,28 @@ if(MSVC)
     target_compile_options(test_riscv_fetch_decode PRIVATE /W4)
 else()
     target_compile_options(test_riscv_fetch_decode PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# IA-32 X86-1 architectural state, decoder and production VM qualification
+add_executable(test_ia32_execution
+    tests/test_ia32_execution.cpp
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+
+target_compile_definitions(test_ia32_execution PRIVATE
+    GUIDEXOS_IA32_FIXTURE_BINARY=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/x86/x86_phase1.bin\"
+    GUIDEXOS_IA32_REFERENCE_TRACE=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/x86/x86_phase1_reference.tsv\"
+)
+
+if(WIN32)
+    target_link_libraries(test_ia32_execution PRIVATE ws2_32)
+endif()
+
+if(MSVC)
+    target_compile_options(test_ia32_execution PRIVATE /W4)
+else()
+    target_compile_options(test_ia32_execution PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 # Watchpoint test

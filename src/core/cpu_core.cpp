@@ -5,6 +5,7 @@
 #include "SyscallDispatcher.h"
 #include "logger.h"
 #include "IA64ISAPlugin.h"
+#include "IA32ISAPlugin.h"
 #include <iostream>
 #include <stdexcept>
 #include <cstring>
@@ -783,6 +784,9 @@ uint64_t CPU::readGR(size_t index) const {
         if (const auto* ia64 = dynamic_cast<const IA64ISAPlugin*>(isaPlugin_)) {
             return ia64->readGR(index);
         }
+        if (const auto* ia32 = dynamic_cast<const IA32ISAPlugin*>(isaPlugin_)) {
+            return ia32->getIA32State().readGPR32(index);
+        }
     }
 
     // Profile register read
@@ -797,6 +801,10 @@ void CPU::writeGR(size_t index, uint64_t value) {
     if (isaPlugin_) {
         if (auto* ia64 = dynamic_cast<IA64ISAPlugin*>(isaPlugin_)) {
             ia64->writeGR(index, value);
+            return;
+        }
+        if (auto* ia32 = dynamic_cast<IA32ISAPlugin*>(isaPlugin_)) {
+            ia32->getIA32State().writeGPR32(index, static_cast<uint32_t>(value));
             return;
         }
     }

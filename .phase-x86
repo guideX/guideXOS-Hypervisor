@@ -1,0 +1,6 @@
+project=guideXOS_Hypervisor
+architecture=IA-32
+last_completed=X86-1
+next_expected=X86-2
+outcome=X86_FOUNDATION_ACCEPTED
+scope=bounded-flat32-fixture
