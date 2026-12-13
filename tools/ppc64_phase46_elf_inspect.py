@@ -45,6 +45,16 @@ def decode_cntlzd(word: int) -> str | None:
     return None
 
 
+def decode_mfcr(word: int) -> str | None:
+    primary = (word >> 26) & 0x3F
+    rt = (word >> 21) & 0x1F
+    fixed_xfx_bit = (word >> 20) & 1
+    xo = (word >> 1) & 0x3FF
+    if primary == 31 and fixed_xfx_bit == 0 and xo == 19 and (word & 1) == 0:
+        return f"mfcr r{rt}"
+    return None
+
+
 def inspect(kernel: Path, frontier_nip: int | None) -> str:
     data = kernel.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
@@ -139,7 +149,8 @@ def inspect(kernel: Path, frontier_nip: int | None) -> str:
     if frontier_nip is not None:
         frontier_word = word_at(frontier_nip)
         frontier_owner = containing(frontier_nip)
-        frontier_decode = decode_cntlzd(frontier_word)
+        frontier_decode = decode_cntlzd(frontier_word) or decode_mfcr(
+            frontier_word)
         lines.extend([
             f"next_frontier_nip=0x{frontier_nip:016x}",
             f"next_frontier_word=0x{frontier_word:08x}",
@@ -155,6 +166,15 @@ def inspect(kernel: Path, frontier_nip: int | None) -> str:
                 (f"0x{frontier_nip - frontier_owner[1]:x}"
                  if frontier_owner else "none"),
         ])
+        lines.append("next_frontier_instruction_window_begin")
+        for address in range(frontier_nip - 8, frontier_nip + 12, 4):
+            word = word_at(address)
+            decoded = decode_cntlzd(word) or decode_mfcr(word)
+            lines.append(
+                f"0x{address:016x}: 0x{word:08x} "
+                f"{decoded if decoded else '<decode unavailable>'}"
+            )
+        lines.append("next_frontier_instruction_window_end")
     return "\n".join(lines) + "\n"
 
 

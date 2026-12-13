@@ -1734,6 +1734,9 @@ if(WIN32)
 endif()
 target_compile_definitions(test_ppc64_phase53 PRIVATE
     PPC64_PHASE33_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    # Preserve Phase 53's authenticated pre-MULLW frontier in its historical
+    # replay target. The production and Phase 54 target decode MULLW normally.
+    PPC64_LEGACY_MULLW_UNSUPPORTED=1
 )
 if(MSVC)
     target_compile_options(test_ppc64_phase53 PRIVATE /W4)
@@ -1742,6 +1745,26 @@ else()
 endif()
 add_test(NAME PPC64Phase53Tests COMMAND test_ppc64_phase53)
 set_tests_properties(PPC64Phase53Tests PROPERTIES TIMEOUT 3600)
+
+# POWER9 signed MULLW XO-form semantics, OE/Rc, aliasing and Linux continuation.
+add_executable(test_ppc64_phase54
+    tests/test_ppc64_phase54.cpp
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+if(WIN32)
+    target_link_libraries(test_ppc64_phase54 PRIVATE ws2_32)
+endif()
+target_compile_definitions(test_ppc64_phase54 PRIVATE
+    PPC64_PHASE33_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+)
+if(MSVC)
+    target_compile_options(test_ppc64_phase54 PRIVATE /W4)
+else()
+    target_compile_options(test_ppc64_phase54 PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME PPC64Phase54Tests COMMAND test_ppc64_phase54)
+set_tests_properties(PPC64Phase54Tests PROPERTIES TIMEOUT 3600)
 
 # Hosted PPC64 console demonstration; consumes real stdio through the bridge.
 add_executable(ppc64_console_demo

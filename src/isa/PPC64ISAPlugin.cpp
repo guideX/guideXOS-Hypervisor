@@ -1889,6 +1889,16 @@ DecodedInstruction PPC64ISAPlugin::decodeWord(uint32_t word) {
                 instr.kind = DecodedKind::DIVW;
                 instr.supported = true;
 #endif
+            } else if (base == XO_MULLW) {
+#if defined(PPC64_LEGACY_MULLW_UNSUPPORTED)
+                // Phase 53 is an archival replay target. Keep its captured
+                // pre-MULLW endpoint only in that historical test binary.
+                instr.kind = DecodedKind::UNSUPPORTED;
+                instr.supported = false;
+#else
+                instr.kind = DecodedKind::MULLW;
+                instr.supported = true;
+#endif
             } else if (combined == XO_SLD) {
                 // SLD is a 64-bit-implementation facility; SF controls the
                 // current execution mode, not whether this POWER9 CPU has
@@ -2208,6 +2218,15 @@ std::string PPC64ISAPlugin::disassembleDecoded(const DecodedInstruction& instr, 
             break;
         case DecodedKind::DIVW:
             out << (instr.oe ? "divwo" : "divw");
+            if (instr.rc) {
+                out << ".";
+            }
+            out << " r" << static_cast<int>(instr.rt)
+                << ",r" << static_cast<int>(instr.ra)
+                << ",r" << static_cast<int>(instr.rb);
+            break;
+        case DecodedKind::MULLW:
+            out << (instr.oe ? "mullwo" : "mullw");
             if (instr.rc) {
                 out << ".";
             }
@@ -4052,6 +4071,51 @@ ISAExecutionResult PPC64ISAPlugin::executeDecoded(IMemory& memory,
                     recordValue |= 0xFFFFFFFF00000000ULL;
                 }
                 updateCR0(state_, recordValue);
+            }
+            state_.nip = cia + INSN_WIDTH;
+            return ISAExecutionResult::CONTINUE;
+        }
+        case DecodedKind::MULLW: {
+            // MULLW takes signed low-word operands in either SF mode. Capture
+            // both before RT is written so all source/destination aliases,
+            // including the Linux RT=RB form, use the original values.
+            const uint32_t aBits =
+                static_cast<uint32_t>(state_.gpr[instr.ra]);
+            const uint32_t bBits =
+                static_cast<uint32_t>(state_.gpr[instr.rb]);
+            const int64_t a = (aBits & 0x80000000U) != 0U
+                ? static_cast<int64_t>(aBits) - (int64_t{1} << 32U)
+                : static_cast<int64_t>(aBits);
+            const int64_t b = (bBits & 0x80000000U) != 0U
+                ? static_cast<int64_t>(bBits) - (int64_t{1} << 32U)
+                : static_cast<int64_t>(bBits);
+            // The product of two signed 32-bit values always fits signed 64.
+            const int64_t product = a * b;
+            const uint64_t result = static_cast<uint64_t>(product);
+            const uint32_t lowWord = static_cast<uint32_t>(result);
+            const bool overflow = product < -2147483648LL ||
+                                  product > 2147483647LL;
+
+            // Power ISA v3.1C defines the full 64-bit signed product in RT.
+            state_.gpr[instr.rt] = result;
+            if (instr.oe) {
+                // MULLW overflow is mode-independent: OV and OV32 both
+                // describe whether the signed product fits in 32 bits.
+                setXEROverflow(state_, overflow);
+                setXEROverflow32(state_, overflow);
+            }
+            if (instr.rc) {
+                if ((state_.msr & MSR_SF) == 0U) {
+                    // In 32-bit mode CR0 compares the signed low word.
+                    const uint64_t wordResult = (lowWord & 0x80000000U) != 0U
+                        ? (0xFFFFFFFF00000000ULL | lowWord)
+                        : static_cast<uint64_t>(lowWord);
+                    updateCR0(state_, wordResult);
+                } else {
+                    // MULLW defines the full signed 64-bit product in RT, so
+                    // SF=1 CR0 compares that product and copies XER.SO.
+                    updateCR0(state_, result);
+                }
             }
             state_.nip = cia + INSN_WIDTH;
             return ISAExecutionResult::CONTINUE;
