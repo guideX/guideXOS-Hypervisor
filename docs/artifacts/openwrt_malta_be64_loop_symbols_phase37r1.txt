@@ -1,0 +1,170 @@
+MIPS64-37R1 — OpenWrt Malta BE64 debug-symbol recovery
+Date: 2026-12-13
+Classification: Outcome B — archive recovered; exact symbol owner and cause unresolved
+
+1. Official archive and extraction
+
+Source: https://downloads.openwrt.org/releases/24.10.4/targets/malta/be64/kernel-debug.tar.zst
+Release index: https://downloads.openwrt.org/releases/24.10.4/targets/malta/be64/
+Local archive (outside Git): E:\CodexArtifacts\guideXOS_Hypervisor\phase-MIPS64-37\kernel-debug.tar.zst
+Archive size: 98,528,464 bytes
+SHA-256: b6215a88da5ce32e61e9be9fa9651d5675325a954bbeaf7b6fe527f3499003ab
+
+The published hash was verified before the temporary download was promoted to
+the stable filename. The archive has 1,299 members. Every member is relative
+under `debug/`; no absolute or traversal path was present. Extraction was made
+to `E:\CodexArtifacts\guideXOS_Hypervisor\phase-MIPS64-37\extracted`, with
+1,294 files and 362,613,128 extracted file bytes. The original archive was
+preserved. The archive contains `debug/vmlinux` and `debug/modules`; it contains
+no standalone System.map, kernel config, or linker map.
+
+Separate release metadata `config.buildinfo` was also hash-verified:
+1,703 bytes, SHA-256
+`b3310e2e14e5899fb69d720334a231ebdf12e53724bdf92b8d8768c015293325`.
+Source:
+https://downloads.openwrt.org/releases/24.10.4/targets/malta/be64/config.buildinfo
+It identifies Malta BE64, enables `CONFIG_COLLECT_KERNEL_DEBUG` and
+`CONFIG_REPRODUCIBLE_DEBUG_INFO`, and leaves `CONFIG_KERNEL_KALLSYMS` unset.
+This OpenWrt build config is not a full Linux `.config`; it corroborates that
+embedded kallsyms are not expected but supplies no function map.
+
+2. Recovered image identity
+
+Path: `E:\CodexArtifacts\guideXOS_Hypervisor\phase-MIPS64-37\extracted\debug\vmlinux`
+Size: 57,594,336 bytes
+SHA-256: f5f405014be80e9877acb595805d3860ec13b20305336b8545df0f79771f5afb
+Format: ELF64, big-endian, MIPS64r2, ET_EXEC
+GNU Build ID: 03cd829444f45c2507ff20aed114097d0a44900b
+
+3. Comparison with the authenticated guest kernel
+
+Authenticated image:
+`E:\CodexArtifacts\guideXOS_Hypervisor\phase-MIPS64-35\openwrt-24.10.4-malta-be64-vmlinux.elf`
+Size 11,013,776 bytes; SHA-256
+`1b5f7753e74cfc2df3a7161ddb46fd8855aa9c7ae5c8292a71b8a837275e5ddc`.
+
+| Property | Authenticated release ELF | Recovered debug ELF |
+|---|---|---|
+| Entry | `0xffffffff80917670` | `0xffffffff80917750` |
+| PT_LOAD at `0xffffffff80100000` | file `0xa7f9b0`, memory `0xac93d4` | file `0x964784`, memory `0x1d49414` |
+| `.text` | VA `0xffffffff80100000`, size `0x820850`, PROGBITS | same VA, size `0x820930`, NOBITS |
+| `.init.text` | VA `0xffffffff80b42000`, size `0x2887c`, PROGBITS | same VA, size `0x2a450`, NOBITS |
+| Loop PC `0xffffffff80b44ec8` | file-backed bytes `10 00 ff ff 00 00 00 00` | no file-backed executable bytes |
+| Build ID | no GNU build-id note | `03cd829444f45c2507ff20aed114097d0a44900b` |
+
+File-backed executable content hashes:
+
+- Authenticated `.text`: SHA-256
+  `48268840237817fab8dab0112db6b8da629912be7b1e0a08aedfdc7ceea2aa17`.
+- Authenticated `.init.text`: SHA-256
+  `0dcf30965d20d87960673ad05e9e36f15ef6c98436d46d1d395e93d8c70add65`.
+- Debug `.text` and `.init.text`: no section-content hash; both are NOBITS.
+- Debug PT_LOAD file-backed slice at the `.text` address range: SHA-256
+  `a7b46e6de550258d4ce1bc43add5d21004af21b680de1d3eefade73ee0ec5aee`.
+  This hashes the segment slice, not the NOBITS `.text` section.
+
+The authenticated loop bytes are `10 00 ff ff 00 00 00 00`.
+
+The entry address differs by `0xe0`, and the `.text` and `.init.text` extents
+also differ. The recovered file is a debug-only ELF: its executable sections
+are NOBITS and its loadable code bytes are absent. Therefore zero-filled bytes
+in its load image cannot be treated as a code-byte comparison; for example,
+the first such file-backed difference at file offset `0x1400` is an expected
+consequence of debug-only stripping, not independent proof of different code.
+The changed entry and section extents, combined with the absent executable
+bytes, prevent establishing address-for-address correspondence. In particular,
+the debug image cannot authenticate a symbol at the guest loop address.
+
+4. Symbol and source candidate (untrusted)
+
+`nm -n` / `readelf -Ws` on the recovered image report `unpack_to_rootfs` at
+`0xffffffff80b44d18`, size 632 (`0x278`) bytes. `xwrite` at
+`0xffffffff80b44f90` is the next symbol and the best available upper boundary.
+The loop PC would be offset `0x1b0` from that candidate start. `addr2line -f
+-C -i` maps the candidate PC to
+`target-mips64_mips64r2_64_musl/linux-malta_be64/linux-6.6.110/init/initramfs.c:538`;
+no inline frames were reported. This is a mapping from the nonmatching debug
+image only. Do not treat `unpack_to_rootfs`, its boundary, offset, or source
+line as the actual owner of the authenticated kernel loop.
+
+The pinned OpenWrt v24.10.4 `include/kernel-build.mk` copies the kernel
+`vmlinux` and invokes `strip --only-keep-debug` when packaging debug material:
+https://github.com/openwrt/openwrt/blob/v24.10.4/include/kernel-build.mk
+The Malta target Makefile selects Linux 6.6. The candidate path names Linux
+6.6.110, but neither packaging provenance nor a similar source line repairs
+the executable-layout mismatch. The exact pinned source file is available at:
+https://github.com/gregkh/linux/blob/v6.6.110/init/initramfs.c
+
+The OpenWrt v24.10.4 source tarball patch scan checked 602 generic/Malta patch
+files. It found no patch files under `target/linux/malta`, and no generic patch
+mentioned `init/initramfs.c`, `unpack_to_rootfs`, or that symbol. This does not
+recreate or identify the binary's exact build, but found no candidate-specific
+source patch in the tagged patch set.
+
+The release ELF has no symbol table and no embedded `_kallsyms_*` tables or
+`unpack_to_rootfs` string from which to recover this owner. The official archive
+does not supply an independently matching System.map or config, and the
+published `config.buildinfo` leaves `CONFIG_KERNEL_KALLSYMS` unset. Actual owner,
+source line, and inlining remain unresolved.
+
+5. Authenticated predecessor and branch values
+
+The bounded trace is
+`docs/artifacts/openwrt_malta_be64_loop_predecessor_phase37r1.jsonl`, 1,055
+records / 1,439,204 bytes, SHA-256
+`20768d432a0a53568496e4f96aca04696a3f8a6e9ba2a79ac7ce280c57fb1623`. It
+contains 512 consecutive full-GPR predecessor instruction records and the
+bounded loop and snapshot-replay diagnostics.
+
+The observed path executes `lw $v0,0($v0)` at `0xffffffff80b44cd4`, reading
+physical ROM `0x01fc00010`, which supplies word `0x34c62008`. At
+`0xffffffff80b44cd8`, `dext $2,$2,24,8` leaves `$v0=0x34`.
+At `0xffffffff80b44cdc`, `bne $v0,$zero,61` is taken; its delay slot stores
+`0x34` to RAM physical `0x000b840a0`, then execution reaches
+`0xffffffff80b44dd4`. At that PC, `$a0=0x1fc00010`, `$a1=4`, `$a2=0x800`,
+`$a3=0`, `$ra=0xffffffff80b44cd0`, and `$sp=0xffffffff80a6bd60`.
+
+| Retirement before instruction | PC | Instruction | Observed value / next control state |
+|---:|---|---|---|
+| 158,713 | `0xffffffff80b44dd4` | `sltiu $v0,$v0,3` | `$v0` before is `0x34`; result is zero |
+| 158,714 | `0xffffffff80b44dd8` | `bne $v0,$zero,14` | Not taken because `$v0=0`; after its delay slot execution falls through to `0xffffffff80b44de0` (taken target would be `0xffffffff80b44e14`) |
+| 158,715 | `0xffffffff80b44ddc` | `addiu $a2,$zero,0x800` | Branch delay slot |
+| 158,716 | `0xffffffff80b44de0` | `beq $zero,$zero,57` | Unconditional transfer to `0xffffffff80b44ec8` after the delay slot |
+| 158,717 | `0xffffffff80b44de4` | `nop` | Delay slot; first loop PC is retirement 158,718 |
+
+The exact loop block is:
+
+```asm
+0xffffffff80b44ec8: beq  $zero, $zero, -1  # word 0x1000ffff
+0xffffffff80b44ecc: nop                    # word 0x00000000
+```
+
+At loop entry CP0 Status is `0x0000000000400080` (IE and interrupt mask clear),
+Cause, EPC and ErrorEPC are zero, Count is 158,718, and Compare is zero. During
+the bounded 4,096-instruction observation there were no interrupts, exceptions,
+MMIO or RAM accesses, asserted hardware interrupt lines, or RAM/device-visible
+state changes. Count, VM cycles, and UART virtual time each advanced by 4,096.
+Snapshot replay reproduced the bounded loop state. The guest did not exit this
+loop or progress beyond it.
+
+These values establish the actual transfer predicates and ROM input. Without
+the actual owning source and its expected ROM-data semantics, they do not show
+whether `0x34` is valid, malformed, or evidence of an earlier CPU/firmware
+divergence. No CPU, Malta platform, guest-register, or kernel behavior was
+changed. Temporary trace instrumentation was reverted; no instrumentation
+markers remain in `tests/test_mips64_config2_authentic.cpp`.
+
+6. Build, regression, and next step
+
+- Diagnostic target `test_mips64_config2` built in the external R1 build directory.
+- Focused no-argument `test_mips64_config2`: 768 passed, 0 failed.
+- Snapshot replay: the recorded 4,096-step loop observation reproduced; it did
+  not imply Linux boot progress.
+- No production target build or full CTest run was required for this
+  documentation-only R1 result; no production source was changed by R1.
+- Phase marker remains MIPS64-36 complete / MIPS64-37 next. Do not advance it.
+
+Next engineering step: recover the exact build provenance or a matching
+unstripped image/System.map (including the Malta config, OpenWrt patch set,
+toolchain, and link layout), then map the authenticated ROM read and branch
+path to that exact source before deciding whether `0x34` is expected.
