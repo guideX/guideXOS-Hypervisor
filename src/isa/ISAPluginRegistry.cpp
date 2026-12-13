@@ -1,5 +1,6 @@
 #include "ISAPluginRegistry.h"
 #include "IA64ISAPlugin.h"
+#include "AMD64ISAPlugin.h"
 #include <iostream>
 
 namespace ia64 {
@@ -92,12 +93,22 @@ std::unique_ptr<IISA> ia64Factory(void* data) {
                          factoryData->profiler);
 }
 
+std::unique_ptr<IISA> amd64Factory(void*) {
+    return createAMD64ISA();
+}
+
 // Auto-register IA-64 plugin on startup
 struct IA64AutoRegistrar {
     IA64AutoRegistrar() {
         ISAPluginRegistry::instance().registerISA("IA-64", ia64Factory);
     }
 } ia64AutoRegistrar;
+
+struct AMD64AutoRegistrar {
+    AMD64AutoRegistrar() {
+        ISAPluginRegistry::instance().registerISA("AMD64", amd64Factory);
+    }
+} amd64AutoRegistrar;
 
 } // anonymous namespace
 

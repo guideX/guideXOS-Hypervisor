@@ -27,6 +27,7 @@ struct CPURuntimeStateSnapshot {
     uint64_t interruptVectorBase;
     bool halted;
     std::vector<uint64_t> pendingCallInputs;
+    std::vector<uint8_t> pluginState;
 
     CPURuntimeStateSnapshot()
         : architecturalState()
@@ -36,7 +37,8 @@ struct CPURuntimeStateSnapshot {
         , pendingInterrupts()
         , interruptVectorBase(0)
         , halted(false)
-        , pendingCallInputs() {}
+        , pendingCallInputs()
+        , pluginState() {}
 };
 
 // Forward declarations

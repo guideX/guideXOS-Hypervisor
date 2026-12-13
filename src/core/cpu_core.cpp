@@ -207,15 +207,15 @@ bool CPU::step() {
         if (halted_) {
             return false;
         }
-        servicePendingInterrupt();
+        if (dynamic_cast<IA64ISAPlugin*>(isaPlugin_) != nullptr) {
+            servicePendingInterrupt();
+        }
         
         ISAExecutionResult result = isaPlugin_->step(memory_);
 
         const auto advanceITC = [this]() {
             if (auto* ia64 = dynamic_cast<IA64ISAPlugin*>(isaPlugin_)) {
                 ia64->advanceITC();
-            } else {
-                getState().AdvanceITC();
             }
         };
         
@@ -227,7 +227,8 @@ bool CPU::step() {
             halted_ = true;
             return false;
         case ISAExecutionResult::EXCEPTION:
-            std::cerr << "Exception during execution\n";
+            std::cerr << "ISA execution stopped with an explicit diagnostic:\n"
+                      << isaPlugin_->dumpState();
             return false;
         case ISAExecutionResult::INTERRUPT:
             // Interrupt was handled, continue
@@ -738,18 +739,28 @@ CPURuntimeStateSnapshot CPU::createSnapshot() const {
     snapshot.interruptVectorBase = interruptVectorBase_;
     snapshot.halted = halted_;
     snapshot.pendingCallInputs = pendingCallInputs_;
+    if (isaPlugin_ != nullptr && dynamic_cast<const IA64ISAPlugin*>(isaPlugin_) == nullptr) {
+        snapshot.pluginState = isaPlugin_->serialize_state();
+    }
     return snapshot;
 }
 
 void CPU::restoreSnapshot(const CPURuntimeStateSnapshot& snapshot) {
     if (isaPlugin_ == nullptr) {
         state_ = snapshot.architecturalState;
-    } else if (auto* ia64Plugin = dynamic_cast<IA64ISAPlugin*>(isaPlugin_)) {
-        // The plugin owns the architectural register file for the modern
-        // execution path.  Restoring only CPU's legacy shadow state silently
-        // leaves a plugin CPU unchanged and makes a snapshot appear to work
-        // while resuming from the wrong machine state.
-        ia64Plugin->getCPUState() = snapshot.architecturalState;
+    } else {
+        if (!snapshot.pluginState.empty()) {
+            if (!isaPlugin_->deserialize_state(snapshot.pluginState)) {
+                throw std::runtime_error("ISA plugin rejected its runtime snapshot state");
+            }
+        }
+        if (auto* ia64Plugin = dynamic_cast<IA64ISAPlugin*>(isaPlugin_)) {
+            // The plugin owns the architectural register file for the modern
+            // execution path. Restoring only CPU's legacy shadow state silently
+            // leaves a plugin CPU unchanged and makes a snapshot appear to work
+            // while resuming from the wrong machine state.
+            ia64Plugin->getCPUState() = snapshot.architecturalState;
+        }
     }
     currentBundle_ = snapshot.currentBundle;
     currentSlot_ = snapshot.currentSlot;
@@ -955,6 +966,11 @@ uint8_t CPU::getPRRotationBase() const {
 }
 
 void CPU::dump() const {
+    if (isaPlugin_ != nullptr &&
+        dynamic_cast<const IA64ISAState*>(&isaPlugin_->getState()) == nullptr) {
+        std::cout << isaPlugin_->dumpState();
+        return;
+    }
     state_.Dump();
     
     // Additional CPU-specific state

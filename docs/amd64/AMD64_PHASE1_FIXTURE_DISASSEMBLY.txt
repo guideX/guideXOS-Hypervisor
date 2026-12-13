@@ -1,0 +1,45 @@
+
+amd64_phase1_fixture.bin:     file format binary
+
+
+Disassembly of section .data:
+
+0000000000000000 <.data>:
+   0:	48 b8 ff ff ff ff ff 	movabs $0x7fffffffffffffff,%rax
+   7:	ff ff 7f
+   a:	bb 01 00 00 00       	mov    $0x1,%ebx
+   f:	48 01 d8             	add    %rbx,%rax
+  12:	31 c9                	xor    %ecx,%ecx
+  14:	48 29 d9             	sub    %rbx,%rcx
+  17:	48 ba 88 77 66 55 44 	movabs $0x1122334455667788,%rdx
+  1e:	33 22 11
+  21:	66 ba 34 12          	mov    $0x1234,%dx
+  25:	b6 56                	mov    $0x56,%dh
+  27:	b2 78                	mov    $0x78,%dl
+  29:	48 bd cc bb aa 99 88 	movabs $0x5566778899aabbcc,%rbp
+  30:	77 66 55
+  33:	48 be 80 70 60 50 40 	movabs $0x1020304050607080,%rsi
+  3a:	30 20 10
+  3d:	48 bf 11 22 33 44 55 	movabs $0x8877665544332211,%rdi
+  44:	66 77 88
+  47:	41 b8 ff ff ff ff    	mov    $0xffffffff,%r8d
+  4d:	49 b9 ef cd ab 89 67 	movabs $0x123456789abcdef,%r9
+  54:	45 23 01
+  57:	49 bb 78 69 5a 4b 3c 	movabs $0xf1e2d3c4b5a6978,%r11
+  5e:	2d 1e 0f
+  61:	49 89 c2             	mov    %rax,%r10
+  64:	4d 31 d2             	xor    %r10,%r10
+  67:	49 bc 11 22 33 44 55 	movabs $0x8877665544332211,%r12
+  6e:	66 77 88
+  71:	41 88 c4             	mov    %al,%r12b
+  74:	41 bd ef cd ab 89    	mov    $0x89abcdef,%r13d
+  7a:	49 be 11 22 33 44 55 	movabs $0x8877665544332211,%r14
+  81:	66 77 88
+  84:	66 41 be 57 13       	mov    $0x1357,%r14w
+  89:	49 bf 00 00 00 00 ff 	movabs $0xffffffff00000000,%r15
+  90:	ff ff ff
+  93:	41 be ff ff ff ff    	mov    $0xffffffff,%r14d
+  99:	4d 01 f7             	add    %r14,%r15
+  9c:	49 01 df             	add    %rbx,%r15
+  9f:	48 39 d8             	cmp    %rbx,%rax
+  a2:	c3                   	ret

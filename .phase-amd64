@@ -1,0 +1,6 @@
+project=guideXOS_Hypervisor
+architecture=AMD64
+outcome=AMD64_FOUNDATION_PARTIAL
+last_completed=none
+next_expected=AMD64-1
+incomplete_gates=G

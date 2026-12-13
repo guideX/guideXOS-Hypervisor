@@ -37,6 +37,7 @@ set(CORE_SOURCES
 
 set(ISA_SOURCES
     src/isa/IA64ISAPlugin.cpp
+    src/isa/AMD64ISAPlugin.cpp
     src/isa/ISAPluginRegistry.cpp
     src/isa/ExampleISAPlugin.cpp
 )
@@ -170,6 +171,7 @@ set(HEADERS
     include/IMemory.h
     include/IISA.h
     include/IA64ISAPlugin.h
+    include/AMD64ISAPlugin.h
     include/IA64EfiHandoffLayout.h
     include/IA64SalFirmware.h
     include/IA64AcpiFirmware.h
@@ -251,6 +253,10 @@ add_executable(test_cpu_execution
     ${ALL_SOURCES}
     ${HEADERS}
 )
+
+if(WIN32)
+    target_link_libraries(test_cpu_execution PRIVATE ws2_32)
+endif()
 
 if(MSVC)
     target_compile_options(test_cpu_execution PRIVATE /W4)
@@ -510,6 +516,59 @@ if(WIN32)
     target_link_libraries(test_isa_plugin PRIVATE ws2_32)
 endif()
 
+# AMD64-1 controlled 64-bit execution and production VM qualification.
+add_executable(test_amd64
+    tests/test_amd64.cpp
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+
+if(WIN32)
+    target_link_libraries(test_amd64 PRIVATE ws2_32)
+endif()
+
+if(MSVC)
+    target_compile_options(test_amd64 PRIVATE /W4)
+else()
+    target_compile_options(test_amd64 PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+find_program(AMD64_NASM_EXECUTABLE nasm)
+if(AMD64_NASM_EXECUTABLE)
+    set(AMD64_FIXTURE_DIR ${CMAKE_BINARY_DIR}/amd64)
+    set(AMD64_FIXTURE_BIN ${AMD64_FIXTURE_DIR}/phase1_fixture.bin)
+    set(AMD64_FIXTURE_OBJ ${AMD64_FIXTURE_DIR}/phase1_fixture.obj)
+    set(AMD64_WRAPPER_OBJ ${AMD64_FIXTURE_DIR}/phase1_wrapper.obj)
+    add_custom_command(
+        OUTPUT ${AMD64_FIXTURE_BIN} ${AMD64_FIXTURE_OBJ} ${AMD64_WRAPPER_OBJ}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${AMD64_FIXTURE_DIR}
+        COMMAND ${AMD64_NASM_EXECUTABLE} -f bin -o ${AMD64_FIXTURE_BIN} amd64_phase1_bin.asm
+        COMMAND ${AMD64_NASM_EXECUTABLE} -f win64 -o ${AMD64_FIXTURE_OBJ} amd64_phase1_fixture.asm
+        COMMAND ${AMD64_NASM_EXECUTABLE} -f win64 -o ${AMD64_WRAPPER_OBJ} amd64_phase1_wrapper.asm
+        DEPENDS
+            ${CMAKE_SOURCE_DIR}/tests/fixtures/amd64_phase1_bin.asm
+            ${CMAKE_SOURCE_DIR}/tests/fixtures/amd64_phase1_fixture.asm
+            ${CMAKE_SOURCE_DIR}/tests/fixtures/amd64_phase1_wrapper.asm
+            ${CMAKE_SOURCE_DIR}/tests/fixtures/amd64_phase1_body.inc
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests/fixtures
+        VERBATIM
+        COMMENT "Assembling AMD64-1 independent reference fixture"
+    )
+    add_custom_target(amd64_qualification_fixture
+        DEPENDS ${AMD64_FIXTURE_BIN} ${AMD64_FIXTURE_OBJ} ${AMD64_WRAPPER_OBJ})
+    target_sources(test_amd64 PRIVATE ${AMD64_FIXTURE_OBJ} ${AMD64_WRAPPER_OBJ})
+    add_dependencies(test_amd64 amd64_qualification_fixture)
+    file(TO_CMAKE_PATH "${AMD64_FIXTURE_BIN}" AMD64_FIXTURE_BIN_DEFINE)
+    file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}/tests/fixtures/amd64_phase1_fixture.bin" AMD64_CHECKED_FIXTURE_DEFINE)
+    target_compile_definitions(test_amd64 PRIVATE
+        GUIDE_XOS_HAS_AMD64_NATIVE_REFERENCE=1
+        GUIDE_XOS_AMD64_FIXTURE_PATH="${AMD64_FIXTURE_BIN_DEFINE}"
+        GUIDE_XOS_AMD64_CHECKED_FIXTURE_PATH="${AMD64_CHECKED_FIXTURE_DEFINE}")
+else()
+    target_compile_definitions(test_amd64 PRIVATE GUIDE_XOS_HAS_AMD64_NATIVE_REFERENCE=0)
+    message(WARNING "NASM was not found; AMD64 independent reference qualification will be incomplete")
+endif()
+
 if(MSVC)
     target_compile_options(test_isa_plugin PRIVATE /W4)
 else()
@@ -585,6 +644,10 @@ add_executable(test_vm_isolation
     ${ALL_SOURCES}
     ${HEADERS}
 )
+
+if(WIN32)
+    target_link_libraries(test_vm_isolation PRIVATE ws2_32)
+endif()
 
 if(MSVC)
     target_compile_options(test_vm_isolation PRIVATE /W4)
@@ -682,6 +745,7 @@ add_test(NAME FuzzerTests COMMAND test_fuzzer)
 add_test(NAME VMIsolationTests COMMAND test_vm_isolation)
 add_test(NAME RiscVDecoderSmokeTest COMMAND test_riscv_decoder)
 add_test(NAME ELFValidationTests COMMAND test_elf_validation)
+add_test(NAME AMD64FoundationTests COMMAND test_amd64)
 
 # Installation rules (optional)
 install(TARGETS ia64emu DESTINATION bin)
