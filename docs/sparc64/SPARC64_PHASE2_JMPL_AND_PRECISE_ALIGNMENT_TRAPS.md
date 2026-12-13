@@ -28,8 +28,13 @@ source fixture, and retained build trees were left intact. `.phase` was not
 modified. Phase 2 builds and logs are isolated under
 `E:\CodexArtifacts\guideXOS_Hypervisor\SPARC64-phase2-baseline-d2953d5-{debug,release}`.
 
-The final commit SHA, final upstream relationship, and publication status are
-added in the closeout after commit and synchronization.
+The implementation was committed locally as
+`57605bde457f6676459a818dce1d65484a8b1368`, directly on top of the accepted
+starting commit. At closeout, the public HTTPS read endpoint still reported
+`origin/SPARC64` at `d2953d5c948edb5c755b4a0bc36676857e96987f`; SSH push access
+was rejected for a missing public key, and the credential-backed HTTPS push
+did not complete. The commit remains local. The final report/marker closeout
+commit is recorded in the Git handoff.
 
 ## Reproduced baseline
 
