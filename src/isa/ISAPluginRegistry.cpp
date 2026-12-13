@@ -1,5 +1,6 @@
 #include "ISAPluginRegistry.h"
 #include "IA64ISAPlugin.h"
+#include "ARM32ISAPlugin.h"
 #include <iostream>
 
 namespace ia64 {
@@ -98,6 +99,16 @@ struct IA64AutoRegistrar {
         ISAPluginRegistry::instance().registerISA("IA-64", ia64Factory);
     }
 } ia64AutoRegistrar;
+
+std::unique_ptr<IISA> arm32Factory(void*) {
+    return std::make_unique<ARM32ISAPlugin>();
+}
+
+struct ARM32AutoRegistrar {
+    ARM32AutoRegistrar() {
+        ISAPluginRegistry::instance().registerISA("ARM32", arm32Factory);
+    }
+} arm32AutoRegistrar;
 
 } // anonymous namespace
 

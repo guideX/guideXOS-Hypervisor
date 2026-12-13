@@ -1,0 +1,4 @@
+project=guideXOS_Hypervisor
+phase=ARM32-1
+status=in-progress
+next_expected=ARM32-1-qualification

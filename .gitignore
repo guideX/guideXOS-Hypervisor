@@ -3,6 +3,7 @@
 
 /build-mingw/
 /build-riscv/
+/build-arm32-*/
 /build/bin/
 /cmake-build*/
 /x64/

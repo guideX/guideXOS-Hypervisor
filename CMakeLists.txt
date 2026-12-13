@@ -37,6 +37,7 @@ set(CORE_SOURCES
 
 set(ISA_SOURCES
     src/isa/IA64ISAPlugin.cpp
+    src/isa/ARM32ISAPlugin.cpp
     src/isa/ISAPluginRegistry.cpp
     src/isa/ExampleISAPlugin.cpp
 )
@@ -170,6 +171,7 @@ set(HEADERS
     include/IMemory.h
     include/IISA.h
     include/IA64ISAPlugin.h
+    include/ARM32ISAPlugin.h
     include/IA64EfiHandoffLayout.h
     include/IA64SalFirmware.h
     include/IA64AcpiFirmware.h
@@ -256,6 +258,25 @@ if(MSVC)
     target_compile_options(test_cpu_execution PRIVATE /W4)
 else()
     target_compile_options(test_cpu_execution PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# ARM32-1 architectural foundation: execute the independent A32 fixture
+# through VirtualMachine and the production CPU/ISA plugin path.
+add_executable(test_arm32_foundation
+    tests/test_arm32_foundation.cpp
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+target_compile_definitions(test_arm32_foundation PRIVATE
+    GUIDEXOS_ARM32_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/arm32"
+)
+if(WIN32)
+    target_link_libraries(test_arm32_foundation PRIVATE ws2_32)
+endif()
+if(MSVC)
+    target_compile_options(test_arm32_foundation PRIVATE /W4)
+else()
+    target_compile_options(test_arm32_foundation PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 # MOV_IMM test
@@ -670,7 +691,29 @@ add_dependencies(webui_example copy_web_files)
 
 # Enable testing
 enable_testing()
+# Keep assertions active in the ARM32 and shared architecture qualification
+# binaries in Release configurations as well as Debug.
+set(ASSERTION_ENABLED_TEST_TARGETS
+    ia64emu_tests
+    test_arm32_foundation
+    test_isa_plugin
+    test_vm_checkpoint
+    test_riscv_decoder
+    test_riscv_fetch_decode
+)
+foreach(test_target IN LISTS ASSERTION_ENABLED_TEST_TARGETS)
+    if(TARGET ${test_target})
+        if(MSVC)
+            target_compile_options(${test_target} PRIVATE /UNDEBUG)
+        else()
+            target_compile_options(${test_target} PRIVATE -UNDEBUG)
+        endif()
+    endif()
+endforeach()
+
 add_test(NAME BasicTests COMMAND ia64emu_tests)
+add_test(NAME ARM32FoundationTests COMMAND test_arm32_foundation)
+add_test(NAME ISAPluginTests COMMAND test_isa_plugin)
 add_test(NAME NewInstructionTests COMMAND test_new_instructions)
 add_test(NAME EfiMemoryMapTests COMMAND test_efi_memory_map)
 add_test(NAME IA64SalTests COMMAND test_ia64_sal)
@@ -681,7 +724,9 @@ add_test(NAME ProfilerTests COMMAND test_profiler)
 add_test(NAME FuzzerTests COMMAND test_fuzzer)
 add_test(NAME VMIsolationTests COMMAND test_vm_isolation)
 add_test(NAME RiscVDecoderSmokeTest COMMAND test_riscv_decoder)
+add_test(NAME RiscVFetchDecodeTests COMMAND test_riscv_fetch_decode)
 add_test(NAME ELFValidationTests COMMAND test_elf_validation)
+set_tests_properties(ARM32FoundationTests PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
 # Installation rules (optional)
 install(TARGETS ia64emu DESTINATION bin)
