@@ -207,14 +207,20 @@ bool CPU::step() {
         if (halted_) {
             return false;
         }
-        servicePendingInterrupt();
+        // IA-64 handles interrupts in its plugin. Preserve legacy shadow
+        // behavior for existing plugins, while independent architectures can
+        // opt out of routing interrupts through the IA-64-shaped CPUState.
+        if (dynamic_cast<IA64ISAPlugin*>(isaPlugin_) == nullptr &&
+            (isaPlugin_ == nullptr || isaPlugin_->usesLegacyCPUShadowState())) {
+            servicePendingInterrupt();
+        }
         
         ISAExecutionResult result = isaPlugin_->step(memory_);
 
         const auto advanceITC = [this]() {
             if (auto* ia64 = dynamic_cast<IA64ISAPlugin*>(isaPlugin_)) {
                 ia64->advanceITC();
-            } else {
+            } else if (isaPlugin_ == nullptr || isaPlugin_->usesLegacyCPUShadowState()) {
                 getState().AdvanceITC();
             }
         };
@@ -738,6 +744,10 @@ CPURuntimeStateSnapshot CPU::createSnapshot() const {
     snapshot.interruptVectorBase = interruptVectorBase_;
     snapshot.halted = halted_;
     snapshot.pendingCallInputs = pendingCallInputs_;
+    if (isaPlugin_ != nullptr &&
+        dynamic_cast<const IA64ISAPlugin*>(isaPlugin_) == nullptr) {
+        snapshot.isaSerializedState = isaPlugin_->serialize_state();
+    }
     return snapshot;
 }
 
@@ -750,6 +760,10 @@ void CPU::restoreSnapshot(const CPURuntimeStateSnapshot& snapshot) {
         // leaves a plugin CPU unchanged and makes a snapshot appear to work
         // while resuming from the wrong machine state.
         ia64Plugin->getCPUState() = snapshot.architecturalState;
+    } else if (isaPlugin_ != nullptr && !snapshot.isaSerializedState.empty()) {
+        // Non-IA-64 plugins own their architectural representation and expose
+        // a strict, versioned serializer through IISA.
+        isaPlugin_->deserialize_state(snapshot.isaSerializedState);
     }
     currentBundle_ = snapshot.currentBundle;
     currentSlot_ = snapshot.currentSlot;
@@ -783,6 +797,10 @@ uint64_t CPU::readGR(size_t index) const {
         if (const auto* ia64 = dynamic_cast<const IA64ISAPlugin*>(isaPlugin_)) {
             return ia64->readGR(index);
         }
+        uint64_t value = 0;
+        if (isaPlugin_->readGeneralRegister(index, value)) {
+            return value;
+        }
     }
 
     // Profile register read
@@ -797,6 +815,9 @@ void CPU::writeGR(size_t index, uint64_t value) {
     if (isaPlugin_) {
         if (auto* ia64 = dynamic_cast<IA64ISAPlugin*>(isaPlugin_)) {
             ia64->writeGR(index, value);
+            return;
+        }
+        if (isaPlugin_->writeGeneralRegister(index, value)) {
             return;
         }
     }

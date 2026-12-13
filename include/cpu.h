@@ -27,6 +27,9 @@ struct CPURuntimeStateSnapshot {
     uint64_t interruptVectorBase;
     bool halted;
     std::vector<uint64_t> pendingCallInputs;
+    // Versioned, ISA-owned state for plugins whose architectural state is not
+    // represented by the legacy IA-64 CPUState structure.
+    std::vector<uint8_t> isaSerializedState;
 
     CPURuntimeStateSnapshot()
         : architecturalState()
@@ -36,7 +39,8 @@ struct CPURuntimeStateSnapshot {
         , pendingInterrupts()
         , interruptVectorBase(0)
         , halted(false)
-        , pendingCallInputs() {}
+        , pendingCallInputs()
+        , isaSerializedState() {}
 };
 
 // Forward declarations

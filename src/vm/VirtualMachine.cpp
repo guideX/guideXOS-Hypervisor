@@ -1580,6 +1580,7 @@ VMStateSnapshot VirtualMachine::captureVMSnapshot() const {
             cpuRecord.bundleValid = runtimeSnapshot.bundleValid;
             cpuRecord.pendingInterrupts = runtimeSnapshot.pendingInterrupts;
             cpuRecord.interruptVectorBase = runtimeSnapshot.interruptVectorBase;
+            cpuRecord.isaSerializedState = runtimeSnapshot.isaSerializedState;
         }
         
         snapshot.cpus.push_back(cpuRecord);
@@ -1640,6 +1641,7 @@ bool VirtualMachine::restoreVMSnapshot(const VMStateSnapshot& snapshot) {
             runtimeState.bundleValid = cpuRecord.bundleValid;
             runtimeState.pendingInterrupts = cpuRecord.pendingInterrupts;
             runtimeState.interruptVectorBase = cpuRecord.interruptVectorBase;
+            runtimeState.isaSerializedState = cpuRecord.isaSerializedState;
             
             ctx.cpu->restoreSnapshot(runtimeState);
         }

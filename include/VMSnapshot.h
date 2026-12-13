@@ -136,6 +136,8 @@ struct CPUSnapshotRecord {
     bool bundleValid;                    // Is bundle valid?
     std::vector<uint8_t> pendingInterrupts;  // Pending interrupts
     uint64_t interruptVectorBase;        // Interrupt vector base
+    // Complete state for non-IA-64 ISA plugins, serialized by the plugin.
+    std::vector<uint8_t> isaSerializedState;
     
     CPUSnapshotRecord()
         : cpuId(0)
@@ -150,7 +152,8 @@ struct CPUSnapshotRecord {
         , currentSlot(0)
         , bundleValid(false)
         , pendingInterrupts()
-        , interruptVectorBase(0) {}
+        , interruptVectorBase(0)
+        , isaSerializedState() {}
 };
 
 /**
@@ -265,6 +268,10 @@ struct CPUStateDelta {
     
     // Changed application registers (register index -> new value)
     std::map<size_t, uint64_t> changedAR;
+
+    // Replaces plugin-owned architectural state when it differs from parent.
+    bool isaSerializedStateChanged;
+    std::vector<uint8_t> newIsaSerializedState;
     
     // Special registers (only if changed)
     bool ipChanged;
@@ -291,6 +298,8 @@ struct CPUStateDelta {
         , changedPR()
         , changedBR()
         , changedAR()
+        , isaSerializedStateChanged(false)
+        , newIsaSerializedState()
         , ipChanged(false)
         , newIP(0)
         , cfmChanged(false)

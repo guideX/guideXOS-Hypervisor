@@ -39,6 +39,7 @@ set(ISA_SOURCES
     src/isa/IA64ISAPlugin.cpp
     src/isa/ISAPluginRegistry.cpp
     src/isa/ExampleISAPlugin.cpp
+    src/isa/SparcV8ISAPlugin.cpp
 )
 
 set(DECODER_SOURCES
@@ -175,6 +176,7 @@ set(HEADERS
     include/IA64AcpiFirmware.h
     include/ISAPluginRegistry.h
     include/ExampleISAPlugin.h
+    include/SparcV8ISAPlugin.h
     include/riscv_decoder.h
     include/SyscallDispatcher.h
     include/CPUContext.h
@@ -364,6 +366,23 @@ if(MSVC)
     target_compile_options(test_riscv_fetch_decode PRIVATE /W4)
 else()
     target_compile_options(test_riscv_fetch_decode PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# SPARC V8 architectural foundation and production execution tests
+add_executable(test_sparc8_phase1
+    tests/test_sparc8_phase1.cpp
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+
+if(WIN32)
+    target_link_libraries(test_sparc8_phase1 PRIVATE ws2_32)
+endif()
+
+if(MSVC)
+    target_compile_options(test_sparc8_phase1 PRIVATE /W4)
+else()
+    target_compile_options(test_sparc8_phase1 PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 # Watchpoint test
@@ -682,6 +701,7 @@ add_test(NAME FuzzerTests COMMAND test_fuzzer)
 add_test(NAME VMIsolationTests COMMAND test_vm_isolation)
 add_test(NAME RiscVDecoderSmokeTest COMMAND test_riscv_decoder)
 add_test(NAME ELFValidationTests COMMAND test_elf_validation)
+add_test(NAME SparcV8Phase1Tests COMMAND test_sparc8_phase1)
 
 # Installation rules (optional)
 install(TARGETS ia64emu DESTINATION bin)

@@ -286,7 +286,8 @@ VMStateSnapshotDelta VMSnapshotManager::computeDelta(
         CPUStateDelta cpuDelta = computeCPUStateDelta(current.cpus[i], parent.cpus[i]);
         
         // Only store delta if there are changes
-        if (cpuDelta.changedGR.size() > 0 || cpuDelta.changedFR.size() > 0 ||
+        if (cpuDelta.isaSerializedStateChanged || cpuDelta.changedGR.size() > 0 ||
+            cpuDelta.changedFR.size() > 0 ||
             cpuDelta.changedPR.size() > 0 || cpuDelta.changedBR.size() > 0 ||
             cpuDelta.changedAR.size() > 0 || cpuDelta.ipChanged ||
             cpuDelta.cfmChanged || cpuDelta.psrChanged ||
@@ -436,6 +437,7 @@ VMStateSnapshot VMSnapshotManager::captureFullSnapshot(const VirtualMachine& vm)
             cpuRecord.bundleValid = runtimeSnapshot.bundleValid;
             cpuRecord.pendingInterrupts = runtimeSnapshot.pendingInterrupts;
             cpuRecord.interruptVectorBase = runtimeSnapshot.interruptVectorBase;
+            cpuRecord.isaSerializedState = runtimeSnapshot.isaSerializedState;
         }
         
         snapshot.cpus.push_back(cpuRecord);
@@ -534,6 +536,11 @@ CPUStateDelta VMSnapshotManager::computeCPUStateDelta(
 
     CPUStateDelta delta;
     delta.cpuId = current.cpuId;
+
+    if (current.isaSerializedState != parent.isaSerializedState) {
+        delta.isaSerializedStateChanged = true;
+        delta.newIsaSerializedState = current.isaSerializedState;
+    }
     
     // Compare physical general-register slots so changes in the inactive
     // static bank are retained in snapshots regardless of the current PSR.bn.
@@ -629,6 +636,10 @@ CPUSnapshotRecord VMSnapshotManager::applyCPUStateDelta(
     const CPUStateDelta& delta) {
 
     CPUSnapshotRecord result = base;
+
+    if (delta.isaSerializedStateChanged) {
+        result.isaSerializedState = delta.newIsaSerializedState;
+    }
     
     // Apply physical general-register changes, including the inactive bank.
     for (const auto& pair : delta.changedGR) {

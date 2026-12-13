@@ -273,6 +273,30 @@ public:
      * @param pc New PC/IP value
      */
     virtual void setPC(uint64_t pc) = 0;
+
+    /**
+     * Read or write an ISA's integer register through the generic CPU API.
+     * Implementations that do not expose integer registers can keep these
+     * defaults. Values are widened for the common CPU interface; narrower
+     * architectures must truncate on write.
+     */
+    virtual bool readGeneralRegister(size_t index, uint64_t& value) const {
+        (void)index;
+        (void)value;
+        return false;
+    }
+    virtual bool writeGeneralRegister(size_t index, uint64_t value) {
+        (void)index;
+        (void)value;
+        return false;
+    }
+
+    /**
+     * Whether CPU's legacy IA-64-shaped shadow state supplies fallback
+     * execution bookkeeping for this plugin. Independent ISA implementations
+     * should opt out so interrupts and counters do not mutate that shadow.
+     */
+    virtual bool usesLegacyCPUShadowState() const { return true; }
     
     // ========================================================================
     // Serialization (for checkpointing and migration)
