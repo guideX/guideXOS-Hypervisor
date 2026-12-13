@@ -16,7 +16,11 @@ constexpr size_t kSerializedSize = 1476;
 constexpr uint32_t kLegacyStateVersion = 1;
 constexpr uint32_t kStateVersion = 2;
 constexpr uint16_t kIllegalInstructionTrap = 0x010;
+constexpr uint16_t kMemAddressNotAlignedTrap = 0x034;
 constexpr uint64_t kUltraSparcIiRedStateVector = 0xFFFFFFFFF0000000ULL;
+constexpr uint64_t kAddressMask32 = 0xffffffffULL;
+constexpr uint64_t kUltraSparcIiVAHoleBegin = 0x0000080000000000ULL;
+constexpr uint64_t kUltraSparcIiVAHoleEnd = 0xfffff7ffffffffffULL;
 constexpr uint8_t kOpFormat2 = 0;
 constexpr uint8_t kOpFormat3 = 2;
 constexpr uint8_t kOpLoadStore = 3;
@@ -91,6 +95,30 @@ std::string instructionText(const uint32_t word, uint8_t op, uint8_t op2, uint8_
     }
 
     if (op == kOpFormat3) {
+        if (op3 == 0x38) {
+            const uint8_t rs2 = static_cast<uint8_t>(word & 0x1fU);
+            const int64_t simm13 = signExtend13Local(static_cast<uint16_t>(word & 0x1fffU));
+            if (rd == 0 && immediate && simm13 == 8 && rs1 == 31) return "ret";
+            if (rd == 0 && immediate && simm13 == 8 && rs1 == 15) return "retl";
+
+            std::ostringstream jmpl;
+            if (rd == 0 && !immediate) {
+                jmpl << "jmp " << registerName(rs1);
+                if (rs2 != 0) jmpl << " + " << registerName(rs2);
+                return jmpl.str();
+            }
+            if (rd == 0 && immediate && simm13 == 0) {
+                jmpl << "jmp " << registerName(rs1);
+                return jmpl.str();
+            }
+
+            jmpl << "jmpl " << registerName(rs1) << " + ";
+            if (immediate) jmpl << simm13;
+            else jmpl << registerName(rs2);
+            jmpl << ", " << registerName(rd);
+            return jmpl.str();
+        }
+
         const char* mnemonic = nullptr;
         switch (op3) {
             case 0x00: mnemonic = "add"; break;
@@ -443,12 +471,15 @@ bool SPARC64ISAPlugin::enterSynchronousTrap(uint16_t trapType) {
     }
 
     const uint8_t newTL = static_cast<uint8_t>(oldTL + 1U);
+    const bool addressMasking = (oldPState & SPARC64ISAState::PStateAM) != 0;
+    const uint64_t savedPC = addressMasking ? (state_.getPC() & kAddressMask32) : state_.getPC();
+    const uint64_t savedNPC = addressMasking ? (state_.getNPC() & kAddressMask32) : state_.getNPC();
     const uint64_t tstate =
         (static_cast<uint64_t>(state_.getCCR()) << 32) |
         (static_cast<uint64_t>(state_.getASI()) << 24) |
         (static_cast<uint64_t>(oldPState) << 8) |
         static_cast<uint64_t>(state_.getCWP());
-    state_.saveTrapEntry(newTL, state_.getPC(), state_.getNPC(), tstate, trapType);
+    state_.saveTrapEntry(newTL, savedPC, savedNPC, tstate, trapType);
     state_.setTL(newTL);
 
     if (oldTL == SPARC64ISAState::MaxTrapLevel - 1U) {
@@ -488,6 +519,10 @@ bool SPARC64ISAPlugin::deliverIllegalInstructionTrap() {
     return enterSynchronousTrap(kIllegalInstructionTrap);
 }
 
+bool SPARC64ISAPlugin::deliverMemAddressNotAlignedTrap() {
+    return enterSynchronousTrap(kMemAddressNotAlignedTrap);
+}
+
 ISADecodeResult SPARC64ISAPlugin::decode(IMemory& memory) {
     return decodeAt(memory, state_.getPC());
 }
@@ -507,8 +542,17 @@ ISADecodeResult SPARC64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
         return result;
     }
 
+    const bool addressMasking = (state_.getPState() & SPARC64ISAState::PStateAM) != 0;
+    const uint64_t fetchAddress = addressMasking ? (address & kAddressMask32) : address;
+    if (!addressMasking && fetchAddress >= kUltraSparcIiVAHoleBegin &&
+        fetchAddress <= kUltraSparcIiVAHoleEnd) {
+        lastDiagnostic_ = "UltraSPARC-IIi instruction address is in the unsupported 44-bit VA hole";
+        result.disassembly = "<instruction virtual address out of range>";
+        return result;
+    }
+
     uint8_t bytes[4]{};
-    memory.Read(address, bytes, sizeof(bytes));
+    memory.Read(fetchAddress, bytes, sizeof(bytes));
     decoded_.word = (static_cast<uint32_t>(bytes[0]) << 24) |
                     (static_cast<uint32_t>(bytes[1]) << 16) |
                     (static_cast<uint32_t>(bytes[2]) << 8) |
@@ -527,7 +571,10 @@ ISADecodeResult SPARC64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
     if (decoded_.op == kOpFormat2) {
         defined = decoded_.op2 != 7;
     } else if (decoded_.op == kOpFormat3) {
-        defined = isDefinedArithmeticOp3(decoded_.op3);
+        // V9 Erratum 77 permits implementations to ignore nonzero reserved
+        // instruction fields. This profile chooses that defined alternative
+        // for JMPL's register-form bits 12:5 instead of trapping on them.
+        defined = decoded_.op3 == 0x38 || isDefinedArithmeticOp3(decoded_.op3);
         if (defined && decoded_.op3 >= 0x25 && decoded_.op3 <= 0x27 && decoded_.immediate) {
             const bool extended = ((decoded_.word >> 12) & 1U) != 0;
             const bool reservedShiftBitsClear = (decoded_.word & 0x0fc0U) == 0;
@@ -564,6 +611,40 @@ ISAExecutionResult SPARC64ISAPlugin::execute(IMemory&, const ISADecodeResult& de
     if (decoded_.op == kOpFormat2 && decoded_.op2 == 0) {
         if (deliverIllegalInstructionTrap()) return ISAExecutionResult::TRAP;
         return ISAExecutionResult::EXCEPTION;
+    }
+
+    if (decoded_.op == kOpFormat3 && decoded_.op3 == 0x38) {
+        // Read both operands before writing rd: SPARC register aliases are
+        // legal, and the target always uses the instruction's original values.
+        const uint64_t source1 = state_.readRegister(decoded_.rs1);
+        const uint64_t source2 = decoded_.immediate
+            ? static_cast<uint64_t>(signExtend13(static_cast<uint16_t>(word & 0x1fffU)))
+            : state_.readRegister(decoded_.rs2);
+        const uint64_t target = source1 + source2; // unsigned wraparound is architectural
+
+        if ((target & 0x3U) != 0) {
+            if (deliverMemAddressNotAlignedTrap()) return ISAExecutionResult::TRAP;
+            return ISAExecutionResult::EXCEPTION;
+        }
+
+        const bool addressMasking = (state_.getPState() & SPARC64ISAState::PStateAM) != 0;
+        if (!addressMasking && target >= kUltraSparcIiVAHoleBegin &&
+            target <= kUltraSparcIiVAHoleEnd) {
+            lastDiagnostic_ = "JMPL target is in the UltraSPARC-IIi 44-bit VA hole; "
+                              "instruction-access fault delivery is not implemented";
+            return ISAExecutionResult::EXCEPTION;
+        }
+
+        const uint64_t originalPC = state_.getPC();
+        const uint64_t originalNPC = state_.getNPC();
+        const uint64_t linkValue = addressMasking ? (originalPC & kAddressMask32) : originalPC;
+        state_.writeRegister(decoded_.rd, linkValue);
+        // The architectural PC/nPC pair itself represents the delay slot and
+        // pending target. AM masks instruction accesses; UltraSPARC-IIi stores
+        // the low 32 bits of the PC as the link value above.
+        state_.setPCAndNPC(originalNPC, target);
+        lastDiagnostic_.clear();
+        return ISAExecutionResult::CONTINUE;
     }
 
     uint64_t resultValue = 0;

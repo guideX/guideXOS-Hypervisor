@@ -91,9 +91,9 @@ private:
 
 /**
  * SPARC V9 big-endian integer subset plugin for an UltraSPARC-IIi-compatible
- * trap profile. The initial trap support covers ILLTRAP and ordinary nested
- * illegal-instruction traps; other instruction and platform functionality is
- * intentionally limited.
+ * trap profile. The delivered control-transfer subset includes JMPL and
+ * synchronous ILLTRAP/mem_address_not_aligned entry; other instruction and
+ * platform functionality remains intentionally limited.
  */
 class SPARC64ISAPlugin final : public IISA {
 public:
@@ -143,6 +143,7 @@ private:
     static bool isDefinedMemoryOp3(uint8_t op3);
     static int64_t signExtend13(uint16_t value);
     bool deliverIllegalInstructionTrap();
+    bool deliverMemAddressNotAlignedTrap();
 
     SPARC64ISAState state_;
     DecodedInstruction decoded_;

@@ -1,0 +1,18 @@
+JMPL forward trace: 0/4 -> 4/12 -> 12/16 -> 16/20; link=0, delay observed link, sequential 8 skipped.
+JMPL leaf call/return trace: call link=0, target=16, return=%o7+8=8; both delay slots executed once.
+JMPL DCTI couple trace: 0/4 -> 4/0x20 -> 0x20/0x30 -> 0x30/0x34; both delay slots followed PC/nPC state.
+JMPL nonsequential nPC trace: 0/24 -> 24/32 -> 32/36 -> 36/40.
+JMPL backward trace: 16/20 -> 20/4 -> 4/8 -> 8/12.
+JMPL operands: both forms, simm13 0/+1/-1/+4095/-4096, all 32768 register-field triples, %g0, windows CWP0/3/7, AM=0/1 and wraparound.
+Alignment trap trace: residue=1 form=register TL=0->1 TPC/TNPC=0x0/0x4 TT=0x34 destination retained; slot/target suppressed.
+Alignment trap trace: residue=1 form=simm13 TL=0->1 TPC/TNPC=0x0/0x4 TT=0x34 destination retained; slot/target suppressed.
+Alignment trap trace: residue=2 form=register TL=0->1 TPC/TNPC=0x0/0x4 TT=0x34 destination retained; slot/target suppressed.
+Alignment trap trace: residue=2 form=simm13 TL=0->1 TPC/TNPC=0x0/0x4 TT=0x34 destination retained; slot/target suppressed.
+Alignment trap trace: residue=3 form=register TL=0->1 TPC/TNPC=0x0/0x4 TT=0x34 destination retained; slot/target suppressed.
+Alignment trap trace: residue=3 form=simm13 TL=0->1 TPC/TNPC=0x0/0x4 TT=0x34 destination retained; slot/target suppressed.
+Nested alignment handler trace: TL1->TL2, vector=0x4680, handler wrote %g6=0x55.
+TL4 alignment trace: TPC/TNPC=0/4 TT=0x34, TL5 RED vector=0xfffffffff0000040.
+JMPL alignment: register/immediate residues 1/2/3, precise TT=0x34, TL0/TL1/TL4 delivery, preserved destinations, delay suppression and handler run.
+Serialized normal continuation: restored PC/nPC=0x104/0x120, delay saw link=0x100, target ran; two VMs matched each step.
+Delay-slot ILLTRAP trace: TPC/TNPC=0x4/0x20 TT=0x10, link retained, handler PC/nPC=0x200/0x204.
+Serialized delayed state resumed: PC/nPC=4/0x20, slot ILLTRAP saved TPC/TNPC=4/0x20, retained link, then executed handler.
