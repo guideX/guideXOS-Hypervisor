@@ -188,6 +188,8 @@ SPARC assembler, SPARC objdump, or QEMU SPARC system emulator was present in
 the checked tool paths. QEMU differential execution was therefore unavailable.
 Filtered console traces emitted by actual fixture execution are retained in
 [`phase2_jmpl.execution-traces.txt`](../../test_programs/sparc64/phase2_jmpl.execution-traces.txt).
+Each forward and leaf fixture is independently initialized in two VMs; their
+serialized ISA states are compared after every instruction step.
 
 ## Regression qualification
 

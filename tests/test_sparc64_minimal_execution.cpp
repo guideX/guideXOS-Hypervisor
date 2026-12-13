@@ -546,67 +546,88 @@ void testJmplForwardFixture(const std::string& path) {
     assert(readWord(bytes, 0) == encodeJmpl(2, 1, false, 0));
     assert(readWord(bytes, 4) == encodeAddOr(0x02, 3, 2, false, 0));
 
-    VirtualMachine vm(64 * 1024, 1, "SPARC64");
-    prepareFlatVM(vm, bytes);
-    auto* plugin = dynamic_cast<SPARC64ISAPlugin*>(vm.getISAPluginForCPU(0));
-    assert(plugin);
-    auto& state = dynamic_cast<SPARC64ISAState&>(plugin->getState());
-    state.writeRegister(1, 12); // register-indirect target
-    state.writeRegister(2, 0xfeedfaceULL);
-    state.writeRegister(4, 0xcafebabedeadbeefULL);
+    VirtualMachine vmA(64 * 1024, 1, "SPARC64");
+    VirtualMachine vmB(64 * 1024, 1, "SPARC64");
+    prepareFlatVM(vmA, bytes);
+    prepareFlatVM(vmB, bytes);
+    auto* pluginA = dynamic_cast<SPARC64ISAPlugin*>(vmA.getISAPluginForCPU(0));
+    auto* pluginB = dynamic_cast<SPARC64ISAPlugin*>(vmB.getISAPluginForCPU(0));
+    assert(pluginA && pluginB);
+    auto& state = dynamic_cast<SPARC64ISAState&>(pluginA->getState());
+    auto& stateB = dynamic_cast<SPARC64ISAState&>(pluginB->getState());
+    for (SPARC64ISAState* initial : {&state, &stateB}) {
+        initial->writeRegister(1, 12); // register-indirect target
+        initial->writeRegister(2, 0xfeedfaceULL);
+        initial->writeRegister(4, 0xcafebabedeadbeefULL);
+    }
 
-    assert(vm.step());
-    assert(vm.getCPU().didLastStepRetire());
-    assert(vm.getCPUContext(0)->instructionsExecuted == 1);
+    assert(vmA.step() && vmB.step());
+    assert(vmA.getCPU().didLastStepRetire() && vmB.getCPU().didLastStepRetire());
+    assert(vmA.getCPUContext(0)->instructionsExecuted == 1);
     assert(state.getPC() == 4 && state.getNPC() == 12);
     assert(state.readRegister(2) == 0); // link is original PC, not PC+4/PC+8
+    assert(pluginA->serialize_state() == pluginB->serialize_state());
 
-    assert(vm.step()); // delay slot reads the newly written link register
+    assert(vmA.step() && vmB.step()); // delay slot reads the newly written link register
     assert(state.getPC() == 12 && state.getNPC() == 16);
     assert(state.readRegister(3) == 0);
     assert(state.readRegister(4) == 0xcafebabedeadbeefULL); // address 8 was skipped
+    assert(pluginA->serialize_state() == pluginB->serialize_state());
 
-    assert(vm.step()); // genuine target instruction at address 12
+    assert(vmA.step() && vmB.step()); // genuine target instruction at address 12
     assert(state.getPC() == 16 && state.getNPC() == 20);
     assert(state.readRegister(4) == 2);
-    assert(vm.getCPUContext(0)->instructionsExecuted == 3);
+    assert(vmA.getCPUContext(0)->instructionsExecuted == 3);
+    assert(pluginA->serialize_state() == pluginB->serialize_state());
     std::cout << "JMPL forward trace: 0/4 -> 4/12 -> 12/16 -> 16/20; "
-                 "link=0, delay observed link, sequential 8 skipped.\n";
+                 "link=0, delay observed link, sequential 8 skipped; two VMs matched.\n";
 }
 
 void testJmplLeafCallFixture(const std::string& path) {
     const auto bytes = loadFixture(path);
     assert(bytes.size() == 28);
-    VirtualMachine vm(64 * 1024, 1, "SPARC64");
-    prepareFlatVM(vm, bytes);
-    auto* plugin = dynamic_cast<SPARC64ISAPlugin*>(vm.getISAPluginForCPU(0));
-    assert(plugin);
-    auto& state = dynamic_cast<SPARC64ISAState&>(plugin->getState());
-    state.writeRegister(1, 16);
-    state.writeRegister(4, 0x4444);
-    state.writeRegister(5, 0x5555);
-    state.writeRegister(6, 0x6666);
-    state.writeRegister(7, 0x7777);
+    VirtualMachine vmA(64 * 1024, 1, "SPARC64");
+    VirtualMachine vmB(64 * 1024, 1, "SPARC64");
+    prepareFlatVM(vmA, bytes);
+    prepareFlatVM(vmB, bytes);
+    auto* pluginA = dynamic_cast<SPARC64ISAPlugin*>(vmA.getISAPluginForCPU(0));
+    auto* pluginB = dynamic_cast<SPARC64ISAPlugin*>(vmB.getISAPluginForCPU(0));
+    assert(pluginA && pluginB);
+    auto& state = dynamic_cast<SPARC64ISAState&>(pluginA->getState());
+    auto& stateB = dynamic_cast<SPARC64ISAState&>(pluginB->getState());
+    for (SPARC64ISAState* initial : {&state, &stateB}) {
+        initial->writeRegister(1, 16);
+        initial->writeRegister(4, 0x4444);
+        initial->writeRegister(5, 0x5555);
+        initial->writeRegister(6, 0x6666);
+        initial->writeRegister(7, 0x7777);
+    }
 
-    assert(vm.step()); // jmpl %g1, %o7
+    assert(vmA.step() && vmB.step()); // jmpl %g1, %o7
     assert(state.getPC() == 4 && state.getNPC() == 16);
     assert(state.readRegister(15) == 0);
-    assert(vm.step()); // call delay slot sees %o7 == original JMPL PC
+    assert(pluginA->serialize_state() == pluginB->serialize_state());
+    assert(vmA.step() && vmB.step()); // call delay slot sees %o7 == original JMPL PC
     assert(state.getPC() == 16 && state.getNPC() == 20);
     assert(state.readRegister(4) == 0);
-    assert(vm.step()); // leaf body
+    assert(pluginA->serialize_state() == pluginB->serialize_state());
+    assert(vmA.step() && vmB.step()); // leaf body
     assert(state.getPC() == 20 && state.getNPC() == 24);
     assert(state.readRegister(5) == 1);
-    assert(vm.step()); // jmpl %o7+8, %g0
+    assert(pluginA->serialize_state() == pluginB->serialize_state());
+    assert(vmA.step() && vmB.step()); // jmpl %o7+8, %g0
     assert(state.getPC() == 24 && state.getNPC() == 8);
-    assert(vm.step()); // return delay slot
+    assert(pluginA->serialize_state() == pluginB->serialize_state());
+    assert(vmA.step() && vmB.step()); // return delay slot
     assert(state.getPC() == 8 && state.getNPC() == 12);
     assert(state.readRegister(6) == 0x66);
-    assert(vm.step()); // instruction following the call's delay slot
+    assert(pluginA->serialize_state() == pluginB->serialize_state());
+    assert(vmA.step() && vmB.step()); // instruction following the call's delay slot
     assert(state.getPC() == 12 && state.getNPC() == 16);
     assert(state.readRegister(7) == 0x77);
+    assert(pluginA->serialize_state() == pluginB->serialize_state());
     std::cout << "JMPL leaf call/return trace: call link=0, target=16, return=%o7+8=8; "
-                 "both delay slots executed once.\n";
+                 "both delay slots executed once; two VMs matched.\n";
 }
 
 void testJmplNonsequentialAndBackwardTransfers() {

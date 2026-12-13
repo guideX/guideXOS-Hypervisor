@@ -1,5 +1,5 @@
-JMPL forward trace: 0/4 -> 4/12 -> 12/16 -> 16/20; link=0, delay observed link, sequential 8 skipped.
-JMPL leaf call/return trace: call link=0, target=16, return=%o7+8=8; both delay slots executed once.
+JMPL forward trace: 0/4 -> 4/12 -> 12/16 -> 16/20; link=0, delay observed link, sequential 8 skipped; two VMs matched.
+JMPL leaf call/return trace: call link=0, target=16, return=%o7+8=8; both delay slots executed once; two VMs matched.
 JMPL DCTI couple trace: 0/4 -> 4/0x20 -> 0x20/0x30 -> 0x30/0x34; both delay slots followed PC/nPC state.
 JMPL nonsequential nPC trace: 0/24 -> 24/32 -> 32/36 -> 36/40.
 JMPL backward trace: 16/20 -> 20/4 -> 4/8 -> 8/12.
