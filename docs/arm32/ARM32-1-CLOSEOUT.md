@@ -13,7 +13,7 @@
 | E — Independent reference | Pass | Clang 22.1.8 assembly and LLVM disassembly; QEMU `v11.0.0-12122-ga4bb4b10c9`, `virt-11.0`, `cortex-a15`; all 21 single-step register and CPSR states agree. See [reference-evidence.json](reference-evidence.json). |
 | F — Deterministic continuation | Pass | Serialize after six retired instructions, restore into a fresh VM's ARM32 plugin, resume through production VM stepping, and compare final serialized states. Truncated, unsupported-version, unaligned-PC and unsupported-mode states are rejected. |
 | G — Builds and regressions | Partial | Production `ia64emu` and focused qualification targets build in Debug and Release. The focused ARM32 test passes 515 checks in each configuration. Five of six selected shared CTest suites pass in both configurations. `ISAPluginTests` fails at the existing IA-64 state round-trip assertion for a NaT bit at `tests/test_isa_plugin.cpp:1551`; `IA64ISAState::serialize/deserialize` currently omits NaT metadata. This failure is independent of the ARM32 plugin. |
-| H — Documentation and preservation | Pending | Architecture profile and reference evidence are written. Phase marker, commit, final tree verification and synchronization remain. |
+| H — Documentation and preservation | Pass | Architecture profile, reproducible reference evidence and closeout report are committed. ARM32 tracking is isolated in `.phase-arm32`; the shared `.phase` and unrelated pre-existing work remain unchanged. The normal SSH synchronization attempt and its blocker are recorded below. |
 
 ## Independent fixture and reference
 
@@ -57,4 +57,6 @@ ARM32-2 should introduce banked mode registers and SPSRs, architectural exceptio
 
 ## Repository closure
 
-Preflight began at `93eed2369b295eb8b67dd654e667f16be11573de` on branch `ARM32`, tracking `origin/ARM32`, with a clean working tree. The shared `.phase` marker is preserved. `.phase-arm32` remains on ARM32-1 with `status=in-progress` because Gate G is partial; ARM32-2 is not activated. The final commit, working-tree, upstream, SSH push, and remote-verification results are recorded after the synchronization attempt.
+Preflight began at `93eed2369b295eb8b67dd654e667f16be11573de` on branch `ARM32`, tracking `origin/ARM32`, with a clean working tree. The implementation commit is `3dbb6136ceb4051ae9c8098e73b0baf4716010f4`. The shared `.phase` marker is preserved. `.phase-arm32` remains on ARM32-1 with `status=in-progress` because Gate G is partial; ARM32-2 is not activated.
+
+A normal `git push origin ARM32` was attempted over the configured SSH remote and stalled without output. A bounded retry using the same SSH authentication setup returned `Permission denied (publickey)`, so the push did not complete. A follow-up `git ls-remote origin refs/heads/ARM32` failed with the same authentication error; live remote verification is unavailable. No HTTPS fallback, force push, history rewrite, or authentication configuration change was used. The local implementation commit remains preserved. The final local HEAD and tracking-ref ahead/behind count are reported with this closeout.
