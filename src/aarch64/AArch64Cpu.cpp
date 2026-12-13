@@ -79,6 +79,62 @@ Decoded invalid(uint32_t word, uint64_t address, Fault fault, const char* error)
     return d;
 }
 
+Decoded undefinedInstruction(uint32_t word, uint64_t address,
+                             const char* error) {
+    Decoded d = invalid(word, address, Fault::UnallocatedEncoding, error);
+    d.generatesUndefinedInstruction = true;
+    return d;
+}
+
+enum class AbsentFeatureClass : uint8_t { None, FP, AdvancedSimd, SVE, SME };
+
+// Narrow architectural encoding spaces whose execution requires optional
+// vector state that this virtual CPU profile does not implement. These tests
+// only classify; they never create vector state or execute the operations.
+// Integer/system/load-store classes are checked first by decodeWord, and
+// these masks are chosen from the A64 encoding tables for the optional
+// feature classes below.
+AbsentFeatureClass classifyAbsentFeatureEncoding(uint32_t word) noexcept {
+    // A64 scalar FP data-processing/register-transfer groups.
+    if ((word & 0x1E000000u) == 0x1E000000u)
+        return AbsentFeatureClass::FP;
+
+    // SVE data-processing groups (including predicate operations such as
+    // PTRUE). They occupy the 0b0010 major opcode space in bits[28:25].
+    if ((word & 0x1E000000u) == 0x04000000u)
+        return AbsentFeatureClass::SVE;
+
+    // SME examples with distinct encodings: ZERO (imm8 tile mask), FMOPA
+    // single-precision outer-product, and the SME streaming-state controls.
+    if ((word & 0xFFFFFF00u) == 0xC0080000u ||
+        (word & 0xFFE00018u) == 0x80800000u ||
+        word == 0xD503437Fu || word == 0xD503427Fu)
+        return AbsentFeatureClass::SME;
+
+    // Advanced SIMD/FP vector data-processing space, plus its literal,
+    // structure, single-register and pair load/store encodings. This does not
+    // include the integer load/store classes (0x38/0x39 and 0x28/0x29).
+    if ((word & 0x0E000000u) == 0x0E000000u ||
+        (word & 0x3F000000u) == 0x1C000000u ||
+        (word & 0x3E000000u) == 0x0C000000u ||
+        (word & 0x3F000000u) == 0x3D000000u ||
+        (word & 0x3F000000u) == 0x2D000000u)
+        return AbsentFeatureClass::AdvancedSimd;
+
+    return AbsentFeatureClass::None;
+}
+
+const char* absentFeatureName(AbsentFeatureClass feature) noexcept {
+    switch (feature) {
+    case AbsentFeatureClass::FP: return "FP";
+    case AbsentFeatureClass::AdvancedSimd: return "Advanced SIMD";
+    case AbsentFeatureClass::SVE: return "SVE";
+    case AbsentFeatureClass::SME: return "SME";
+    case AbsentFeatureClass::None: break;
+    }
+    return "none";
+}
+
 // Effective addresses wrap modulo 2^64, but an individual backing-memory
 // transfer cannot straddle the end of that address space. Guard before
 // calling arbitrary IMemory implementations, which may otherwise overflow
@@ -781,6 +837,18 @@ MMUResult Cpu::translateGuestAddress(const ia64::IMemory& memory,
 }
 
 Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
+    // UDF #imm16 is permanently undefined in A64. The all-ones word is also
+    // positively identified as an unallocated encoding; keep other unknown
+    // words in the conservative host-side unsupported class below.
+    if ((word & 0xFFFF0000u) == 0) {
+        return undefinedInstruction(word, address,
+                                    "UDF #imm16 permanently generates UNDEFINED");
+    }
+    if (word == 0xFFFFFFFFu) {
+        return undefinedInstruction(word, address,
+                                    "all-ones A64 encoding is architecturally unallocated");
+    }
+
     // B / BL share bits[31:26].
     const uint32_t op6 = word >> 26;
     if (op6 == 0b000101u || op6 == 0b100101u) {
@@ -890,12 +958,12 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
         const uint32_t opc = (word >> 29) & 3u;
         const uint8_t hw = static_cast<uint8_t>((word >> 21) & 3u);
         if (opc == 1) {
-            return invalid(word, address, Fault::UnallocatedEncoding,
-                           "move-wide opc=01 is unallocated");
+            return undefinedInstruction(word, address,
+                                        "move-wide opc=01 is unallocated");
         }
         if (!sf && hw >= 2) {
-            return invalid(word, address, Fault::UnallocatedEncoding,
-                           "32-bit move-wide with hw>=2 (shift 32/48) is unallocated");
+            return undefinedInstruction(word, address,
+                                        "32-bit move-wide with hw>=2 (shift 32/48) is unallocated");
         }
         Decoded d;
         d.op = (opc == 0) ? Op::Movn : (opc == 2) ? Op::Movz : Op::Movk;
@@ -1008,8 +1076,8 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
         const uint32_t shiftType = (word >> 22) & 3u;
         const uint32_t amount = (word >> 10) & 0x3Fu;
         if ((!sf && (amount & 0x20u) != 0) || shiftType == 3u) {
-            return invalid(word, address, Fault::UnallocatedEncoding,
-                           "add/sub shifted-register encoding has a reserved shift amount or type");
+            return undefinedInstruction(word, address,
+                                        "add/sub shifted-register encoding has a reserved shift amount or type");
         }
         Decoded d;
         d.op = Op::AddSubShifted;
@@ -1204,8 +1272,8 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
                 return invalid(word, address, Fault::UnsupportedFeature,
                                "STNP/LDNP non-temporal register pairs are outside this profile");
             }
-            return invalid(word, address, Fault::UnallocatedEncoding,
-                           "non-temporal pair encoding with opc 01 or 11 is unallocated");
+            return undefinedInstruction(word, address,
+                                        "non-temporal pair encoding with opc 01 or 11 is unallocated");
         }
         if (pairMode == 0x28800000u || pairMode == 0x29000000u ||
             pairMode == 0x29800000u) {
@@ -1215,8 +1283,8 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
                                "LDPSW/STGP (load/store pair, opc 01) is outside the implemented subset");
             }
             if (opc == 3u) {
-                return invalid(word, address, Fault::UnallocatedEncoding,
-                               "load/store pair with opc 11 is unallocated");
+                return undefinedInstruction(word, address,
+                                            "load/store pair with opc 11 is unallocated");
             }
             const bool sf = (opc == 2u); // opc 10 = X (64-bit), opc 00 = W (32-bit)
             const bool isLoad = (word & 0x00400000u) != 0;
@@ -1314,6 +1382,19 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
             d.disassembly = buf;
             return d;
         }
+
+        // UDIV/SDIV share the 2-source major class but remain valid baseline
+        // instructions outside this emulator subset. Other unrecognized
+        // operation fields in this exact class are reserved (or require an
+        // absent optional extension) and take the architectural UNDEFINED
+        // path instead of being mistaken for those host-side gaps.
+        if ((word & 0x7FE00000u) == 0x1AC00000u) {
+            const uint32_t operation = word & 0xFC00u;
+            if (operation != 0x0800u && operation != 0x0C00u) {
+                return undefinedInstruction(word, address,
+                    "unallocated or absent-feature data-processing (2 source) encoding");
+            }
+        }
     }
 
     // UBFM (including UBFX/LSR/LSL aliases). This narrow unsigned form is
@@ -1326,8 +1407,8 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
         const uint32_t imms = (word >> 10) & 0x3Fu;
         if (nBit != static_cast<uint32_t>(sf) ||
             (!sf && ((immr | imms) & 0x20u) != 0)) {
-            return invalid(word, address, Fault::UnallocatedEncoding,
-                           "UBFM encoding has reserved width or N-bit fields");
+            return undefinedInstruction(word, address,
+                                        "UBFM encoding has reserved width or N-bit fields");
         }
         Decoded d;
         d.op = Op::Ubfm;
@@ -1356,8 +1437,8 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
         const uint32_t shiftType = (word >> 22) & 3u;
         const uint32_t amount = (word >> 10) & 0x3Fu;
         if ((!sf && (amount & 0x20u) != 0) || shiftType > 3u) {
-            return invalid(word, address, Fault::UnallocatedEncoding,
-                           "logical shifted-register encoding has an invalid shift amount");
+            return undefinedInstruction(word, address,
+                                        "logical shifted-register encoding has an invalid shift amount");
         }
         Decoded d;
         d.op = Op::LogicalReg;
@@ -1415,8 +1496,8 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
         const uint32_t imms = (word >> 10) & 0x3Fu;
         uint64_t mask = 0;
         if (!decodeLogicalImmediate(N, immr, imms, sf, mask)) {
-            return invalid(word, address, Fault::UnallocatedEncoding,
-                           "logical-immediate encoding is reserved (invalid bitmask)");
+            return undefinedInstruction(word, address,
+                                        "logical-immediate encoding is reserved (invalid bitmask)");
         }
         Decoded d;
         switch (opc) {
@@ -1468,8 +1549,8 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
         if (fixed == 0x7A400000u || fixed == 0x3A400000u) {
             const uint32_t sourceForm = word & 0xC00u;
             if ((word & 0x10u) != 0 || (sourceForm != 0 && sourceForm != 0x800u)) {
-                return invalid(word, address, Fault::UnallocatedEncoding,
-                               "conditional-compare encoding has reserved fixed bits");
+                return undefinedInstruction(word, address,
+                                            "conditional-compare encoding has reserved fixed bits");
             }
             const bool isCompare = fixed == 0x7A400000u;
             const bool isImmediate = sourceForm == 0x800u;
@@ -1516,10 +1597,12 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
     // CSINV/CSNEG according to op. This keeps the entire family on one
     // decoder path without accepting adjacent data-processing encodings.
     {
-        const uint32_t fixed = word & 0x7FE00800u;
-        const bool conditionalSelectClass =
-            fixed == 0x1A800000u || fixed == 0x5A800000u;
-        if (conditionalSelectClass) {
+        const uint32_t fixedClass = word & 0x1FE00000u;
+        if (fixedClass == 0x1A800000u) {
+            if ((word & 0x20000000u) != 0 || (word & 0x800u) != 0) {
+                return undefinedInstruction(word, address,
+                    "conditional-select encoding has a reserved fixed field");
+            }
             const bool op = (word & 0x40000000u) != 0;
             const uint32_t o2 = (word >> 10) & 1u;
             const bool sf = (word & 0x80000000u) != 0;
@@ -1673,8 +1756,8 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
                 option == 0x1u;
             const bool isIsb = barrier == 0xD50330DFu;
             if ((isIsb && option != 0xFu) || (!isIsb && !validOption)) {
-                return invalid(word, address, Fault::UnallocatedEncoding,
-                               "reserved DSB/DMB/ISB option");
+                return undefinedInstruction(word, address,
+                                            "reserved DSB/DMB/ISB option");
             }
             Decoded d;
             d.op = barrier == 0xD503309Fu ? Op::Dsb :
@@ -1726,8 +1809,8 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
 
                 if ((operation == TlbiOperation::Vmalle1 ||
                      operation == TlbiOperation::Vmalle1Is) && rt != 31u) {
-                    return invalid(word, address, Fault::UnallocatedEncoding,
-                                   "TLBI VMALLE1 requires the XZR operand encoding");
+                    return undefinedInstruction(word, address,
+                                                "TLBI VMALLE1 requires the XZR operand encoding");
                 }
                 Decoded d;
                 d.op = Op::Tlbi;
@@ -1786,8 +1869,8 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
                 if (op1 == 3u && op2 == 6u) field = "daifset";
                 if (op1 == 3u && op2 == 7u) field = "daifclr";
                 if (field == nullptr) {
-                    return invalid(word, address, Fault::UnallocatedEncoding,
-                                   "reserved PSTATE-immediate system instruction encoding");
+                    return undefinedInstruction(word, address,
+                                                "reserved PSTATE-immediate system instruction encoding");
                 }
                 char buf[48];
                 std::snprintf(buf, sizeof(buf), "msr %s, #%u", field, crm);
@@ -1872,9 +1955,14 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
         return d;
     }
 
-    // B.cond: 01010100 imm19[23:5] 0[4] cond[3:0]. Bit 4 set (or any other
-    // mismatch) is unallocated, never a NOP.
-    if ((word & 0xFF000010u) == 0x54000000u) {
+    // B.cond: 01010100 imm19[23:5] 0[4] cond[3:0]. Keep the class match
+    // separate from the fixed bit check so bit 4 set is recognized as
+    // architecturally unallocated rather than falling through as unknown.
+    if ((word & 0xFF000000u) == 0x54000000u) {
+        if ((word & 0x10u) != 0) {
+            return undefinedInstruction(word, address,
+                                        "B.cond fixed bit[4] is set");
+        }
         Decoded d;
         d.op = Op::BCond;
         d.valid = true;
@@ -1919,8 +2007,20 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
         return d;
     }
 
-    return invalid(word, address, Fault::UnallocatedEncoding,
-                   "instruction is unallocated or outside the implemented subset");
+    const AbsentFeatureClass absentFeature = classifyAbsentFeatureEncoding(word);
+    if (absentFeature != AbsentFeatureClass::None) {
+        std::string detail = "valid instruction requires absent ";
+        detail += absentFeatureName(absentFeature);
+        detail += " feature state";
+        return undefinedInstruction(word, address, detail.c_str());
+    }
+
+    // An encoding that reaches this point was not positively identified as
+    // architecturally unallocated. Keep it as a host-side unsupported-subset
+    // result so a missing baseline implementation is never hidden as guest
+    // UNDEFINED.
+    return invalid(word, address, Fault::UnsupportedFeature,
+                   "instruction is outside the implemented subset; allocation is not classified");
 }
 
 Decoded Cpu::fetchDecode(ia64::IMemory& memory) const {
@@ -2077,6 +2177,8 @@ Fault Cpu::executeSystemRegister(const Decoded& decoded) {
     const uint16_t farKey = sysregKey(3, 0, 6, 0, 0);
     const uint16_t sctlrKey = sysregKey(3, 0, 1, 0, 0);
     const uint16_t cpacrKey = sysregKey(3, 0, 1, 0, 2);
+    const uint16_t idAa64Pfr0Key = sysregKey(3, 0, 0, 4, 0);
+    const uint16_t idAa64Pfr1Key = sysregKey(3, 0, 0, 4, 1);
     const uint16_t tcrKey = sysregKey(3, 0, 2, 0, 2);
     const uint16_t ttbr0Key = sysregKey(3, 0, 2, 0, 0);
     const uint16_t ttbr1Key = sysregKey(3, 0, 2, 0, 1);
@@ -2099,6 +2201,7 @@ Fault Cpu::executeSystemRegister(const Decoded& decoded) {
         0xF0000000u | kPstateDAIF | (1u << 20) | kPstateModeMask;
 
     const bool known = key == ctrKey || key == clidrKey || key == cpacrKey ||
+                       key == idAa64Pfr0Key || key == idAa64Pfr1Key ||
                        key == currentElKey || key == nzcvKey || key == daifKey ||
                        key == spEl0Key || key == spselKey || key == spsrKey ||
                        key == elrKey || key == vbarKey || key == esrKey ||
@@ -2115,7 +2218,8 @@ Fault Cpu::executeSystemRegister(const Decoded& decoded) {
 
     // Identification registers are read-only architectural registers. Writes
     // are UNDEFINED, including at EL0, and must not modify any CPU state.
-    if (!isRead && (key == ctrKey || key == clidrKey)) {
+    if (!isRead && (key == ctrKey || key == clidrKey ||
+                    key == idAa64Pfr0Key || key == idAa64Pfr1Key)) {
         takeSynchronousException(0x00, 0, pc_);
         return Fault::None;
     }
@@ -2150,6 +2254,16 @@ Fault Cpu::executeSystemRegister(const Decoded& decoded) {
     }
     if (isRead && key == clidrKey) {
         if (decoded.rd != 31) x_[decoded.rd] = kClidrEl1Value;
+        pc_ += kInstructionSize;
+        return Fault::None;
+    }
+    if (isRead && key == idAa64Pfr0Key) {
+        if (decoded.rd != 31) x_[decoded.rd] = kIdAa64Pfr0El1Value;
+        pc_ += kInstructionSize;
+        return Fault::None;
+    }
+    if (isRead && key == idAa64Pfr1Key) {
+        if (decoded.rd != 31) x_[decoded.rd] = kIdAa64Pfr1El1Value;
         pc_ += kInstructionSize;
         return Fault::None;
     }
@@ -2410,6 +2524,7 @@ Fault Cpu::executeEret(const Decoded& /*decoded*/) {
 
 Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
     std::lock_guard<std::recursive_mutex> lock(executionMutex_);
+    lastStepRetired_ = false;
     if (snapshotBoundaryActive_) return Fault::SnapshotBoundary;
     if (!decoded.valid) {
         if (decoded.hasMemoryAbort) {
@@ -2423,6 +2538,15 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
                 : decoded.memoryAbortWrite ? MMUAccess::Write : MMUAccess::Read;
             takeMemoryAbort(decoded.address, access, decoded.memoryAbortStatus,
                             decoded.memoryAbortWalk);
+            lastFault_ = Fault::None;
+            lastError_.clear();
+            return Fault::None;
+        }
+        if (decoded.generatesUndefinedInstruction) {
+            // Decoder-marked architectural outcome only. Host fetch failures,
+            // malformed host objects, and unsupported emulator functionality
+            // do not enter this path.
+            takeSynchronousException(0x00, 0, pc_);
             lastFault_ = Fault::None;
             lastError_.clear();
             return Fault::None;
@@ -3633,6 +3757,7 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
     lastFault_ = Fault::None;
     lastError_.clear();
     stepLease.retired = true;
+    lastStepRetired_ = true;
     return Fault::None;
 }
 
@@ -3689,6 +3814,7 @@ RunOutcome Cpu::run(ia64::IMemory& memory, uint64_t maxSteps) {
             return outcome;
         }
         ++outcome.stepsExecuted;
+        if (lastStepRetired_) ++outcome.instructionsRetired;
     }
     return outcome;
 }

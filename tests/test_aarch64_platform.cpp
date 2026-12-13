@@ -2328,12 +2328,15 @@ void testGuestPl011OutputAndFaultDiagnostics() {
     const auto output = platform.uart().outputBytes();
     CHECK(output.size() == 2 && output[0] == 'O' && output[1] == 'K');
 
-    const std::vector<uint8_t> invalidInstruction{0xFF, 0xFF, 0xFF, 0xFF};
-    CHECK(platform.loadRawGuestImage(invalidInstruction, platform.config().guestEntry, &error));
+    // This is allocated baseline ADD (extended register) but not implemented
+    // by the emulator. Keep it as a host-side unsupported result rather than
+    // using an architecturally undefined word for a host-failure test.
+    const std::vector<uint8_t> unsupportedInstruction{0x20, 0x40, 0x22, 0x8B};
+    CHECK(platform.loadRawGuestImage(unsupportedInstruction,
+                                     platform.config().guestEntry, &error));
     AArch64PlatformRunResult faultResult;
     CHECK(!platform.runUntilPc(platform.config().guestEntry + 4, 8, faultResult, &error));
-    CHECK(faultResult.lastFault == Fault::UnallocatedEncoding ||
-          faultResult.lastFault == Fault::UnsupportedFeature);
+    CHECK(faultResult.lastFault == Fault::UnsupportedFeature);
     CHECK(!error.empty());
     CHECK_EQ(platform.config().guestEntry, faultResult.currentPc);
 }

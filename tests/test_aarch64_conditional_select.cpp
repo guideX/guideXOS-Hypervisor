@@ -405,7 +405,8 @@ void testDecoderRejectionsAndNeighbors() {
     for (uint32_t word : rejected) {
         const Decoded decoded = Cpu::decodeWord(word, kPc);
         CHECK(!decoded.valid);
-        CHECK(decoded.fault == Fault::UnallocatedEncoding);
+        CHECK(decoded.fault == (decoded.generatesUndefinedInstruction
+            ? Fault::UnallocatedEncoding : Fault::UnsupportedFeature));
         ia64::Memory memory(0x3000, false);
         memory.Clear();
         writeWord(memory, kPc, word);
@@ -417,9 +418,19 @@ void testDecoderRejectionsAndNeighbors() {
         cpu.setSpEl1(0xAAAABBBBCCCCDDDDULL);
         seedFlags(cpu, 0xEu);
         const uint32_t pstateBefore = cpu.pstate();
-        CHECK(cpu.step(memory) == Fault::UnallocatedEncoding);
-        CHECK_EQ(kPc, cpu.pc());
-        CHECK_EQ(pstateBefore, cpu.pstate());
+        if (decoded.generatesUndefinedInstruction) {
+            CHECK(cpu.step(memory) == Fault::None);
+            CHECK_EQ(0x200, cpu.pc());
+            CHECK_EQ(kPc, cpu.elrEl1());
+            CHECK_EQ(0x02000000u, cpu.esrEl1());
+            CHECK_EQ(pstateBefore & kNzcvMask, cpu.pstate() & kNzcvMask);
+            CHECK_EQ(0x3C5u, cpu.pstate() & 0x3FFu);
+        } else {
+            CHECK(cpu.step(memory) == Fault::UnsupportedFeature);
+            CHECK_EQ(kPc, cpu.pc());
+            CHECK_EQ(pstateBefore, cpu.pstate());
+            CHECK_EQ(0, cpu.esrEl1());
+        }
         CHECK_EQ(0x1111222233334444ULL, cpu.spEl0());
         CHECK_EQ(0xAAAABBBBCCCCDDDDULL, cpu.spEl1());
         for (unsigned i = 0; i < before.size(); ++i)

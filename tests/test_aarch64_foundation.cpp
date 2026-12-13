@@ -243,10 +243,11 @@ void testMovzMovk() {
     CHECK(runOne(cpu, mem, encMovk(false, 1, 0x1234, 0), 4) == Fault::None);
     CHECK_EQ(0x1234FFFFu, cpu.readX(0));
 
-    // 32-bit MOVZ with hw>=2 is unallocated -> deterministic fault.
+    // 32-bit MOVZ with hw>=2 is unallocated -> guest UNDEFINED.
     cpu.reset(0);
-    CHECK(runOne(cpu, mem, encMovz(false, 2, 1, 0)) == Fault::UnallocatedEncoding);
-    CHECK_EQ(0u, cpu.pc());
+    CHECK(runOne(cpu, mem, encMovz(false, 2, 1, 0)) == Fault::None);
+    CHECK_EQ(0x400u, cpu.pc());
+    CHECK_EQ(0x02000000u, cpu.esrEl1());
 }
 
 void testAddSub() {
@@ -438,15 +439,26 @@ void testFaults() {
     CHECK_EQ(0x1000u, cpu.pc());
     CHECK_EQ(0x77u, cpu.readX(0));
 
-    // Unallocated patterns fault (never executed as NOP).
-    cpu.reset(0);
+    // Permanently undefined and explicitly unallocated encodings enter the
+    // guest vector. A valid HINT outside this emulator subset remains a
+    // host-side unsupported result.
     FlatMemory big(0x1000);
     const uint32_t garbage[] = {0xFFFFFFFFu, 0x00000000u,
                                 0xD503203Fu /*hint #1, not NOP*/,
                                 0xB2800000u /*reserved move-wide opc=01*/};
     for (uint32_t word : garbage) {
-        CHECK(runOne(cpu, big, word) == Fault::UnallocatedEncoding);
-        CHECK_EQ(0u, cpu.pc());
+        Cpu attempt(0, ExceptionLevel::EL1);
+        const bool guestUndefined =
+            Cpu::decodeWord(word, 0).generatesUndefinedInstruction;
+        CHECK(runOne(attempt, big, word) ==
+              (guestUndefined ? Fault::None : Fault::UnsupportedFeature));
+        if (guestUndefined) {
+            CHECK_EQ(0x200u, attempt.pc());
+            CHECK_EQ(0x02000000u, attempt.esrEl1());
+        } else {
+            CHECK_EQ(0u, attempt.pc());
+            CHECK_EQ(0u, attempt.esrEl1());
+        }
     }
 
     // SVC is now a real guest exception: it enters the lower-EL AArch64
@@ -456,21 +468,24 @@ void testFaults() {
     CHECK_EQ(0x400u, cpu.pc());
     CHECK_EQ(0x56000000u, cpu.esrEl1()); // EC=0x15, IL=1, imm16=0
 
-    // Faulting execute() leaves state untouched.
-    cpu.reset(0);
+    // The decoder-marked all-ones encoding delivers UNDEFINED even through
+    // the explicit decoded-execution entry point.
+    cpu.reset(0, ExceptionLevel::EL1);
     Decoded bad = Cpu::decodeWord(0xFFFFFFFFu, 0);
     CHECK(!bad.valid);
-    CHECK(cpu.executeDecoded(bad) == Fault::UnallocatedEncoding);
-    CHECK_EQ(0u, cpu.pc());
+    CHECK(cpu.executeDecoded(bad) == Fault::None);
+    CHECK_EQ(0x200u, cpu.pc());
+    CHECK_EQ(0x02000000u, cpu.esrEl1());
 
     // run() stops at the first fault and reports it.
     cpu.reset(0);
     big.Clear();
     storeWordLE(big, 0, kNopEncoding);
-    storeWordLE(big, 4, 0xFFFFFFFFu);
+    storeWordLE(big, 4, 0x8B224020u); // valid but unsupported ADD extended
     RunOutcome o = cpu.run(big, 100);
     CHECK(o.stoppedOnFault);
     CHECK_EQ(1u, o.stepsExecuted);
+    CHECK_EQ(1u, o.instructionsRetired);
     CHECK_EQ(4u, cpu.pc());
 
     // Bounded stepping: an infinite self-branch terminates via maxSteps.

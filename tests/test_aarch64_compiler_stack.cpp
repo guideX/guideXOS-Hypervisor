@@ -838,10 +838,14 @@ void testLogicalImmediates() {
         cpu.setSp(0x1234);
         cpu.setPstate(0xA0000000u);
         putWord(memory, 0, encodeLogical(true, 0, 1, 0, 63, 0, 0));
-        CHECK(cpu.step(memory) == Fault::UnallocatedEncoding);
-        CHECK_EQ(0, cpu.pc());
-        CHECK_EQ(0x1234, cpu.sp());
-        CHECK_EQ(0xA0000000u, cpu.pstate());
+        CHECK(cpu.step(memory) == Fault::None);
+        CHECK_EQ(0x400, cpu.pc());
+        CHECK_EQ(0, cpu.elrEl1());
+        CHECK_EQ(0x02000000u, cpu.esrEl1());
+        CHECK_EQ(0x1234, cpu.spEl0());
+        CHECK_EQ(0, cpu.spEl1());
+        CHECK_EQ(0xA0000000u, cpu.pstate() & 0xF0000000u);
+        CHECK_EQ(0x3C5u, cpu.pstate() & 0x3FFu);
         CHECK(!Cpu::decodeWord(encodeLogical(false, 0, 1, 0, 7, 0, 0), 0).valid);
     }
 }

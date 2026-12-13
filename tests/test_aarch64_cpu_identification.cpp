@@ -280,10 +280,11 @@ void testEl0PermissionsAndReadonlyBehavior() {
     CHECK_EQ(0xA00, readonly.pc());
     CHECK_EQ(0xFFFFFFFFFFFFFFFFull, readonly.readX(1));
 
-    put32(readonlyMemory, 0, encodeSys(true, 3, 0, 0, 4, 0, 1)); // unsupported ID register
+    put32(readonlyMemory, 0, encodeSys(true, 3, 0, 0, 4, 0, 1)); // MRS ID_AA64PFR0_EL1
     readonly.reset(0, ExceptionLevel::EL1);
-    CHECK(readonly.step(readonlyMemory) == Fault::UnsupportedFeature);
-    CHECK_EQ(0, readonly.pc());
+    CHECK(readonly.step(readonlyMemory) == Fault::None);
+    CHECK_EQ(kIdAa64Pfr0El1Value, readonly.readX(1));
+    CHECK_EQ(4, readonly.pc());
 }
 
 void testClidrAndUbfm() {

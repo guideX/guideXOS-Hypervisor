@@ -323,20 +323,6 @@ void testSnapshotCompatibilityForFixedProfileRegister() {
                  "CPU state identical, RAM unchanged\n";
 }
 
-const char* faultText(Fault fault) {
-    switch (fault) {
-    case Fault::None: return "None";
-    case Fault::UnalignedPC: return "UnalignedPC";
-    case Fault::InvalidFetch: return "InvalidFetch";
-    case Fault::UnallocatedEncoding: return "UnallocatedEncoding";
-    case Fault::UnsupportedFeature: return "UnsupportedFeature";
-    case Fault::MemoryFault: return "MemoryFault";
-    case Fault::TranslationFault: return "TranslationFault";
-    case Fault::SnapshotBoundary: return "SnapshotBoundary";
-    }
-    return "unknown";
-}
-
 void testAbsentFeatureInstructionsNeverExecute() {
     struct FeatureInstruction {
         uint32_t word;
@@ -356,6 +342,7 @@ void testAbsentFeatureInstructionsNeverExecute() {
         FlatMemory memory(0x1000);
         put32(memory, 0, item.word);
         Cpu cpu(0, ExceptionLevel::EL1);
+        cpu.setVbarEl1(0x800);
         cpu.writeX(0, UINT64_C(0x0123456789ABCDEF));
         cpu.writeX(1, UINT64_C(0xFEDCBA9876543210));
         cpu.setNzcv(true, false, true, false);
@@ -364,17 +351,19 @@ void testAbsentFeatureInstructionsNeverExecute() {
         const uint32_t flags = cpu.pstate() & 0xF0000000u;
         const Fault result = cpu.step(memory);
 
-        CHECK(result == Fault::UnsupportedFeature ||
-              result == Fault::UnallocatedEncoding);
-        CHECK_EQ(0, cpu.pc()); // unsupported feature never retires
+        CHECK(result == Fault::None);
+        CHECK_EQ(0xA00, cpu.pc()); // EL1h synchronous vector, no PC+4 retirement
+        CHECK_EQ(0, cpu.elrEl1());
+        CHECK_EQ(0x02000000u, cpu.esrEl1());
+        CHECK(cpu.exceptionLevel() == ExceptionLevel::EL1);
         CHECK_EQ(x0, cpu.readX(0));
         CHECK_EQ(x1, cpu.readX(1));
         CHECK_EQ(flags, cpu.pstate() & 0xF0000000u);
         CHECK_EQ(0, cpu.cpacrEl1());
         std::cout << "Absent feature instruction word=0x" << std::hex
                   << item.word << std::dec << " (" << item.mnemonic
-                  << "): host Fault::" << faultText(result)
-                  << ", no retirement, no architectural feature trap modeled\n";
+                  << "): guest UNDEFINED ESR=0x02000000, vector=0xA00, "
+                  << "no instruction retirement or side effects\n";
     }
 }
 

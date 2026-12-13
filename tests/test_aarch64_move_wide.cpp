@@ -269,9 +269,12 @@ void testReservedAndNeighborEncodings() {
             const uint64_t sp1 = cpu.spEl1();
             seedNzcv(cpu, 0xDu);
             const uint32_t pstate = cpu.pstate();
-            CHECK(cpu.step(memory) == Fault::UnallocatedEncoding);
-            CHECK_EQ(0, cpu.pc());
-            CHECK_EQ(pstate, cpu.pstate());
+            CHECK(cpu.step(memory) == Fault::None);
+            CHECK_EQ(0x200, cpu.pc());
+            CHECK_EQ(0, cpu.elrEl1());
+            CHECK_EQ(0x02000000u, cpu.esrEl1());
+            CHECK_EQ(pstate & 0xF0000000u, cpu.pstate() & 0xF0000000u);
+            CHECK_EQ(0x3C5u, cpu.pstate() & 0x3FFu);
             CHECK_EQ(sp0, cpu.spEl0());
             CHECK_EQ(sp1, cpu.spEl1());
             for (unsigned index = 0; index < 31u; ++index)
@@ -292,7 +295,8 @@ void testReservedAndNeighborEncodings() {
     const uint32_t badFixed = 0x12800107u ^ (1u << 28);
     const Decoded badClass = Cpu::decodeWord(badFixed, 0);
     CHECK(!badClass.valid);
-    CHECK(badClass.fault == Fault::UnallocatedEncoding);
+    CHECK(badClass.fault == Fault::UnsupportedFeature);
+    CHECK(!badClass.generatesUndefinedInstruction);
     CHECK(Cpu::decodeWord(0x12000000u, 0).op == Op::AndImm);
     CHECK(Cpu::decodeWord(0x10000000u, 0).op == Op::Adr);
     CHECK(Cpu::decodeWord(0x90000000u, 0).op == Op::Adrp);

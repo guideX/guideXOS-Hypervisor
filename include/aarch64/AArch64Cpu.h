@@ -168,6 +168,12 @@ inline constexpr uint64_t kSctlrEl1WriteAcceptedMask =
 
 inline constexpr uint64_t kCpacrEl1ProfileRes0Mask = UINT64_MAX;
 inline constexpr uint64_t kCpacrEl1ResetValue = 0;
+// ARMv8-A AArch64 profile exposed by the virtual PE and its GICv3 CPU
+// interface. FP and AdvSIMD use the architectural 0b1111 not-implemented
+// encoding; EL0/EL1 support AArch64 only; EL2/EL3 and SVE are absent.
+inline constexpr uint64_t kIdAa64Pfr0El1Value = 0x01FF0011u;
+// No PFR1 extension fields are implemented in the selected Armv8.0 profile.
+inline constexpr uint64_t kIdAa64Pfr1El1Value = 0;
 
 enum class ExceptionLevel : uint8_t { EL0 = 0, EL1 = 1 };
 
@@ -266,6 +272,10 @@ enum class TlbiOperation : uint8_t {
 struct Decoded {
     Op op = Op::Invalid;
     bool valid = false;
+    // Explicit decoder result: executing this word takes the architectural
+    // unknown-reason UNDEFINED exception. This is deliberately independent of
+    // `fault`, which remains useful to host-side decode diagnostics.
+    bool generatesUndefinedInstruction = false;
     bool sf64 = true;          // true = 64-bit (X) form, false = 32-bit (W) form
     uint8_t rd = 0;            // destination register number 0..31
     uint8_t rn = 0;            // source register number 0..31
@@ -329,7 +339,11 @@ struct Decoded {
 
 // Bounded-run outcome.
 struct RunOutcome {
+    // Completed guest step attempts, including synchronous architectural
+    // exceptions that transfer control without retiring the faulting insn.
     uint64_t stepsExecuted = 0;
+    // Instructions whose architectural execution completed normally.
+    uint64_t instructionsRetired = 0;
     bool stoppedOnFault = false;
     Fault fault = Fault::None;
     std::string error;
@@ -608,6 +622,7 @@ private:
     mutable std::thread::id snapshotBoundaryOwner_{};
     Fault lastFault_ = Fault::None;
     std::string lastError_;
+    bool lastStepRetired_ = false;
 };
 
 // Canonical 64-bit sign extension of an N-bit field value.

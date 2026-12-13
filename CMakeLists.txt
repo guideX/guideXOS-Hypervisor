@@ -706,6 +706,7 @@ add_test(NAME AArch64BranchRegisterTests COMMAND test_aarch64_branch_register)
 add_test(NAME AArch64CacheMaintenanceTests COMMAND test_aarch64_cache_maintenance)
 add_test(NAME AArch64SctlrProfileTests COMMAND test_aarch64_sctlr_profile)
 add_test(NAME AArch64CpacrProfileTests COMMAND test_aarch64_cpacr_profile)
+add_test(NAME AArch64UndefinedFeatureTests COMMAND test_aarch64_undefined_features)
 set_tests_properties(AArch64DeviceSnapshotTests PROPERTIES TIMEOUT 60)
 set_tests_properties(AArch64GenericTimerTests PROPERTIES TIMEOUT 120)
 set_tests_properties(AArch64GICv3Tests PROPERTIES TIMEOUT 120)
@@ -894,14 +895,26 @@ add_executable(test_aarch64_cpacr_profile
     ${HEADERS}
 )
 
+# AARCH64-24R1: precise absent-feature decode, guest UNDEFINED delivery,
+# EL0/EL1 handler recovery, feature-ID readback, and CPU snapshot replay.
+add_executable(test_aarch64_undefined_features
+    tests/test_aarch64_undefined_features.cpp
+    ${AARCH64_SOURCES}
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+
 if(WIN32)
     target_link_libraries(test_aarch64_cpacr_profile PRIVATE ws2_32)
+    target_link_libraries(test_aarch64_undefined_features PRIVATE ws2_32)
 endif()
 
 if(MSVC)
     target_compile_options(test_aarch64_cpacr_profile PRIVATE /W4)
+    target_compile_options(test_aarch64_undefined_features PRIVATE /W4)
 else()
     target_compile_options(test_aarch64_cpacr_profile PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(test_aarch64_undefined_features PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 if(WIN32)

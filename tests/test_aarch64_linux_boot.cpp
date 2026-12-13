@@ -148,8 +148,10 @@ void runUnitTests() {
     CHECK(runCompare(0x7A405A4Du, 0x3C5u, 0, 0, UINT64_MAX) == Fault::None);
     CHECK_EQ(0xA0000000u, compareCpu.pstate() & 0xF0000000u); // 32-bit W form.
     const uint32_t reservedCompare = ccmpRegister | 0x400u;
-    CHECK(runCompare(reservedCompare, 0x3C5u, 0, 0, 0) == Fault::UnallocatedEncoding);
-    CHECK_EQ(0, compareCpu.pc());
+    CHECK(runCompare(reservedCompare, 0x3C5u, 0, 0, 0) == Fault::None);
+    CHECK_EQ(0x20200, compareCpu.pc());
+    CHECK_EQ(0, compareCpu.elrEl1());
+    CHECK_EQ(0x02000000u, compareCpu.esrEl1());
     const auto runBitBranch = [&](uint32_t instruction, uint64_t pc,
                                   uint32_t pstate, unsigned reg, uint64_t value) {
         comparePlatform.ram().write<uint32_t>(pc, instruction);
@@ -210,8 +212,10 @@ void runUnitTests() {
     CHECK(runLogicalRegister(andsW, 0x80000000u, 0xFFFFFFFFu) == Fault::None);
     CHECK_EQ(0x80000000u, compareCpu.pstate() & 0xF0000000u); // 32-bit TST sets N.
     const uint32_t badWShift = 0x0A000000u | (1u << 15);
-    CHECK(runLogicalRegister(badWShift, 1, 2) == Fault::UnallocatedEncoding);
-    CHECK_EQ(0x1800, compareCpu.pc());
+    CHECK(runLogicalRegister(badWShift, 1, 2) == Fault::None);
+    CHECK_EQ(0x20200, compareCpu.pc());
+    CHECK_EQ(0x1800, compareCpu.elrEl1());
+    CHECK_EQ(0x02000000u, compareCpu.esrEl1());
     const auto btiCall = Cpu::decodeWord(0xD503245Fu, 0);
     CHECK(btiCall.valid);
     CHECK(btiCall.op == Op::BtiHint);

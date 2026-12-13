@@ -1195,7 +1195,10 @@ void testStackNegatives() {
             sawReturnToZero = (cpu.pc() == 0);
         }
         CHECK(sawReturnToZero);
-        CHECK(cpu.step(mem) != Fault::None); // fetch at 0 faults (word 0 invalid)
+        CHECK(cpu.step(mem) == Fault::None); // zero at 0 is the architectural UDF #0
+        CHECK_EQ(0x400u, cpu.pc());
+        CHECK_EQ(0u, cpu.elrEl1());
+        CHECK_EQ(0x02000000u, cpu.esrEl1());
     }
     // Guard-boundary pair: exact-fit 4-byte store succeeds, 8-byte spill faults.
     {

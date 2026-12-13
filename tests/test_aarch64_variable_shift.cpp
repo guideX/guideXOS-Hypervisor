@@ -324,9 +324,12 @@ void testDecoderRejectionAndNeighbors() {
     for (unsigned i = 0; i < before.size(); ++i) before[i] = cpu.readX(i);
     const uint32_t pstateBefore = cpu.pstate();
     const uint64_t spBefore = cpu.spEl1();
-    CHECK(cpu.step(memory) == Fault::UnallocatedEncoding);
-    CHECK_EQ(0, cpu.pc());
-    CHECK_EQ(pstateBefore, cpu.pstate());
+    CHECK(cpu.step(memory) == Fault::None);
+    CHECK_EQ(0x200, cpu.pc());
+    CHECK_EQ(0, cpu.elrEl1());
+    CHECK_EQ(0x02000000u, cpu.esrEl1());
+    CHECK_EQ(pstateBefore & 0xF0000000u, cpu.pstate() & 0xF0000000u);
+    CHECK_EQ(0x3C5u, cpu.pstate() & 0x3FFu);
     CHECK_EQ(spBefore, cpu.spEl1());
     CHECK_EQ(0x9AC33042u, read32(memory, 0));
     for (unsigned i = 0; i < before.size(); ++i) CHECK_EQ(before[i], cpu.readX(i));

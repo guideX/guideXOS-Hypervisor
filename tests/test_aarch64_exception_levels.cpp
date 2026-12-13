@@ -402,7 +402,10 @@ void testAccessFaultAndBoundaryControls() {
     CHECK_EQ(0x104u, el0.elrEl1());
     CHECK_EQ(0x02000000u, el0.esrEl1()); // privileged CurrentEL access is UNDEFINED
     CHECK_EQ(0x1000u, el0.vbarEl1()); // trapped write did not occur
-    CHECK(el0.step(memory) == Fault::UnallocatedEncoding); // backed vector contains zero
+    CHECK(el0.step(memory) == Fault::None); // zero word is UDF #0
+    CHECK_EQ(0x1200u, el0.pc());
+    CHECK_EQ(0x1400u, el0.elrEl1());
+    CHECK_EQ(0x02000000u, el0.esrEl1());
 
     Cpu denied(0x200, ExceptionLevel::EL0);
     denied.setVbarEl1(0x1000);
@@ -484,8 +487,10 @@ void testAccessFaultAndBoundaryControls() {
     putWord(memory, 0, encodeSvc(2));
     putWord(memory, 0x1400, 0xFFFFFFFFu);
     CHECK(badHandler.step(memory) == Fault::None);
-    CHECK(badHandler.step(memory) == Fault::UnallocatedEncoding);
-    CHECK_EQ(0x1400u, badHandler.pc());
+    CHECK(badHandler.step(memory) == Fault::None);
+    CHECK_EQ(0x1200u, badHandler.pc());
+    CHECK_EQ(0x1400u, badHandler.elrEl1());
+    CHECK_EQ(0x02000000u, badHandler.esrEl1());
 
     Cpu level2(0x500, ExceptionLevel::EL0);
     level2.setPstate(0x9u); // explicit invalid-for-profile EL2h state

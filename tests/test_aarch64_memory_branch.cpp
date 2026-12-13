@@ -190,14 +190,16 @@ void testRetAudit() {
     CHECK_EQ(0x700u, cpu.pc());
 
     // Encoded register 31 does NOT alias SP: target is XZR (zero) even with
-    // a nonzero SP sentinel. Address 0 holds 0x00000000 here (unallocated),
-    // so the follow-up fetch faults deterministically.
+    // a nonzero SP sentinel. Address 0 contains UDF #0, which enters EL1.
     cpu.reset(0x300);
     cpu.setSp(0x5000);
     CHECK(runOne(cpu, mem, encRet(31), 0x300) == Fault::None);
     CHECK_EQ(0u, cpu.pc());
     CHECK_EQ(0x5000u, cpu.sp());
-    CHECK(cpu.step(mem) == Fault::UnallocatedEncoding);
+    CHECK(cpu.step(mem) == Fault::None);
+    CHECK_EQ(0x400u, cpu.pc());
+    CHECK_EQ(0u, cpu.elrEl1());
+    CHECK_EQ(0x02000000u, cpu.esrEl1());
 
     // Disassembly names the zero register, never SP.
     cpu.reset(0x300);
@@ -943,15 +945,23 @@ void testBcond() {
     BCOND(15, false, false, false, false, true);
     BCOND(15, true, true, true, true, true);
 
-    // Malformed: bit 4 set is unallocated, never a NOP.
+    // B.cond bit[4] set is known architecturally unallocated. A nearby word
+    // outside the positively classified class remains host-unsupported.
     {
-        Cpu cpu;
         FlatMemory mem(0x1000);
-        cpu.reset(0);
-        CHECK(runOne(cpu, mem, 0x54000010u, 0) == Fault::UnallocatedEncoding);
-        CHECK_EQ(0u, cpu.pc());
-        // A B.cond-shaped word with bad top bits is equally rejected.
-        CHECK(runOne(cpu, mem, 0x55000000u, 0) == Fault::UnallocatedEncoding);
+        Cpu reserved(0, ExceptionLevel::EL1);
+        reserved.setVbarEl1(0x800);
+        CHECK(runOne(reserved, mem, 0x54000010u, 0) == Fault::None);
+        CHECK_EQ(0xA00u, reserved.pc());
+        CHECK_EQ(0x02000000u, reserved.esrEl1());
+
+        Cpu unknown(0, ExceptionLevel::EL1);
+        const Decoded unknownWord = Cpu::decodeWord(0x55000000u, 0);
+        CHECK(!unknownWord.valid);
+        CHECK(!unknownWord.generatesUndefinedInstruction);
+        CHECK(runOne(unknown, mem, 0x55000000u, 0) == Fault::UnsupportedFeature);
+        CHECK_EQ(0u, unknown.pc());
+        CHECK_EQ(0u, unknown.esrEl1());
     }
 
     // imm19 sign extension both directions from the same PC.

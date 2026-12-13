@@ -447,15 +447,15 @@ void testDeviceMemoryTargetFetch() {
     CHECK(cpu.step(platform.physicalBus()) == Fault::None);
     CHECK_EQ(0x3000, cpu.pc());
     CHECK_EQ(0x1004, cpu.readX(30));
-    // The bus permits this device read and returns the UART register value;
-    // the resulting word is then rejected by the ordinary A64 decoder.
+    // The bus permits this device read and returns all ones, an explicitly
+    // unallocated A64 word that is delivered to the EL1h UNDEFINED vector.
     const Fault targetFetch = cpu.step(platform.physicalBus());
-    CHECK(targetFetch == Fault::UnallocatedEncoding);
-    CHECK(!cpu.lastError().empty());
-    CHECK_EQ(0x3000, cpu.pc());
+    CHECK(targetFetch == Fault::None);
+    CHECK_EQ(0x8200, cpu.pc());
+    CHECK_EQ(0x3000, cpu.elrEl1());
     CHECK_EQ(0x1004, cpu.readX(30));
     CHECK(cpu.exceptionLevel() == ExceptionLevel::EL1);
-    CHECK_EQ(0, cpu.esrEl1());
+    CHECK_EQ(0x02000000u, cpu.esrEl1());
     CHECK_EQ(0, cpu.farEl1());
 }
 

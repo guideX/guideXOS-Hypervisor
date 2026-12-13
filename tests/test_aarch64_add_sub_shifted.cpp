@@ -337,8 +337,10 @@ void testReservedEncodings() {
             cpu.setSpEl1(0xAABBCCDDEEFF0011ULL);
             setSeedFlags(cpu, 13);
             memory.readCalls = memory.readBytes = memory.writeCalls = 0;
-            CHECK(cpu.step(memory) == Fault::UnallocatedEncoding);
-            CHECK_EQ(0, cpu.pc());
+            CHECK(cpu.step(memory) == Fault::None);
+            CHECK_EQ(0x200, cpu.pc());
+            CHECK_EQ(0, cpu.elrEl1());
+            CHECK_EQ(0x02000000u, cpu.esrEl1());
             CHECK_EQ(0x123456789ABCDEF0ULL, cpu.readX(0));
             CHECK_EQ(0xAABBCCDDEEFF0011ULL, cpu.spEl1());
             CHECK_EQ(13, nzcv(cpu));
@@ -361,8 +363,10 @@ void testReservedEncodings() {
                 setSeedFlags(invalidCpu, 6);
                 invalidMemory.readCalls = invalidMemory.readBytes =
                     invalidMemory.writeCalls = 0;
-                CHECK(invalidCpu.step(invalidMemory) == Fault::UnallocatedEncoding);
-                CHECK_EQ(0, invalidCpu.pc());
+                CHECK(invalidCpu.step(invalidMemory) == Fault::None);
+                CHECK_EQ(0x200, invalidCpu.pc());
+                CHECK_EQ(0, invalidCpu.elrEl1());
+                CHECK_EQ(0x02000000u, invalidCpu.esrEl1());
                 CHECK_EQ(0xFEEDFACECAFEBEEFULL, invalidCpu.readX(0));
                 CHECK_EQ(0x1029384756ULL, invalidCpu.spEl1());
                 CHECK_EQ(6, nzcv(invalidCpu));

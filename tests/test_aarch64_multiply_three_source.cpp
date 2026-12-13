@@ -383,7 +383,8 @@ void testDecoderRejections() {
     for (uint32_t word : rejected) {
         const Decoded decoded = Cpu::decodeWord(word, 0);
         CHECK(!decoded.valid);
-        CHECK(decoded.fault == Fault::UnallocatedEncoding);
+        CHECK(decoded.fault == (decoded.generatesUndefinedInstruction
+            ? Fault::UnallocatedEncoding : Fault::UnsupportedFeature));
         ia64::Memory memory(64, false);
         memory.Clear();
         writeWord(memory, 0, word);
@@ -396,9 +397,21 @@ void testDecoderRejections() {
         cpu.setSpEl1(0xAAAABBBBCCCCDDDDULL);
         seedFlags(cpu, 0xEu, ExceptionLevel::EL1);
         const uint32_t pstateBefore = cpu.pstate();
-        CHECK(cpu.step(memory) == Fault::UnallocatedEncoding);
-        CHECK_EQ(0, cpu.pc());
-        CHECK_EQ(pstateBefore, cpu.pstate());
+        if (decoded.generatesUndefinedInstruction) {
+            CHECK(cpu.step(memory) == Fault::None);
+            CHECK_EQ(0x200, cpu.pc());
+            CHECK_EQ(0, cpu.elrEl1());
+            CHECK_EQ(0x02000000u, cpu.esrEl1());
+            CHECK_EQ(pstateBefore & kNzcvMask, cpu.pstate() & kNzcvMask);
+            CHECK_EQ(0x3C5u, cpu.pstate() & 0x3FFu);
+        } else {
+            // Includes valid long multiply forms outside the implemented
+            // integer subset: retain a host-side UnsupportedFeature result.
+            CHECK(cpu.step(memory) == Fault::UnsupportedFeature);
+            CHECK_EQ(0, cpu.pc());
+            CHECK_EQ(pstateBefore, cpu.pstate());
+            CHECK_EQ(0, cpu.esrEl1());
+        }
         CHECK_EQ(0x1111222233334444ULL, cpu.spEl0());
         CHECK_EQ(0xAAAABBBBCCCCDDDDULL, cpu.spEl1());
         for (unsigned index = 0; index < before.size(); ++index)
