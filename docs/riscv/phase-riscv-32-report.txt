@@ -1,0 +1,230 @@
+GuideXOS Hypervisor - Phase RISCV-32 Report
+Interactive Linux command execution through authentic clone, execve, wait4, and UART
+Date: 2026-12-14 (America/Los_Angeles)
+
+RESULT
+------
+Outcome A - An external UART command caused authentic Linux PID 1 to launch a
+separate child ELF twice, collect each exit status, and report the result over
+UART. The final bounded integration passed in Debug and Release. No production
+emulator or Linux/OpenSBI source was changed.
+
+1. Outcome and scope
+-------------------
+The pinned Linux v6.12 image ran on the accepted one-hart RV64IMA_Zicsr/Sv39
+platform. Linux PID 1 entered U-mode, opened /dev/ttyS0, and used the genuine
+canonical N_TTY path. UART input reached a real userspace read and parser. Each
+completed `run` caused a real Linux clone(SIGCHLD), execve("/bin/child"), child
+exit(42), and parent wait4. PID 1 selected its result line from the actual
+wait status and wrote it through Linux and UART0.
+
+This is a bounded command launcher for `ping`, `run`, unknown input, and
+`quit`. It is not a shell, terminal emulator, POSIX terminal qualification,
+or distribution userspace.
+
+2. Starting and ending HEAD
+--------------------------
+Branch: RISCV.
+Starting full HEAD: 6197683989a7b7442c2efcbcc68a69e13c51ff17.
+Starting upstream divergence: 0 ahead, 0 behind origin/RISCV.
+Phase implementation and test-closeout HEAD:
+  44f6639f6bcf22a7305e2a39202477e6d4c44c46
+At that point the branch is ahead 1, behind 0. The report, decoder-status
+addendum, and final preservation record are committed in the following
+documentation-only closeout commit. No push was made.
+
+3. Worktree and preservation of local work
+------------------------------------------
+The pre-existing untracked file
+`tests/fixtures/riscv_linux_execve/__pycache__/build_execve_initramfs.cpython-312.pyc`
+was left untouched and excluded from the commits. Its observed SHA-256 at
+closeout is 6b1a01ebbd2d12f45ed9c8318e7f8dc26d77aa873e5451a4800e7e78d3aa70da.
+After documentation closeout, the worktree contains only that pre-existing
+untracked bytecode file.
+
+4. Pinned Linux and OpenSBI
+--------------------------
+Linux v6.12 source revision: adc218676eef25575469234709c2d87185ca223a.
+Linux Image SHA-256:
+  60ccb1172ffbe4b49cbc4447e7ccb4b705b5d60a9e92d3f10cf02a0d46bbca2c
+vmlinux SHA-256:
+  49a047dd85bac9e8da49f89907dfdcc845b8c9c564f9d6eb63ba76f68768d093
+Linux config SHA-256:
+  5dfc1dec7885ea79d1c6ca14262f7ff305d02ac37e74f01ee260cdd7317082ab
+Linux source archive SHA-256:
+  efd408daeffacf42c89392b3eed88dc4d72920b39195cee8035f4114203284ad
+OpenSBI v1.8.1 source revision: 74434f255873d74e56cc50aa762d1caf24c099f8.
+Firmware SHA-256:
+  cc4410ef1a24fd5f9cbb9019f82802351b829187de75b756c45b60479245d7a3
+
+The Linux Image, vmlinux, config, source archive, and firmware hashes match
+their pinned values. No guest kernel rebuild or host SBI provider was used.
+The previously documented 62 Windows-unreadable Linux-source symlink entries
+remain a limitation; the source archive hash is the authoritative bundle
+check. The known RISCV-28 LastTest.log exception was neither reconstructed nor
+changed.
+
+5. Deterministic two-ELF fixture
+-------------------------------
+The new uncompressed `newc` archive is 22,092 bytes with fixed timestamp zero.
+Its two static, distinct RV64 ELF files and archive have these SHA-256 values:
+
+  /init ELF:    0ace21bf0f0458930b38098ef60874d49b8a7bacaf65886c67c190e63e88d77
+  /bin/child:   035b5c35bf26ff9d7aa2702f12dc8bf18b7e15516ca19a6352a5568f4886b25f
+  initramfs:    119b922cb40be1be36a67fd9ed34ba82343e34a5c943c35a4497f50d1c63f55b
+  platform FDT: 0743c090b910f4438f7fcde1461db741c04c3528bbdccab91d504b4d2e1a0def
+
+The child is the unchanged qualified RISCV-29 executable. Its entry is
+0x20000, and the first executed instruction 0x10413 matches the child ELF.
+Linux discovered and reserved the initramfs at 0x81400000 (size 0x6000).
+Fixture regeneration and archive comparison passed the contract checks.
+
+6. Platform and RISCV-31 preservation
+------------------------------------
+The accepted one-hart, ID-0 RV64IMA_Zicsr/Sv39 machine, RAM range, Linux/FDT
+placement, restricted StandardPmp16 domain, UART0/UART1, PLIC, ACLINT, timer,
+authentic SBI Base/TIME, `/soc` bus support, transmitter-empty interrupt, and
+one-byte UART receiver behavior were retained. PMP and privilege isolation
+were not relaxed. No storage device, FIFO expansion, kernel change, QEMU run,
+or IA-64 source change was introduced.
+
+The established RISCV-31 canonical-input behavior remained available and its
+authentic TTY integration passed as part of the 36-test focused selection in
+both configurations. The Linux and OpenSBI pins and historical evidence were
+also verified after the test runs.
+
+7. UART input and TTY read results
+---------------------------------
+The host supplied exactly 97 bytes through `RV64CPU::injectMachineUartReceiveByte`,
+one byte at a time with receiver readiness and guest RBR consumption checked
+between bytes. All 97 were accepted and consumed; zero were rejected or
+overrun. Linux made 99 UART RBR reads, including two ordinary empty polls.
+There were 224 supervisor external IRQs and 224 matching PLIC source-10 claims
+and completions.
+
+The input sequence was:
+
+  `ping\n`; partial `run` held before LF then completed as `run\n`;
+  `unknown\n`; 71-byte overlong line beginning with `run`;
+  second `run\n`; `quit\n`.
+
+Linux returned seven completed canonical reads. The 71-byte line arrived as a
+64-byte prefix and a 7-byte suffix. PID 1 did not parse the incomplete prefix;
+the suffix was treated as unknown. Adjacent user-buffer sentinels remained
+unchanged. The initial three-byte `run` prefix remained pending without a
+parser event or child until LF arrived.
+
+8. U-mode parsing and command causality
+---------------------------------------
+All read buffers matched the expected bytes. U-mode parser observations were
+recorded for ping, both complete run commands, unknown, the overlong suffix,
+and quit. The 64-byte overlong prefix had no parser event and created no child.
+Unknown and rejected input created no child; the two no-child wait checks
+returned ECHILD.
+
+For the first run, the completed read returned at retirement 86,827,402, the
+`run` parser branch was observed at 86,827,424, and clone ECALL at 86,827,432.
+For the second run, the parser branch was observed at 88,694,745 and clone at
+88,694,755. The first incomplete prefix produced no clone. These records tie
+external serial input to Linux N_TTY, the actual userspace parser, and the
+corresponding syscall rather than inferring causation from console output.
+
+9. Clone, execve, and child ELF execution
+----------------------------------------
+PID 1 (PID 1) issued two real clone requests with fork-like SIGCHLD flags
+(17, without CLONE_VM). The kernel returned child PIDs 21 and 22, respectively;
+each child received zero from its clone operation. Linux scheduled each child
+while its parent waited. The kernel reused the same task_struct address after
+the first child was reaped; the observer retained two separate reaped-child
+snapshots and tied each lifecycle to its distinct clone PID and syscall.
+
+Each child issued a genuine execve of `/bin/child` with mapped pathname,
+argv, and envp. Linux dispatched `__riscv_sys_execve`, loaded the second ELF,
+preserved the child identity, and entered U-mode at 0x20000. The page-walk
+audit captured Linux's demand resolution of the initial executable mapping;
+the resolved fetch and stack walks passed. Each child performed getpid and
+getppid, and retired instructions matching the child ELF.
+
+10. Child exit, parent wait, and serial responses
+------------------------------------------------
+Both separate child executions wrote the qualified child marker through a
+guest Linux write and UART0, then called exit(42) and entered Linux's exit
+path. Neither child retired user instructions after exit. Each genuine parent
+wait4 returned the matching PID and copied normal-exit status 10752
+(42 << 8) into PID 1 user memory: first PID 21 at 0x11008, then PID 22 at
+0x1100c. The parent validated each status before choosing its response.
+
+Guest-generated responses were `pong\n`, `unknown command\n`, two instances
+of `child exited: 42\n`, and `quit acknowledged\n`, plus the launcher prompts.
+Every response was tied to the right PID 1 write syscall and UART0 TX MMIO;
+the UART console's line endings were also checked. After quit, PID 1's genuine
+getpid and sched_yield returned and PID 1 remained alive in U-mode.
+
+11. Retirement, trap, timer, PLIC, and scheduler accounting
+----------------------------------------------------------
+Debug and Release produced byte-identical architectural evidence across all
+32 files. Each final launcher run stopped at 89,166,222 post-handoff retired
+instructions: U 1,243; S 84,802,713; M 4,362,266. The harness made 89,178,740
+step calls and recorded 12,421 trap transitions, 4,059 interrupt transitions,
+4,249 SBI calls, 1,920 machine timer interrupts, 1,915 supervisor timer
+interrupts, 224 external interrupts, and 512 task-switch records. There were
+2,203 SRET, 10,218 MRET, five COW store page faults, and no dropped trap events,
+unmatched returns, privilege mismatches, or uncertain lifetimes. PLIC claim
+and completion counts matched. No host architectural fault, terminal panic,
+or host SBI provider was present.
+
+The production page-walk audit, separate page-table/COW evidence, PMP and
+privilege checks, clone return paths, Linux ELF loading, child exits, wait4
+results, and parent return paths all passed. No emulator correction was
+necessary. Early diagnostic Release runs exposed observer issues around Linux
+task_struct reuse, the exec ECALL label, two empty UART polls, and Linux's
+intermediate-task return to a blocked waiter. The observer and bounded stop
+condition were corrected; final authentic runs passed in both configurations.
+
+12. Build and regression results
+--------------------------------
+The configured inventory contained 59 registered CTests. The requested list
+of 35 build targets compiled successfully in Debug and Release. The focused
+36-test selection (the preserved 31-test base plus UART overrun, authentic
+TTY robustness and its fixture, and the command-launcher fixture and observer
+tests) passed 36/36 in both configurations:
+
+  Debug:   36/36, total 3,674.65 seconds; TTY test 3,250.16 seconds.
+  Release: 36/36, total 1,982.23 seconds; TTY test 1,794.52 seconds.
+
+The authentic RISCV-32 launcher integration also passed separately:
+
+  Debug:   1/1, 6,073.05 seconds.
+  Release: 1/1, 1,681.97 seconds.
+
+The direct test_ia64_acpi, test_ia64_interrupt_controller, and
+test_ia64_processor_interrupt_block binaries each passed in Debug and Release
+(3/3 per configuration). EFI memory-map and IA64 SAL tests passed within the
+focused CTest selection. These selected results do not claim that the full
+59-test CTest inventory ran. `git diff --check` passed. No QEMU was used.
+
+13. Historical evidence preservation
+------------------------------------
+The pre/post preservation comparison verified all 1,845 historical evidence
+file hashes, lengths, and timestamps and all 8,247 historical directories.
+It also verified the RISCV-31 read-only snapshot (1,020 files and 1,377
+directories), the pinned Linux/OpenSBI inputs, and the qualified RISCV-29 child
+ELF. There are no unexpected changes, missing historical files, or pinned
+input failures; `preserved` is true.
+
+The manifests, comparison, build logs, CTest logs, run summaries, fixtures,
+console, and detailed Debug/Release evidence are under:
+  E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv32-artifacts
+
+14. Local commits and next phase
+--------------------------------
+The implementation, tests, fixture, and phase-marker commit is:
+  44f6639f6bcf22a7305e2a39202477e6d4c44c46
+The report and decoder-status addendum are committed in a following local
+documentation-only commit. The branch remains RISCV; nothing was pushed.
+
+`.phase-riscv` now records last_completed=RISCV-32 and next_expected=RISCV-33.
+Recommended RISCV-33 scope: add a separately bounded, evidence-based
+signal-interrupted canonical read case only if the existing guest and kernel
+paths can exercise it without adding a signal-delivery implementation. Keep
+the command launcher bounded and avoid expanding it into a shell.

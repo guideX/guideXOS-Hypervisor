@@ -1088,3 +1088,21 @@ Validation and next target:
   phase-specific controls, and the authentic Linux TTY integration. The
   evidence is documented in phase-riscv-31-report.txt and stored under
   E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv31-artifacts.
+
+--- Phase RISCV-32: UART-driven Linux process launch ---
+
+- The existing RV64 instruction set and decoder coverage did not change. A
+  bounded authentic Linux launcher used the unchanged platform, real
+  canonical N_TTY input, clone(SIGCHLD), execve, child ELF execution, exit(42),
+  and wait4 to demonstrate two UART-triggered child lifecycles.
+- Debug and Release stopped at the same 89,166,222 post-handoff retires and
+  matched byte-for-byte across 32 architectural evidence files. All 35
+  requested build targets, the 36-test focused selection, and the separate
+  authentic launcher integration passed in both configurations. The three
+  direct IA-64 regressions passed in Debug and Release.
+- The historical audit preserved 1,845 evidence file hashes and 8,247
+  directories, plus the RISCV-31 read-only snapshot. No decoder, production
+  CPU, MMU, PMP, UART, PLIC, Linux, OpenSBI, or IA-64 implementation source
+  changed. No QEMU run was made.
+- Full results are in phase-riscv-32-report.txt and under
+  E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv32-artifacts.
