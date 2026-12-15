@@ -1552,6 +1552,44 @@ add_test(NAME RiscVLinuxTtyRobustnessFixtureContractTests
                  ${RISCV_LINUX_TTY_INPUT_DIR}/initramfs.cpio
                  ${RISCV_LINUX_TTY_INPUT_DIR}/initramfs-manifest.json)
 
+# RISCV-32 connects the accepted canonical TTY path to repeated authentic
+# Linux clone/execve/wait4 lifecycles using a separate two-ELF initramfs.
+set(RISCV_LINUX_COMMAND_INPUT_DIR
+    "${GUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT}/inputs"
+    CACHE PATH "Path to the reproducibly generated RISCV-32 command fixture")
+add_executable(test_riscv_linux_command_launcher
+    tests/test_riscv_linux_process_lifecycle.cpp
+    src/riscv/riscv_initramfs_contract.cpp
+    ${RISCV_LINUX_TEST_SOURCES})
+target_compile_definitions(test_riscv_linux_command_launcher
+    PRIVATE RISCV32_COMMAND_LAUNCHER=1 RISCV_LINUX_STARTUP_CONTINUATION=1
+            RISCV_LINUX_CONSOLE_CONTINUATION=1)
+target_link_libraries(test_riscv_linux_command_launcher PRIVATE bcrypt)
+add_test(NAME RiscVLinuxCommandLauncherTests
+         COMMAND test_riscv_linux_command_launcher
+                 ${RISCV_OPENSBI_FW_BIN_COPY}
+                 ${RISCV_OPENSBI_FW_ELF_COPY}
+                 ${RISCV_LINUX_IMAGE_PATH}
+                 ${RISCV_LINUX_MANIFEST_COPY}
+                 ${RISCV_LINUX_CONFIG_PATH}
+                 ${RISCV_LINUX_VMLINUX_PATH}
+                 ${RISCV_LINUX_COMMAND_INPUT_DIR}/initramfs.cpio
+                 ${RISCV_LINUX_COMMAND_INPUT_DIR}/init.elf
+                 ${RISCV_LINUX_COMMAND_INPUT_DIR}/platform-initramfs.dtb
+                 "${GUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT}/RISCV32/$<CONFIG>")
+add_test(NAME RiscVLinuxCommandLauncherFixtureContractTests
+         COMMAND Python3::Interpreter
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/riscv_linux_command_launcher/test_fixture_contract.py
+                 ${RISCV_LINUX_COMMAND_INPUT_DIR}/init.elf
+                 ${RISCV_LINUX_COMMAND_INPUT_DIR}/child.elf
+                 ${RISCV_LINUX_COMMAND_INPUT_DIR}/initramfs.cpio
+                 ${RISCV_LINUX_COMMAND_INPUT_DIR}/initramfs-manifest.json
+                 "${GUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT}/temporary/fixture-contract-$<CONFIG>")
+add_executable(test_riscv_linux_command_launcher_observer
+    tests/test_riscv_linux_command_launcher_observer.cpp)
+add_test(NAME RiscVLinuxCommandLauncherObserverTests
+         COMMAND test_riscv_linux_command_launcher_observer)
+
 foreach(riscv18_target IN ITEMS test_riscv_linux_image_loader
                                 test_riscv_linux_image_entry
                                 test_riscv_linux_startup_continuation
@@ -1572,6 +1610,14 @@ if(MSVC)
     target_compile_options(test_riscv_linux_tty_robustness PRIVATE /W4)
 else()
     target_compile_options(test_riscv_linux_tty_robustness PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+if(MSVC)
+    target_compile_options(test_riscv_linux_command_launcher PRIVATE /W4)
+    target_compile_options(test_riscv_linux_command_launcher_observer PRIVATE /W4)
+else()
+    target_compile_options(test_riscv_linux_command_launcher PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(test_riscv_linux_command_launcher_observer PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 if(MSVC)

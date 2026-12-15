@@ -4,6 +4,11 @@
 
 #include "riscv/riscv_initramfs_contract.h"
 
+#if defined(RISCV32_COMMAND_LAUNCHER)
+#define RISCV28_EXECVE 1
+#include "riscv_linux_command_launcher_observer.h"
+#endif
+
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -12,7 +17,21 @@
 namespace {
 
 constexpr uint64_t kInitramfsAddress = 0x81400000ULL;
-#if defined(RISCV29_REPEAT)
+#if defined(RISCV32_COMMAND_LAUNCHER)
+constexpr uint64_t kRetirementCeiling = 125000000ULL;
+constexpr uint64_t kStepCeiling = 140000000ULL;
+constexpr uint64_t kChildExitCode = 42;
+constexpr uint64_t kSecondChildExitCode = 42;
+constexpr char kPhaseName[] = "RISCV-32";
+constexpr char kArtifactPrefix[] = "riscv32-";
+constexpr char kParentMarker[] = "guideXOS RISCV-32: launcher ready\n";
+constexpr char kPreExecMarker[] = "guideXOS RISCV-32: child before exec\n";
+constexpr char kExecMarker[] = "guideXOS RISCV-29: first child ELF executed\n";
+constexpr char kParentSuccessMarker[] = "child exited: 42\n";
+constexpr char kExecPath[] = "/bin/child";
+constexpr char kExecArgument[] = "execve-riscv29";
+constexpr char kExecEnvironment[] = "GUIDEXOS_RISCV29=present";
+#elif defined(RISCV29_REPEAT)
 constexpr uint64_t kRetirementCeiling = 120000000ULL;
 constexpr uint64_t kStepCeiling = 130000000ULL;
 constexpr uint64_t kChildExitCode = 42;
@@ -128,6 +147,7 @@ struct SyscallEvent {
     uint64_t callerSp = 0;
     uint64_t callerTp = 0;
     uint64_t callerSatp = 0;
+    size_t commandReadEventIndex = SIZE_MAX;
 };
 
 struct TaskEvidence {
@@ -207,6 +227,7 @@ struct TaskSwitchEvent {
     uint64_t returnPc = 0;
     bool returned = false;
     bool whileParentWait4Active = false;
+    bool parentWait4ActiveOnResume = false;
     bool childWasStillAlive = false;
 };
 
@@ -259,6 +280,101 @@ struct TlbEvent {
     uint64_t taskPointer = 0;
     uint64_t satp = 0;
 };
+
+#if defined(RISCV32_COMMAND_LAUNCHER)
+struct CommandInputPlan {
+    std::string name;
+    std::string bytes;
+    size_t releaseAfterReadReturns = 0;
+    size_t pauseAfterBytes = SIZE_MAX;
+};
+
+struct CommandReadExpectation {
+    std::string name;
+    std::string expectedBuffer;
+    std::string expectedResponse;
+    std::string parserSymbol;
+    uint64_t launchOrdinal = 0;
+    size_t inputBatch = 0;
+    uint64_t syscallIndex = UINT64_MAX;
+    uint64_t ecallPc = 0;
+    uint64_t returnPc = 0;
+    uint64_t returnValue = UINT64_MAX;
+    uint64_t returnedRetired = 0;
+    uint64_t parserPc = 0;
+    uint64_t parserRetired = 0;
+    uint64_t responseSyscallIndex = UINT64_MAX;
+    uint64_t responseEcallPc = 0;
+    uint64_t responseRetired = 0;
+    uint64_t cloneSyscallIndex = UINT64_MAX;
+    uint64_t cloneEcallPc = 0;
+    uint64_t cloneRetired = 0;
+    uint64_t clonePid = UINT64_MAX;
+    uint64_t childTaskPointer = 0;
+    uint64_t cloneCallsBefore = 0;
+    uint64_t cloneCallsAfter = 0;
+    std::string actualBuffer;
+    std::string actualResponse;
+    std::string transmittedResponse;
+    bool parserObserved = false;
+    bool readDispatchObserved = false;
+    bool nttyReadObserved = false;
+    bool scheduleObserved = false;
+    bool wfiObserved = false;
+    bool bufferExact = false;
+    bool sentinelUnchanged = false;
+    bool responseProvenanceValid = false;
+    bool cloneAssociated = false;
+    bool noClone = false;
+};
+
+struct CommandRxEvent {
+    uint64_t sequence = 0;
+    size_t batchIndex = 0;
+    size_t byteIndex = 0;
+    uint8_t byte = 0;
+    uint64_t retired = 0;
+    uint64_t stepCalls = 0;
+    uint64_t pc = 0;
+    PrivilegeMode privilege = PrivilegeMode::Machine;
+    bool readyBefore = false;
+    bool accepted = false;
+    bool readyAfter = false;
+    bool overrunAfter = false;
+    bool plicAssertedAfter = false;
+    bool plicPendingAfter = false;
+    bool receiverConsumed = false;
+    uint64_t consumeRetired = 0;
+    uint64_t injectionMmioSequence = 0;
+    uint64_t receiveMmioSequence = 0;
+};
+
+std::vector<CommandInputPlan> MakeCommandInputPlan() {
+    return {
+        {"ping", "ping\n", 0, SIZE_MAX},
+        {"partial-run", "run\n", 1, 3},
+        {"unknown", "unknown\n", 2, SIZE_MAX},
+        {"overlong-run-prefix", std::string("run") + std::string(67, 'x') + "\n",
+            3, SIZE_MAX},
+        {"second-run", "run\n", 5, SIZE_MAX},
+        {"quit", "quit\n", 6, SIZE_MAX},
+    };
+}
+
+std::vector<CommandReadExpectation> MakeCommandReadExpectations() {
+    const std::string overlong = std::string("run") + std::string(67, 'x') + "\n";
+    return {
+        {"ping", "ping\n", "pong\n", "riscv32_command_ping", 0, 0},
+        {"partial-run", "run\n", "child exited: 42\n", "riscv32_command_run", 1, 1},
+        {"unknown", "unknown\n", "unknown command\n", "riscv32_command_unknown", 0, 2},
+        {"overlong-prefix", overlong.substr(0, 64), "", "", 0, 3},
+        {"overlong-suffix", overlong.substr(64), "unknown command\n",
+            "riscv32_command_unknown", 0, 3},
+        {"second-run", "run\n", "child exited: 42\n", "riscv32_command_run", 2, 4},
+        {"quit", "quit\n", "quit acknowledged\n", "riscv32_command_quit", 0, 5},
+    };
+}
+#endif
 
 struct PrehistoryEvent {
     uint64_t pc = 0;
@@ -480,7 +596,12 @@ std::string SyscallsJson(const std::vector<SyscallEvent>& calls,
         out << "    {\"number\":" << call.number
             << ",\"taskPointer\":" << JsonQuote(Hex(call.taskPointer))
             << ",\"pid\":";
-        const uint64_t pid = TaskPid(tasks, call.taskPointer);
+        const uint64_t pid =
+#if defined(RISCV32_COMMAND_LAUNCHER)
+            call.callerPid;
+#else
+            TaskPid(tasks, call.taskPointer);
+#endif
         if (pid == UINT64_MAX) out << "null";
         else out << pid;
         out << ",\"ecallPc\":" << JsonQuote(Hex(call.ecallPc))
@@ -619,6 +740,8 @@ std::string SwitchesJson(const std::vector<TaskSwitchEvent>& switches,
             << ",\"nextPriorUserPc\":" << JsonQuote(Hex(item.nextPriorUserPc))
             << ",\"whileParentWait4Active\":"
             << (item.whileParentWait4Active ? "true" : "false")
+            << ",\"parentWait4ActiveOnResume\":"
+            << (item.parentWait4ActiveOnResume ? "true" : "false")
             << ",\"childWasStillAlive\":"
             << (item.childWasStillAlive ? "true" : "false") << "}"
             << (index + 1 == switches.size() ? "\n" : ",\n");
@@ -771,7 +894,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         "initramfs-manifest.json";
     const std::string fixtureManifest = AsString(ReadFile(fixtureManifestPath.string()));
     const std::string archiveHash = JsonString(fixtureManifest, "archiveSha256");
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
     const std::string elfHash = JsonString(fixtureManifest, "parentElfSha256");
 #else
     const std::string elfHash = JsonString(fixtureManifest, "sha256");
@@ -810,7 +933,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
            Sha256(independentElf) == Upper(elfHash) &&
            JsonString(fixtureManifest, "phase") == kPhaseName,
            "pinned kernel symbols and independent phase ELF/archive manifest validate");
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
     Expect(fixtureManifest.find("\"execvePath\": \"/bin/child\"") != std::string::npos &&
            fixtureManifest.find("\"waitStatus\": 10752") != std::string::npos,
            "fixture manifest selects authentic execve and child exit status 42");
@@ -861,7 +984,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         archivePlan.plan.entries.end(), [](const RiscvNewcEntry& entry) {
             return entry.name == "bin/child";
         });
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
     const auto childSymbols = archiveChild == archivePlan.plan.entries.end()
         ? std::map<std::string, uint64_t>{}
         : ParseElfSymbolTable(archiveChild->data);
@@ -872,21 +995,53 @@ std::string RunProcessLifecycle(int argc, char** argv) {
     Expect(archivePlan.ok() && archiveElfMatches && archivePlan.plan.elfEntry == 0x10000 &&
            archiveChildMatches,
            "deterministic newc contains distinct static /init and /bin/child RV64 ELFs");
-#if defined(RISCV29_REPEAT)
+#if defined(RISCV32_COMMAND_LAUNCHER)
+    Expect(childSymbols.contains("riscv29_child_exit_ecall") &&
+           childSymbols.contains("riscv29_child_argv_validated"),
+           "second ELF retains the repeatable RISCV-29 child proof sites");
+#elif defined(RISCV29_REPEAT)
     Expect(childSymbols.contains("riscv29_child_exit_ecall"),
+           "second ELF exposes its independent child-exit instruction site");
 #else
     Expect(childSymbols.contains("riscv28_child_exit_ecall"),
-#endif
            "second ELF exposes its independent child-exit instruction site");
+#endif
 #else
     const std::map<std::string, uint64_t> childSymbols{};
     const bool archiveChildMatches = archiveChild == archivePlan.plan.entries.end();
     Expect(archivePlan.ok() && archiveElfMatches && archivePlan.plan.elfEntry == 0x10000,
            "deterministic newc contains the independently built static ELF /init");
 #endif
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
     const bool lifecycleSymbolsValid =
-#if defined(RISCV29_REPEAT)
+#if defined(RISCV32_COMMAND_LAUNCHER)
+        userSymbols.contains("riscv28_clone_ecall") &&
+        userSymbols.contains("riscv28_clone_resume") &&
+        userSymbols.contains("riscv28_child_cow_store") &&
+        userSymbols.contains("riscv28_child_cow_verify") &&
+        userSymbols.contains("riscv28_parent_cow_check") &&
+        userSymbols.contains("riscv28_wait4_ecall") &&
+        userSymbols.contains("riscv28_wait4_resume") &&
+        userSymbols.contains("riscv28_execve_ecall") &&
+        userSymbols.contains("riscv32_read_ecall") &&
+        userSymbols.contains("riscv32_read_resume") &&
+        userSymbols.contains("riscv32_command_ping") &&
+        userSymbols.contains("riscv32_command_run") &&
+        userSymbols.contains("riscv32_command_unknown") &&
+        userSymbols.contains("riscv32_command_quit") &&
+        userSymbols.contains("riscv32_clone_second_ecall") &&
+        userSymbols.contains("riscv32_clone_second_resume") &&
+        userSymbols.contains("riscv32_execve_second_ecall") &&
+        userSymbols.contains("riscv32_wait_second_ecall") &&
+        userSymbols.contains("riscv32_wait_second_resume") &&
+        userSymbols.contains("riscv32_nochild_wait_ecall") &&
+        userSymbols.contains("riscv32_first_wait_status_validated") &&
+        userSymbols.contains("riscv32_second_wait_status_validated") &&
+        userSymbols.contains("command_buffer") &&
+        userSymbols.contains("command_buffer_sentinel") &&
+        userSymbols.contains("cow_value") && userSymbols.contains("wait_status") &&
+        userSymbols.contains("wait_status_second");
+#elif defined(RISCV29_REPEAT)
         userSymbols.contains("riscv29_clone_first_ecall") &&
         userSymbols.contains("riscv29_clone_first_resume") &&
         userSymbols.contains("riscv29_clone_second_ecall") &&
@@ -937,7 +1092,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
     }
 
     WriteText(ArtifactPath(artifactDir, "initramfs-manifest.json"), fixtureManifest);
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
     const std::filesystem::path fixtureInputDir =
         std::filesystem::path(argv[7]).parent_path();
     WriteText(ArtifactPath(artifactDir, "parent-elf.json"),
@@ -1010,7 +1165,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         "early_init_dt_scan_nodes", "reserve_initrd_mem", "populate_rootfs",
         "unpack_to_rootfs", "kernel_execve", "start_thread", "do_trap_ecall_u",
         "__riscv_sys_getpid", "__riscv_sys_getppid", "__riscv_sys_openat",
-        "__riscv_sys_write", "__riscv_sys_sched_yield", "__riscv_sys_clone",
+        "__riscv_sys_read", "__riscv_sys_write", "__riscv_sys_sched_yield", "__riscv_sys_clone",
         "__riscv_sys_execve", "do_execve", "bprm_execve", "exec_binprm",
         "load_elf_binary", "begin_new_exec", "elf_map", "setup_arg_pages",
         "__riscv_sys_wait4", "__riscv_sys_exit", "kernel_clone", "copy_process",
@@ -1018,7 +1173,8 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         "__schedule", "context_switch", "__switch_to", "do_page_fault",
         "handle_mm_fault", "do_wp_page", "flush_tlb_page", "flush_tlb_mm",
         "do_wait", "kernel_wait4", "wait_consider_task", "do_exit",
-        "exit_notify", "release_task",
+        "exit_notify", "release_task", "n_tty_read", "n_tty_receive_buf_common",
+        "tty_flip_buffer_push",
 #if defined(RISCV29_REPEAT)
         "do_execveat_common", "do_open_execat", "filename_lookup",
         "path_lookupat", "lookup_fast", "lookup_slow", "kern_path",
@@ -1038,7 +1194,31 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         (archivePlan.plan.endExclusive + 0xFFFULL) & ~0xFFFULL;
     const uint64_t expectedInitrdReservationSize =
         expectedInitrdReservationEnd - expectedInitrdReservationStart;
-#if defined(RISCV29_REPEAT)
+#if defined(RISCV32_COMMAND_LAUNCHER)
+    const uint64_t cloneEcallPc = userSymbols.at("riscv28_clone_ecall");
+    const uint64_t cloneResumePc = userSymbols.at("riscv28_clone_resume");
+    const uint64_t secondCloneEcallPc = userSymbols.at("riscv32_clone_second_ecall");
+    const uint64_t secondCloneResumePc = userSymbols.at("riscv32_clone_second_resume");
+    const uint64_t childCowStorePc = userSymbols.at("riscv28_child_cow_store");
+    const uint64_t childCowVerifyPc = userSymbols.at("riscv28_child_cow_verify");
+    const uint64_t parentCowCheckPc = userSymbols.at("riscv28_parent_cow_check");
+    const uint64_t wait4EcallPc = userSymbols.at("riscv28_wait4_ecall");
+    const uint64_t wait4ResumePc = userSymbols.at("riscv28_wait4_resume");
+    const uint64_t secondWait4EcallPc = userSymbols.at("riscv32_wait_second_ecall");
+    const uint64_t secondWait4ResumePc = userSymbols.at("riscv32_wait_second_resume");
+    const uint64_t execveEcallPc = userSymbols.at("riscv28_execve_ecall");
+    const uint64_t secondExecveEcallPc = userSymbols.at("riscv32_execve_second_ecall");
+    const uint64_t childImageEntry = Le64(archiveChild->data, 24);
+    const uint64_t childArgvValidatedPc = childSymbols.at("riscv29_child_argv_validated");
+    const uint64_t childExitEcallPc = childSymbols.at("riscv29_child_exit_ecall");
+    const uint64_t secondChildExitEcallPc = childExitEcallPc;
+    const uint64_t secondWaitStatusVa = userSymbols.at("wait_status_second");
+    const uint64_t noChildWaitEcallPc = userSymbols.at("riscv32_nochild_wait_ecall");
+    const uint64_t readEcallPc = userSymbols.at("riscv32_read_ecall");
+    const uint64_t readResumePc = userSymbols.at("riscv32_read_resume");
+    const uint64_t readBufferVa = userSymbols.at("command_buffer");
+    const uint64_t readBufferSentinelVa = userSymbols.at("command_buffer_sentinel");
+#elif defined(RISCV29_REPEAT)
     const uint64_t cloneEcallPc = userSymbols.at("riscv29_clone_first_ecall");
     const uint64_t cloneResumePc = userSymbols.at("riscv29_clone_first_resume");
     const uint64_t secondCloneEcallPc = userSymbols.at("riscv29_clone_second_ecall");
@@ -1101,6 +1281,54 @@ std::string RunProcessLifecycle(int argc, char** argv) {
 #endif
 
     std::vector<SyscallEvent> syscalls;
+#if defined(RISCV32_COMMAND_LAUNCHER)
+    const std::vector<CommandInputPlan> r32InputPlan = MakeCommandInputPlan();
+    std::vector<CommandReadExpectation> r32ReadEvents = MakeCommandReadExpectations();
+    std::vector<CommandRxEvent> r32RxEvents;
+    size_t r32ReadCallsStarted = 0;
+    size_t r32ReadCallsReturned = 0;
+    size_t r32ActiveReadEvent = SIZE_MAX;
+    size_t r32NextInputBatch = 0;
+    size_t r32BatchByteIndex = 0;
+    size_t r32InFlightRxEvent = SIZE_MAX;
+    size_t r32LastParserReadEvent = SIZE_MAX;
+    size_t r32MmioSequence = cpu.machineMmioEventSequence();
+    uint64_t r32RxAccepted = 0;
+    uint64_t r32RxRejected = 0;
+    uint64_t r32RxRegisterReads = 0;
+    uint64_t r32PlicClaims = 0;
+    uint64_t r32PlicCompletions = 0;
+    uint64_t r32SupervisorExternalIrqs = 0;
+    uint64_t r32TimerInterrupts = 0;
+    uint64_t r32SchedulerEntries = 0;
+    uint64_t r32NttyReceiveCalls = 0;
+    uint64_t r32TtyFlipBufferPushCalls = 0;
+    uint64_t r32CloneCallCount = 0;
+    uint64_t r32ReadEcallCount = 0;
+    uint64_t r32PlicEvents = 0;
+    uint64_t r32ConsoleBytes = 0;
+    bool r32WaitingForRead = false;
+    bool r32CurrentReadDispatchObserved = false;
+    bool r32CurrentNttyReadObserved = false;
+    bool r32CurrentScheduleObserved = false;
+    bool r32PartialPrefixWaitObserved = false;
+    bool r32PartialPrefixUnprocessed = false;
+    bool r32NoChildBeforeCompleteRun = true;
+    bool r32NoUnexpectedClones = true;
+    bool r32QuitAcknowledged = false;
+    uint64_t r32FirstRunInputRetired = 0;
+    uint64_t r32FirstRunParserRetired = 0;
+    uint64_t r32FirstCloneRetired = 0;
+    uint64_t r32SecondRunParserRetired = 0;
+    uint64_t r32SecondCloneRetired = 0;
+    uint64_t r32SecondWaitStatus = 0;
+    bool r32SecondWaitStatusRead = false;
+    bool r32FirstStatusBranchObserved = false;
+    bool r32SecondStatusBranchObserved = false;
+    uint64_t r32FirstStatusBranchRetired = 0;
+    uint64_t r32SecondStatusBranchRetired = 0;
+    bool r32ParentAliveAfterQuit = false;
+#endif
     std::unordered_map<uint64_t, size_t> activeSyscallByTask;
     std::unordered_map<uint64_t, TaskEvidence> tasks;
     std::unordered_map<uint64_t, uint64_t> lastUserPcByTask;
@@ -1132,6 +1360,9 @@ std::string RunProcessLifecycle(int argc, char** argv) {
     uint64_t parentTaskPointer = 0;
     uint64_t childTaskPointer = 0;
     uint64_t secondChildTaskPointer = 0;
+#if defined(RISCV32_COMMAND_LAUNCHER)
+    std::vector<TaskEvidence> r32ReapedChildEvidence;
+#endif
     uint64_t cloneChildResumeValue = UINT64_MAX;
     uint64_t secondCloneChildResumeValue = UINT64_MAX;
     uint64_t firstUserPc = 0;
@@ -1183,6 +1414,14 @@ std::string RunProcessLifecycle(int argc, char** argv) {
     bool postExecArgvValidatedObserved = false;
     bool postExecArgvNullTerminated = false;
     bool postExecEnvpNullTerminated = false;
+#if defined(RISCV32_COMMAND_LAUNCHER)
+    uint64_t r32SecondPostExecArgc = UINT64_MAX;
+    bool r32SecondPostExecArgvValidated = false;
+    bool r32SecondPostExecArgvNullTerminated = false;
+    bool r32SecondPostExecEnvpNullTerminated = false;
+    std::vector<std::string> r32SecondPostExecArgv;
+    std::vector<std::string> r32SecondPostExecEnvp;
+#endif
     bool oldImageResumeAfterExec = false;
     std::vector<UserInstructionEvent> userInstructionTrace;
     std::vector<Sv39WalkLevel> firstUserCodeWalk;
@@ -1277,6 +1516,35 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         if (taskInserted) task.taskPointer = taskPointer;
 
         if (before == PrivilegeMode::User) {
+#if defined(RISCV32_COMMAND_LAUNCHER)
+            if (taskPointer == parentTaskPointer && r32ReadCallsReturned != 0) {
+                const size_t eventIndex = r32ReadCallsReturned - 1;
+                if (eventIndex < r32ReadEvents.size()) {
+                    auto& readEvent = r32ReadEvents[eventIndex];
+                    if (readEvent.parserSymbol.size() != 0 &&
+                        userSymbols.contains(readEvent.parserSymbol) &&
+                        pc == userSymbols.at(readEvent.parserSymbol)) {
+                        readEvent.parserPc = pc;
+                        readEvent.parserRetired = retired;
+                        readEvent.parserObserved = true;
+                        readEvent.cloneCallsBefore = r32CloneCallCount;
+                        r32LastParserReadEvent = eventIndex;
+                        if (readEvent.launchOrdinal == 1)
+                            r32FirstRunParserRetired = retired;
+                        if (readEvent.launchOrdinal == 2)
+                            r32SecondRunParserRetired = retired;
+                    }
+                    if (pc == userSymbols.at("riscv32_first_wait_status_validated")) {
+                        r32FirstStatusBranchObserved = true;
+                        r32FirstStatusBranchRetired = retired;
+                    }
+                    if (pc == userSymbols.at("riscv32_second_wait_status_validated")) {
+                        r32SecondStatusBranchObserved = true;
+                        r32SecondStatusBranchRetired = retired;
+                    }
+                }
+            }
+#endif
             if (!task.firstUserCaptured) {
                 task.firstUserCaptured = true;
                 task.firstUserPc = pc;
@@ -1304,12 +1572,27 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                     childTaskPointer = taskPointer;
                     cloneChildResumeValue = a0;
                     task.cloneReturnZero = true;
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                    if (!r32ReadEvents.empty() &&
+                        r32ReadEvents[1].cloneAssociated)
+                        r32ReadEvents[1].childTaskPointer = taskPointer;
+#endif
                 }
 #if defined(RISCV29_REPEAT)
                 if (pc == secondCloneResumePc && a0 == 0) {
                     secondChildTaskPointer = taskPointer;
                     secondCloneChildResumeValue = a0;
                     task.cloneReturnZero = true;
+                }
+#endif
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                if (pc == secondCloneResumePc && a0 == 0) {
+                    secondChildTaskPointer = taskPointer;
+                    secondCloneChildResumeValue = a0;
+                    task.cloneReturnZero = true;
+                    if (r32ReadEvents.size() > 5 &&
+                        r32ReadEvents[5].cloneAssociated)
+                        r32ReadEvents[5].childTaskPointer = taskPointer;
                 }
 #endif
             }
@@ -1372,6 +1655,30 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                 lifecycleEvidenceChanged = true;
             }
 #endif
+#if defined(RISCV32_COMMAND_LAUNCHER)
+            if (taskPointer == parentTaskPointer && pc == secondWait4ResumePc) {
+                parentSecondWaitStatus = ReadUserU32(cpu, secondWaitStatusVa,
+                                                      secondWaitStatusRead);
+                r32SecondWaitStatus = parentSecondWaitStatus;
+                r32SecondWaitStatusRead = secondWaitStatusRead;
+            }
+            if (pc == cloneEcallPc && r32FirstCloneRetired == 0) {
+                r32FirstCloneRetired = retired;
+                r32NoChildBeforeCompleteRun = r32FirstRunInputRetired != 0 &&
+                    r32FirstRunParserRetired > r32FirstRunInputRetired &&
+                    childTaskPointer == 0 && secondChildTaskPointer == 0 &&
+                    r32CloneCallCount == 0;
+            }
+            if (pc == secondCloneEcallPc && r32SecondCloneRetired == 0)
+                r32SecondCloneRetired = retired;
+#endif
+#if defined(RISCV32_COMMAND_LAUNCHER)
+            if (pc == secondCloneResumePc && a0 > 0) {
+                cloneTaskPointer = taskPointer;
+                parentTaskPointer = taskPointer;
+                task.cloneReturnPositive = true;
+            }
+#endif
             if (taskPointer == firstUserTaskPointer && firstUserPc != 0 &&
                 pc == firstUserPc) {
                 if (firstUserCodeEntryAttempts > 0 &&
@@ -1386,7 +1693,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                 }
                 ++firstUserCodeEntryAttempts;
             }
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
             if (taskPointer == childTaskPointer && pc == childImageEntry &&
                 task.postExecFirstPc == 0) {
                 task.postExecFirstPc = pc;
@@ -1408,8 +1715,46 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                     task.postExecStackWalk = CapturePageWalk(cpu,
                                                              task.postExecFirstSp);
             }
+#if defined(RISCV32_COMMAND_LAUNCHER)
+            if (taskPointer == secondChildTaskPointer &&
+                secondChildTaskPointer != childTaskPointer && pc == childImageEntry &&
+                task.postExecFirstPc == 0) {
+                task.postExecFirstPc = pc;
+                task.postExecTaskPointer = taskPointer;
+                task.postExecFirstSp = cpu.readGR(2);
+                task.postExecFirstTp = cpu.readGR(4);
+                task.postExecFirstSatp = CsrOrZero(cpu, 0x180);
+                const auto translation = cpu.mmu()->inspectTranslationReadOnly(
+                    pc, 4, AccessType::Fetch, before, false);
+                task.postExecFirstTranslationOk = translation.ok;
+                task.postExecCodePhysical = translation.ok ? translation.paddr : 0;
+                task.postExecCodeWalk = CapturePageWalk(cpu, pc);
+                const RootPteAudit rootAudit = CaptureRootPteAudit(cpu, pc);
+                task.postExecRootPteAddress = rootAudit.pteAddress;
+                task.postExecRootPte = rootAudit.pte;
+                task.postExecRootPteReadable = rootAudit.readable;
+                if (task.postExecFirstSp != 0)
+                    task.postExecStackWalk = CapturePageWalk(cpu, task.postExecFirstSp);
+            }
+#endif
             if (taskPointer == childTaskPointer && pc == childImageEntry &&
                 task.postExecFirstPc != 0) {
+                if (task.postExecEntryAttempts > 0 &&
+                    !task.postExecRetryTranslationCaptured) {
+                    const auto retryTranslation = cpu.mmu()->inspectTranslationReadOnly(
+                        pc, 4, AccessType::Fetch, before, false);
+                    task.postExecRetryTranslationCaptured = true;
+                    task.postExecRetryTranslationOk = retryTranslation.ok;
+                    task.postExecRetryPhysical = retryTranslation.ok
+                        ? retryTranslation.paddr : 0;
+                    task.postExecRetryCodeWalk = CapturePageWalk(cpu, pc);
+                }
+                ++task.postExecEntryAttempts;
+            }
+            if (taskPointer == secondChildTaskPointer &&
+                secondChildTaskPointer != childTaskPointer &&
+                task.postExecFirstPc != 0 &&
+                pc == childImageEntry) {
                 if (task.postExecEntryAttempts > 0 &&
                     !task.postExecRetryTranslationCaptured) {
                     const auto retryTranslation = cpu.mmu()->inspectTranslationReadOnly(
@@ -1464,6 +1809,29 @@ std::string RunProcessLifecycle(int argc, char** argv) {
             if (taskPointer == childTaskPointer && task.postExecFirstPc != 0 &&
                 pc == execveOldResumePc)
                 oldImageResumeAfterExec = true;
+#if defined(RISCV32_COMMAND_LAUNCHER)
+            if (taskPointer == secondChildTaskPointer &&
+                task.postExecFirstPc != 0 && pc == childArgvValidatedPc &&
+                !r32SecondPostExecArgvValidated) {
+                r32SecondPostExecArgvValidated = true;
+                bool argcReadable = false;
+                r32SecondPostExecArgc = ReadUserU64(cpu, task.postExecFirstSp,
+                                                    argcReadable);
+                if (argcReadable && r32SecondPostExecArgc <= 8 &&
+                    task.postExecFirstSp <= UINT64_MAX -
+                        (r32SecondPostExecArgc + 2U) * 8U) {
+                    const uint64_t argvAddress = task.postExecFirstSp + 8U;
+                    const uint64_t envpAddress = task.postExecFirstSp +
+                        (r32SecondPostExecArgc + 2U) * 8U;
+                    r32SecondPostExecArgv = ReadUserStringVector(cpu, argvAddress,
+                        r32SecondPostExecArgvNullTerminated);
+                    r32SecondPostExecEnvp = ReadUserStringVector(cpu, envpAddress,
+                        r32SecondPostExecEnvpNullTerminated);
+                    task.postExecStackReadable = r32SecondPostExecArgvNullTerminated &&
+                        r32SecondPostExecEnvpNullTerminated;
+                }
+            }
+#endif
 #endif
             if (pc == cloneEcallPc) {
                 bool readable = false;
@@ -1515,6 +1883,31 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                         currentTaskPointer = taskPointer;
                         if (parentTaskPointer == 0) parentTaskPointer = taskPointer;
                     }
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                    if (name == "n_tty_receive_buf_common") ++r32NttyReceiveCalls;
+                    if (name == "tty_flip_buffer_push") ++r32TtyFlipBufferPushCalls;
+                    if (name == "schedule" || name == "__schedule")
+                        ++r32SchedulerEntries;
+                    if (r32ActiveReadEvent < r32ReadEvents.size() &&
+                        activeSyscallByTask.contains(taskPointer)) {
+                        const auto& activeCall =
+                            syscalls[activeSyscallByTask.at(taskPointer)];
+                        if (taskPointer == parentTaskPointer && activeCall.number == 63 &&
+                            !activeCall.returnedToUser) {
+                            auto& readEvent = r32ReadEvents[r32ActiveReadEvent];
+                            if (name == "__riscv_sys_read") {
+                                readEvent.readDispatchObserved = true;
+                                r32CurrentReadDispatchObserved = true;
+                            } else if (name == "n_tty_read") {
+                                readEvent.nttyReadObserved = true;
+                                r32CurrentNttyReadObserved = true;
+                            } else if (name == "schedule" || name == "__schedule") {
+                                readEvent.scheduleObserved = true;
+                                r32CurrentScheduleObserved = true;
+                            }
+                        }
+                    }
+#endif
                     if (kernelEvents.size() < kRetainedKernelEventLimit)
                         kernelEvents.push_back({name, pc, retired, taskPointer,
                             a0, a1, a2, cpu.readGR(1)});
@@ -1562,7 +1955,9 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                     }
                     if (name == "ret_from_fork" && cloneTaskPointer != 0 &&
                         taskPointer != cloneTaskPointer
-#if defined(RISCV29_REPEAT)
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                        && (r32CloneCallCount == 1 || r32CloneCallCount == 2)
+#elif defined(RISCV29_REPEAT)
                         && (taskPointer != childTaskPointer &&
                             taskPointer != secondChildTaskPointer)
 #else
@@ -1575,7 +1970,20 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                         // saved ret_from_fork address, not the caller's return
                         // address. Establish current identity here before its
                         // first U-mode SRET.
-#if defined(RISCV29_REPEAT)
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                        if (r32CloneCallCount == 1) {
+                            childTaskPointer = taskPointer;
+                        } else {
+                            secondChildTaskPointer = taskPointer;
+                            if (taskPointer == childTaskPointer) {
+                                // Linux may recycle both the PID and task_struct
+                                // address after the first child has been reaped.
+                                // Start a fresh evidence generation for this fork.
+                                task = TaskEvidence{};
+                                task.taskPointer = taskPointer;
+                            }
+                        }
+#elif defined(RISCV29_REPEAT)
                         if (childTaskPointer == 0) childTaskPointer = taskPointer;
                         else secondChildTaskPointer = taskPointer;
 #else
@@ -1587,13 +1995,18 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                         lifecycleEvidenceChanged = true;
                     }
                     if (name == "do_exit" && activeSyscallByTask.contains(taskPointer)) {
-                        auto& call = syscalls[activeSyscallByTask.at(taskPointer)];
+                        const size_t exitCallIndex = activeSyscallByTask.at(taskPointer);
+                        auto& call = syscalls[exitCallIndex];
                         if (call.number == 93) {
                             call.nonReturning = true;
                             call.exitKernelPath = true;
                             task.exitPathObserved = true;
                             task.exitPathPc = pc;
                             lifecycleEvidenceChanged = true;
+                            // exit has no SRET. Remove this task generation's
+                            // active mapping so a later fork that reuses this
+                            // task_struct cannot inherit the stale exit syscall.
+                            activeSyscallByTask.erase(taskPointer);
                         }
                     }
                     if (name == "__switch_to") {
@@ -1615,20 +2028,18 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                             transition.childWasStillAlive = !tasks.contains(a1) ||
                                 !tasks[a1].exitPathObserved;
                         }
+                        const auto resumedWait = activeSyscallByTask.find(a1);
+                        if (resumedWait != activeSyscallByTask.end() &&
+                            syscalls[resumedWait->second].number == 260 &&
+                            !syscalls[resumedWait->second].returnedToUser) {
+                            transition.parentWait4ActiveOnResume = true;
+                        }
                         if (switches.size() < kRetainedSwitchLimit) {
                             switches.push_back(transition);
                             activeSwitchIndex = switches.size() - 1;
                         }
                         if ((transition.whileParentWait4Active ||
-                             transition.previousTask == parentTaskPointer ||
-                             transition.nextTask == parentTaskPointer ||
-                             transition.previousTask == childTaskPointer ||
-                             transition.nextTask == childTaskPointer
-#if defined(RISCV29_REPEAT)
-                             || transition.previousTask == secondChildTaskPointer ||
-                             transition.nextTask == secondChildTaskPointer
-#endif
-                             ) &&
+                             transition.parentWait4ActiveOnResume) &&
                             lifecycleSwitches.size() < 128) {
                             lifecycleSwitches.push_back(transition);
                             activeLifecycleSwitchIndex = lifecycleSwitches.size() - 1;
@@ -1653,7 +2064,32 @@ std::string RunProcessLifecycle(int argc, char** argv) {
             std::vector<uint8_t> bytes;
             if (ReadUserBytes(cpu, a1, static_cast<size_t>(a2), bytes))
                 syscallBuffer.assign(bytes.begin(), bytes.end());
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#if defined(RISCV32_COMMAND_LAUNCHER)
+        } else if (before == PrivilegeMode::User && a7 == 221 &&
+                   (pc == execveEcallPc || pc == secondExecveEcallPc)) {
+            openPath = ReadUserCString(cpu, a0, 128);
+            execArgv = ReadUserStringVector(cpu, a1, execArgvNullTerminated);
+            execEnvp = ReadUserStringVector(cpu, a2, execEnvpNullTerminated);
+            if (pc == execveEcallPc && execveCallPc == 0) {
+                execveCallPc = pc;
+                execveTaskPointer = taskPointer;
+                execveChildPidBefore = TaskPid(tasks, taskPointer);
+                execveParentPidBefore = tasks[taskPointer].parentPid;
+                execveSatpBefore = CsrOrZero(cpu, 0x180);
+                execveOldResumePc = pc + 4U;
+                const auto oldResumeTranslation = cpu.mmu()->inspectTranslationReadOnly(
+                    execveOldResumePc, 4, AccessType::Fetch, PrivilegeMode::User, false);
+                execveOldResumeFetchOk = oldResumeTranslation.ok;
+                execveOldResumePhysical = oldResumeTranslation.ok
+                    ? oldResumeTranslation.paddr : 0;
+                std::vector<uint8_t> oldResumeBytes;
+                if (ReadUserBytes(cpu, execveOldResumePc, 4, oldResumeBytes))
+                    execveOldResumeRaw = static_cast<uint32_t>(oldResumeBytes[0]) |
+                        (static_cast<uint32_t>(oldResumeBytes[1]) << 8U) |
+                        (static_cast<uint32_t>(oldResumeBytes[2]) << 16U) |
+                        (static_cast<uint32_t>(oldResumeBytes[3]) << 24U);
+            }
+#elif defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
         } else if (before == PrivilegeMode::User && a7 == 221 &&
                    pc == execveEcallPc && execveCallPc == 0) {
             openPath = ReadUserCString(cpu, a0, 128);
@@ -1685,6 +2121,66 @@ std::string RunProcessLifecycle(int argc, char** argv) {
 #endif
 #endif
         }
+#if defined(RISCV32_COMMAND_LAUNCHER)
+        if (r32NextInputBatch < r32InputPlan.size() &&
+            r32ActiveReadEvent < r32ReadEvents.size() &&
+            r32WaitingForRead && r32InFlightRxEvent == SIZE_MAX &&
+            !cpu.machineUartReceiveDataReady() && parentTaskPointer != 0) {
+            const auto activeRead = activeSyscallByTask.find(parentTaskPointer);
+            const auto& plan = r32InputPlan[r32NextInputBatch];
+            const bool correctReadActive = activeRead != activeSyscallByTask.end() &&
+                activeRead->second < syscalls.size() &&
+                syscalls[activeRead->second].number == 63 &&
+                !syscalls[activeRead->second].returnedToUser &&
+                r32ReadEvents[r32ActiveReadEvent].inputBatch == r32NextInputBatch &&
+                r32CurrentReadDispatchObserved && r32CurrentNttyReadObserved &&
+                r32CurrentScheduleObserved;
+            const bool released = plan.releaseAfterReadReturns <= r32ReadCallsReturned;
+            const bool waitingForPartialLf = plan.pauseAfterBytes != SIZE_MAX &&
+                r32BatchByteIndex >= plan.pauseAfterBytes &&
+                !r32PartialPrefixWaitObserved;
+            if (correctReadActive && released && !waitingForPartialLf &&
+                r32BatchByteIndex < plan.bytes.size() && r32RxEvents.size() < 256) {
+                CommandRxEvent event;
+                event.sequence = r32RxEvents.size() + 1;
+                event.batchIndex = r32NextInputBatch;
+                event.byteIndex = r32BatchByteIndex;
+                event.byte = static_cast<uint8_t>(plan.bytes[r32BatchByteIndex]);
+                event.retired = retired;
+                event.stepCalls = stepCalls;
+                event.pc = cpu.getPC();
+                event.privilege = cpu.privilege();
+                event.readyBefore = cpu.machineUartReceiveDataReady();
+                event.accepted = cpu.injectMachineUartReceiveByte(event.byte);
+                event.readyAfter = cpu.machineUartReceiveDataReady();
+                event.overrunAfter = cpu.machineUartReceiveOverrun();
+                event.plicAssertedAfter = cpu.machinePlicSourceAsserted(10);
+                event.plicPendingAfter = cpu.machinePlicSourcePending(10);
+                event.injectionMmioSequence = cpu.machineMmioEventSequence();
+                r32RxEvents.push_back(event);
+                if (event.accepted) {
+                    ++r32RxAccepted;
+                    r32InFlightRxEvent = r32RxEvents.size() - 1;
+                    if (r32NextInputBatch == 1 && event.byte == '\n' &&
+                        r32FirstRunInputRetired == 0)
+                        r32FirstRunInputRetired = retired;
+                    ++r32BatchByteIndex;
+                    r32WaitingForRead = false;
+                    if (r32BatchByteIndex == plan.bytes.size()) {
+                        ++r32NextInputBatch;
+                        r32BatchByteIndex = 0;
+                    }
+                } else {
+                    ++r32RxRejected;
+                    frontier = "uart_rx_injection_rejected";
+                    frontierDetail = "production UART rejected a byte from an empty receive register";
+                    frontierPc = cpu.getPC();
+                    frontierPrivilege = cpu.privilege();
+                    break;
+                }
+            }
+        }
+#endif
         const StepResult step = cpu.step();
         ++stepCalls;
         const PrivilegeMode after = cpu.privilege();
@@ -1717,10 +2213,24 @@ std::string RunProcessLifecycle(int argc, char** argv) {
             if (before == PrivilegeMode::User) {
                 auto& evidence = tasks[taskPointer];
                 ++evidence.userInstructions;
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
                 std::string imageIdentity = "other_user";
                 if (taskPointer == parentTaskPointer) {
                     imageIdentity = "parent_init";
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                } else if (taskPointer == secondChildTaskPointer &&
+                           secondChildTaskPointer != 0) {
+                    if (evidence.postExecFirstPc != 0) {
+                        imageIdentity = "second_child_post_exec";
+                        ++evidence.postExecUserInstructions;
+                        if (pc == childImageEntry && evidence.postExecFirstRaw == 0) {
+                            evidence.postExecFirstRaw = step.insn.rawWord;
+                            evidence.postExecFetchOk = step.outcome == StepOutcome::Ok;
+                        }
+                    } else {
+                        imageIdentity = "second_child_pre_exec";
+                    }
+#endif
                 } else if (taskPointer == childTaskPointer &&
                            evidence.postExecFirstPc != 0) {
                     imageIdentity = "child_post_exec";
@@ -1734,7 +2244,16 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                     ++evidence.preExecUserInstructions;
 #if defined(RISCV29_REPEAT)
                 } else if (taskPointer == secondChildTaskPointer) {
-                    imageIdentity = "second_child_original_image";
+                    if (evidence.postExecFirstPc != 0) {
+                        imageIdentity = "second_child_post_exec";
+                        ++evidence.postExecUserInstructions;
+                        if (pc == childImageEntry && evidence.postExecFirstRaw == 0) {
+                            evidence.postExecFirstRaw = step.insn.rawWord;
+                            evidence.postExecFetchOk = step.outcome == StepOutcome::Ok;
+                        }
+                    } else {
+                        imageIdentity = "second_child_pre_exec";
+                    }
 #endif
                 }
 #else
@@ -1807,7 +2326,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                     auto& call = syscalls[active->second];
                     call.sretPc = step.pc;
                     call.returnPc = cpu.getPC();
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
                     call.returnedToNewImage = call.number == 221 &&
                         call.returnPc == childImageEntry;
 #if defined(RISCV29_REPEAT)
@@ -1823,6 +2342,18 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                     call.returnValue = cpu.readGR(10);
                     call.returnedTaskPointer = returningTask;
                     call.returnedToUser = true;
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                    if (call.number == 260 && call.taskPointer == parentTaskPointer &&
+                        call.args[0] > 0 && call.returnValue == call.args[0] &&
+                        r32ReapedChildEvidence.size() < 2) {
+                        const uint64_t reapedTaskPointer =
+                            r32ReapedChildEvidence.empty() ? childTaskPointer :
+                                                             secondChildTaskPointer;
+                        if (reapedTaskPointer != 0 && tasks.contains(reapedTaskPointer) &&
+                            tasks[reapedTaskPointer].exitPathObserved)
+                            r32ReapedChildEvidence.push_back(tasks[reapedTaskPointer]);
+                    }
+#endif
 #if defined(RISCV29_REPEAT)
                     if (call.number == 221 && call.taskPointer == secondChildTaskPointer &&
                         call.ecallPc == failedExecveEcallPc) {
@@ -1835,17 +2366,71 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                     }
 #endif
                     if (call.number == 172) tasks[returningTask].pid = call.returnValue;
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                    if (call.number == 172 && call.returnValue == 1 &&
+                        parentTaskPointer == 0) {
+                        // Identify PID 1 from its actual Linux getpid result
+                        // before the first blocking command read. Clone return
+                        // is too late to establish the launcher read owner.
+                        parentTaskPointer = returningTask;
+                        currentTaskPointer = returningTask;
+                    }
+#endif
                     if (call.number == 173)
                         tasks[returningTask].parentPid = call.returnValue;
                     if (call.number == 220 && call.returnValue > 0) {
                         parentTaskPointer = returningTask;
                         cloneTaskPointer = returningTask;
                         tasks[returningTask].cloneReturnPositive = true;
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                        if (call.commandReadEventIndex < r32ReadEvents.size())
+                            r32ReadEvents[call.commandReadEventIndex].clonePid =
+                                call.returnValue;
+#endif
                     }
                     if (call.number == 260 && call.args[0] > 0 &&
                         call.returnValue == call.args[0]) {
                         parentTaskPointer = returningTask;
                     }
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                    if (call.number == 124 && call.returnValue == 0 &&
+                        TaskPid(tasks, returningTask) == 1 && r32QuitAcknowledged) {
+                        r32ParentAliveAfterQuit = true;
+                        lifecycleEvidenceChanged = true;
+                    }
+#endif
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                    if (call.number == 63 && returningTask == parentTaskPointer &&
+                        r32ActiveReadEvent < r32ReadEvents.size()) {
+                        auto& readEvent = r32ReadEvents[r32ActiveReadEvent];
+                        readEvent.returnPc = call.returnPc;
+                        readEvent.returnValue = call.returnValue;
+                        readEvent.returnedRetired = retired;
+                        std::vector<uint8_t> bytes;
+                        const size_t returnedBytes = static_cast<size_t>(
+                            std::min<uint64_t>(call.returnValue, call.args[2]));
+                        const bool readable = call.returnValue > 0 &&
+                            ReadUserBytes(cpu, call.args[1], returnedBytes, bytes);
+                        if (readable)
+                            readEvent.actualBuffer.assign(bytes.begin(), bytes.end());
+                        readEvent.bufferExact = readable &&
+                            call.args[1] == readBufferVa && call.args[2] == 64 &&
+                            call.returnValue == readEvent.expectedBuffer.size() &&
+                            readEvent.actualBuffer == readEvent.expectedBuffer &&
+                            call.returnPc == readResumePc;
+                        std::vector<uint8_t> sentinel;
+                        readEvent.sentinelUnchanged = ReadUserBytes(
+                            cpu, readBufferSentinelVa, 16, sentinel) &&
+                            sentinel.size() == 16 && std::all_of(sentinel.begin(),
+                                sentinel.end(), [](uint8_t byte) { return byte == 0; });
+                        ++r32ReadCallsReturned;
+                        r32ActiveReadEvent = SIZE_MAX;
+                        r32WaitingForRead = false;
+                        r32CurrentReadDispatchObserved = false;
+                        r32CurrentNttyReadObserved = false;
+                        r32CurrentScheduleObserved = false;
+                    }
+#endif
                     activeSyscallByTask.erase(active);
                     lifecycleEvidenceChanged = true;
                 }
@@ -1888,6 +2473,57 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                     CsrOrZero(cpu, 0x141) == step.pc;
                 if (call.number == 64) call.outputBytes = call.args[2];
                 const size_t index = syscalls.size();
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                if (call.number == 63 && taskPointer == parentTaskPointer &&
+                    r32ReadCallsStarted < r32ReadEvents.size()) {
+                    r32ActiveReadEvent = r32ReadCallsStarted++;
+                    auto& readEvent = r32ReadEvents[r32ActiveReadEvent];
+                    readEvent.syscallIndex = index;
+                    readEvent.ecallPc = step.pc;
+                    readEvent.cloneCallsBefore = r32CloneCallCount;
+                    ++r32ReadEcallCount;
+                    if (step.pc != readEcallPc || call.args[1] != readBufferVa ||
+                        call.args[2] != 64)
+                        readEvent.bufferExact = false;
+                    r32CurrentReadDispatchObserved = false;
+                    r32CurrentNttyReadObserved = false;
+                    r32CurrentScheduleObserved = false;
+                }
+                if (call.number == 220) {
+                    ++r32CloneCallCount;
+                    if (r32LastParserReadEvent < r32ReadEvents.size()) {
+                        auto& readEvent = r32ReadEvents[r32LastParserReadEvent];
+                        call.commandReadEventIndex = r32LastParserReadEvent;
+                        readEvent.cloneSyscallIndex = index;
+                        readEvent.cloneEcallPc = step.pc;
+                        readEvent.cloneRetired = retired;
+                        readEvent.cloneAssociated =
+                            readEvent.launchOrdinal == (r32CloneCallCount == 1 ? 1U : 2U) &&
+                            (step.pc == (r32CloneCallCount == 1 ? cloneEcallPc :
+                                                                      secondCloneEcallPc));
+                        if (!readEvent.cloneAssociated) r32NoUnexpectedClones = false;
+                        if (r32CloneCallCount == 1) r32FirstCloneRetired = retired;
+                        if (r32CloneCallCount == 2) r32SecondCloneRetired = retired;
+                    } else {
+                        r32NoUnexpectedClones = false;
+                    }
+                    if (r32CloneCallCount > 2) r32NoUnexpectedClones = false;
+                    if (r32CloneCallCount == 1)
+                        r32NoChildBeforeCompleteRun = r32NoChildBeforeCompleteRun &&
+                            r32FirstRunInputRetired != 0 &&
+                            r32FirstRunParserRetired > r32FirstRunInputRetired &&
+                            childTaskPointer == 0 && secondChildTaskPointer == 0;
+                }
+                if (call.number == 64 && r32ReadCallsReturned != 0) {
+                    const size_t eventIndex = r32ReadCallsReturned - 1;
+                    if (eventIndex < r32ReadEvents.size() &&
+                        r32ReadEvents[eventIndex].expectedResponse == call.userBuffer) {
+                        call.commandReadEventIndex = eventIndex;
+                        r32ReadEvents[eventIndex].responseSyscallIndex = index;
+                        r32ReadEvents[eventIndex].responseEcallPc = step.pc;
+                    }
+                }
+#endif
                 syscalls.push_back(std::move(call));
                 activeSyscallByTask[taskPointer] = index;
                 if (a7 == 220 || a7 == 93 || a7 == 260 || a7 == 172 ||
@@ -1911,13 +2547,15 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                  )) ||
                 (step.trapCause == TrapCause::StorePageFault &&
                  (trapTval & ~0xFFFULL) == (cowValueVa & ~0xFFFULL))
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
                 || (before == PrivilegeMode::User &&
                     step.trapCause == TrapCause::InstructionPageFault &&
                     ((taskPointer == firstUserTaskPointer && pc == firstUserPc) ||
                      (taskPointer == childTaskPointer && pc == childImageEntry)
 #if defined(RISCV29_REPEAT)
                      || (taskPointer == secondChildTaskPointer && pc == secondCloneResumePc)
+#elif defined(RISCV32_COMMAND_LAUNCHER)
+                     || (taskPointer == secondChildTaskPointer && pc == childImageEntry)
 #endif
                      ))
 #endif
@@ -1953,6 +2591,46 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                         CsrOrZero(cpu, 0x143), taskPointer, CsrOrZero(cpu, 0x180),
                         CsrOrZero(cpu, 0x142), CsrOrZero(cpu, 0x100), before});
             }
+        } else if (step.outcome == StepOutcome::Waiting) {
+#if defined(RISCV32_COMMAND_LAUNCHER)
+            const bool expectedReadWait = before == PrivilegeMode::Supervisor &&
+                // Linux has scheduled the idle task by the time its WFI
+                // executes; the blocked read belongs to PID 1, not the
+                // current idle task.
+                parentTaskPointer != 0 &&
+                r32ActiveReadEvent < r32ReadEvents.size() &&
+                activeSyscallByTask.contains(parentTaskPointer) &&
+                syscalls[activeSyscallByTask.at(parentTaskPointer)].number == 63 &&
+                !syscalls[activeSyscallByTask.at(parentTaskPointer)].returnedToUser &&
+                r32CurrentReadDispatchObserved && r32CurrentNttyReadObserved &&
+                r32CurrentScheduleObserved;
+            if (expectedReadWait) {
+                auto& readEvent = r32ReadEvents[r32ActiveReadEvent];
+                readEvent.wfiObserved = true;
+                r32WaitingForRead = true;
+                const auto& plan = r32InputPlan[readEvent.inputBatch];
+                if (readEvent.inputBatch == 1 && plan.pauseAfterBytes == 3 &&
+                    r32BatchByteIndex == 3 && r32InFlightRxEvent == SIZE_MAX &&
+                    !readEvent.parserObserved && r32ReadCallsReturned == 1) {
+                    r32PartialPrefixWaitObserved = true;
+                    r32PartialPrefixUnprocessed = childTaskPointer == 0 &&
+                        secondChildTaskPointer == 0 && r32CloneCallCount == 0 &&
+                        r32FirstRunParserRetired == 0;
+                }
+            } else {
+                frontier = "persistent_wait";
+                frontierDetail = "Linux entered WFI outside the observed PID 1 canonical read wait";
+                frontierPc = step.pc;
+                frontierPrivilege = before;
+                break;
+            }
+#else
+            frontier = "persistent_wait";
+            frontierDetail = "Linux entered WFI without a locally enabled pending interrupt";
+            frontierPc = step.pc;
+            frontierPrivilege = before;
+            break;
+#endif
         } else if (step.outcome != StepOutcome::Trap) {
             ++hostFaults;
             frontier = "architectural_fault";
@@ -1963,15 +2641,43 @@ std::string RunProcessLifecycle(int argc, char** argv) {
             frontierPrivilege = before;
             stoppedOnArchitecturalFault = true;
             break;
-        } else if (step.outcome == StepOutcome::Waiting) {
-            frontier = "persistent_wait";
-            frontierDetail = "Linux entered WFI without a locally enabled pending interrupt";
-            frontierPc = step.pc;
-            frontierPrivilege = before;
-            break;
         }
 
         uartObserver.observeAfterStep(cpu, step, before, retired);
+#if defined(RISCV32_COMMAND_LAUNCHER)
+        if (step.interruptTaken && step.interruptCause == 9)
+            ++r32SupervisorExternalIrqs;
+        else if (step.interruptTaken &&
+                 (step.interruptCause == 5 || step.interruptCause == 7))
+            ++r32TimerInterrupts;
+        for (const auto& mmio : cpu.machineMmioTrace()) {
+            if (mmio.sequence <= r32MmioSequence) continue;
+            if (mmio.device == MachineMmioDevice::Plic) {
+                ++r32PlicEvents;
+                if (mmio.address == 0x0C201004ULL &&
+                    mmio.operation == MachineMmioOperation::Read && mmio.value == 10)
+                    ++r32PlicClaims;
+                if (mmio.address == 0x0C201004ULL &&
+                    mmio.operation == MachineMmioOperation::Write && mmio.value == 10)
+                    ++r32PlicCompletions;
+            }
+            if (mmio.device == MachineMmioDevice::Uart &&
+                mmio.operation == MachineMmioOperation::Read &&
+                mmio.address == 0x10000000ULL) {
+                ++r32RxRegisterReads;
+                if (r32InFlightRxEvent < r32RxEvents.size()) {
+                    auto& rx = r32RxEvents[r32InFlightRxEvent];
+                    if (static_cast<uint8_t>(mmio.value) == rx.byte) {
+                        rx.receiverConsumed = true;
+                        rx.consumeRetired = retired;
+                        rx.receiveMmioSequence = mmio.sequence;
+                        r32InFlightRxEvent = SIZE_MAX;
+                    }
+                }
+            }
+        }
+        r32MmioSequence = cpu.machineMmioEventSequence();
+#endif
         const std::string& output = cpu.machineUartOutput();
         if (output.size() != lastObservedUartOutputSize) {
             lastObservedUartOutputSize = output.size();
@@ -1985,12 +2691,41 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                     call.outputBytes = transmitted.size();
                     call.outputObserved = true;
                     lifecycleEvidenceChanged = true;
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                    if (call.commandReadEventIndex < r32ReadEvents.size()) {
+                        auto& readEvent = r32ReadEvents[call.commandReadEventIndex];
+                        readEvent.actualResponse = call.userBuffer;
+                        readEvent.transmittedResponse = transmitted;
+                        readEvent.responseRetired = retired;
+                        readEvent.responseProvenanceValid =
+                            call.userBuffer == readEvent.expectedResponse &&
+                            transmitted == UartConsoleText(readEvent.expectedResponse);
+                        if (readEvent.name == "quit" &&
+                            readEvent.responseProvenanceValid) {
+                            r32QuitAcknowledged = true;
+                            lifecycleEvidenceChanged = true;
+                        }
+                    }
+#endif
                     pending = pendingUartWrites.erase(pending);
                 } else {
                     ++pending;
                 }
             }
         }
+#if defined(RISCV32_COMMAND_LAUNCHER)
+        r32ConsoleBytes = output.size();
+        if (r32ConsoleBytes > 32768 || r32RxEvents.size() > 256 ||
+            r32ReadCallsStarted > 16 || syscalls.size() > 4096 ||
+            switches.size() > kRetainedSwitchLimit ||
+            lifecycleSwitches.size() > 128 || kernelEvents.size() > kRetainedKernelEventLimit) {
+            frontier = "riscv32_observer_event_ceiling";
+            frontierDetail = "bounded serial, read, syscall, scheduler, or console evidence cap was exceeded";
+            frontierPc = cpu.getPC();
+            frontierPrivilege = cpu.privilege();
+            break;
+        }
+#endif
 
         if (retired > 0) {
             const uint64_t fingerprint = ProcessStateFingerprint(cpu);
@@ -2078,11 +2813,93 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                         call.returnValue == call.args[0];
                 });
             const bool statusReady = waitResult != syscalls.end() && waitStatusRead &&
-                parentWaitStatus == kExpectedWaitStatus;
+                parentWaitStatus == kExpectedWaitStatus &&
+                riscv32_test::WaitStatusMatchesExitCode(
+                    static_cast<uint32_t>(parentWaitStatus), 42);
             const bool childExited = childTaskPointer != 0 && tasks.contains(childTaskPointer) &&
                 tasks[childTaskPointer].exitPathObserved &&
                 tasks[childTaskPointer].exitCode == kChildExitCode;
-#if defined(RISCV29_REPEAT)
+#if defined(RISCV32_COMMAND_LAUNCHER)
+            const auto secondExit = std::find_if(syscalls.begin(), syscalls.end(),
+                [&](const SyscallEvent& call) {
+                    return call.number == 93 && call.taskPointer == secondChildTaskPointer &&
+                        call.args[0] == kSecondChildExitCode && call.nonReturning &&
+                        call.exitKernelPath;
+                });
+            const auto secondWait = std::find_if(syscalls.begin(), syscalls.end(),
+                [&](const SyscallEvent& call) {
+                    return call.number == 260 && call.taskPointer == parentTaskPointer &&
+                        call.args[0] > 0 && call.returnedToUser &&
+                        call.returnValue == call.args[0] &&
+                        call.args[1] == secondWaitStatusVa;
+                });
+            const bool secondStatusReady = secondWait != syscalls.end() &&
+                r32SecondWaitStatusRead && r32SecondWaitStatus == 10752 &&
+                riscv32_test::WaitStatusMatchesExitCode(
+                    static_cast<uint32_t>(r32SecondWaitStatus), 42);
+            const bool secondChildExited = secondChildTaskPointer != 0 &&
+                tasks.contains(secondChildTaskPointer) &&
+                tasks[secondChildTaskPointer].exitPathObserved &&
+                tasks[secondChildTaskPointer].exitCode == kSecondChildExitCode &&
+                tasks[secondChildTaskPointer].userInstructionsAfterExit == 0;
+            const auto returnedReadsValid = std::all_of(r32ReadEvents.begin(),
+                r32ReadEvents.end(), [](const CommandReadExpectation& event) {
+                    return event.bufferExact && event.sentinelUnchanged &&
+                        event.readDispatchObserved && event.nttyReadObserved;
+                });
+            const auto responsesValid = std::all_of(r32ReadEvents.begin(),
+                r32ReadEvents.end(), [](const CommandReadExpectation& event) {
+                    return event.expectedResponse.empty() ?
+                        event.actualResponse.empty() :
+                        event.responseProvenanceValid &&
+                        event.actualResponse == event.expectedResponse;
+                });
+            const auto consumedRx = std::all_of(r32RxEvents.begin(),
+                r32RxEvents.end(), [](const CommandRxEvent& event) {
+                    return event.accepted && event.receiverConsumed &&
+                        !event.readyBefore && event.readyAfter && !event.overrunAfter;
+                });
+            const auto noChildChecks = std::count_if(syscalls.begin(), syscalls.end(),
+                [&](const SyscallEvent& call) {
+                    return call.number == 260 && call.ecallPc == noChildWaitEcallPc &&
+                        call.args[0] == UINT64_MAX && call.args[2] == 1 &&
+                        call.returnedToUser && call.returnValue == UINT64_MAX - 9U;
+                });
+            const bool commandRunsValid = r32CloneCallCount == 2 &&
+                r32NoUnexpectedClones && r32ReadEvents[1].cloneAssociated &&
+                r32ReadEvents[5].cloneAssociated &&
+                r32ReadEvents[1].cloneSyscallIndex < syscalls.size() &&
+                r32ReadEvents[1].clonePid ==
+                    syscalls[r32ReadEvents[1].cloneSyscallIndex].returnValue &&
+                syscalls[r32ReadEvents[1].cloneSyscallIndex].callerPid == 1 &&
+                r32ReadEvents[5].cloneSyscallIndex < syscalls.size() &&
+                r32ReadEvents[5].clonePid ==
+                    syscalls[r32ReadEvents[5].cloneSyscallIndex].returnValue &&
+                syscalls[r32ReadEvents[5].cloneSyscallIndex].callerPid == 1 &&
+                r32ReadEvents[1].childTaskPointer == childTaskPointer &&
+                r32ReadEvents[5].childTaskPointer == secondChildTaskPointer &&
+                r32FirstRunInputRetired < r32FirstRunParserRetired &&
+                r32FirstRunParserRetired < r32FirstCloneRetired &&
+                r32SecondRunParserRetired < r32SecondCloneRetired &&
+                r32NoChildBeforeCompleteRun && r32PartialPrefixWaitObserved &&
+                r32PartialPrefixUnprocessed && r32FirstStatusBranchObserved &&
+                r32SecondStatusBranchObserved && secondStatusReady &&
+                secondChildExited && noChildChecks == 2;
+            const bool commandInputValid = r32ReadCallsStarted == 7 &&
+                r32ReadCallsReturned == 7 && r32ReadEcallCount == 7 &&
+                returnedReadsValid && consumedRx && r32RxAccepted == 97 &&
+                r32RxRejected == 0 && r32RxRegisterReads >= r32RxAccepted &&
+                r32PlicClaims > 0 && r32PlicClaims == r32PlicCompletions &&
+                r32SupervisorExternalIrqs > 0 && r32TimerInterrupts > 0 &&
+                r32SchedulerEntries > 0 && r32PlicEvents <= 4096;
+            const bool guestTranscriptComplete = r32ReadCallsStarted == 7 &&
+                r32ReadCallsReturned == 7 && r32RxEvents.size() == 97 &&
+                r32RxAccepted == 97 && r32RxRejected == 0 && consumedRx &&
+                r32CloneCallCount == 2 && secondStatusReady && secondChildExited &&
+                r32QuitAcknowledged && r32ParentAliveAfterQuit &&
+                hasReturned(124, 1, 0);
+            if (statusReady && childExited && guestTranscriptComplete) {
+#elif defined(RISCV29_REPEAT)
             const auto secondExit = std::find_if(syscalls.begin(), syscalls.end(),
                 [&](const SyscallEvent& call) {
                     return call.number == 93 && call.taskPointer == secondChildTaskPointer &&
@@ -2120,7 +2937,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                 break;
             }
         }
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
         const bool execChildExited = childTaskPointer != 0 &&
             tasks.contains(childTaskPointer) && tasks[childTaskPointer].exitPathObserved;
         const bool execChildReaped = std::any_of(syscalls.begin(), syscalls.end(),
@@ -2141,7 +2958,11 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         }
 #endif
         }
-        if (stoppedOnArchitecturalFault || step.outcome == StepOutcome::Waiting)
+        if (stoppedOnArchitecturalFault
+#if !defined(RISCV32_COMMAND_LAUNCHER)
+            || step.outcome == StepOutcome::Waiting
+#endif
+            )
             break;
         if (step.outcome == StepOutcome::Trap && step.trapCause == TrapCause::EcallFromU &&
             before == PrivilegeMode::User && a7 == 220 &&
@@ -2209,12 +3030,22 @@ std::string RunProcessLifecycle(int argc, char** argv) {
 
     const auto callExists = [&](uint64_t number, uint64_t pid) {
         return std::any_of(syscalls.begin(), syscalls.end(), [&](const auto& call) {
-            return call.number == number && TaskPid(tasks, call.taskPointer) == pid;
+            return call.number == number &&
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                call.callerPid == pid;
+#else
+                TaskPid(tasks, call.taskPointer) == pid;
+#endif
         });
     };
     const auto callReturned = [&](uint64_t number, uint64_t pid, uint64_t value) {
         return std::any_of(syscalls.begin(), syscalls.end(), [&](const auto& call) {
-            return call.number == number && TaskPid(tasks, call.taskPointer) == pid &&
+            return call.number == number &&
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                call.callerPid == pid &&
+#else
+                TaskPid(tasks, call.taskPointer) == pid &&
+#endif
                 call.returnedToUser && call.returnValue == value;
         });
     };
@@ -2222,7 +3053,12 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                               uint64_t firstArg = UINT64_MAX) -> const SyscallEvent* {
         const auto found = std::find_if(syscalls.begin(), syscalls.end(),
             [&](const auto& call) {
-                return call.number == number && TaskPid(tasks, call.taskPointer) == pid &&
+                return call.number == number &&
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                    call.callerPid == pid &&
+#else
+                    TaskPid(tasks, call.taskPointer) == pid &&
+#endif
                     (firstArg == UINT64_MAX || call.args[0] == firstArg);
             });
         return found == syscalls.end() ? nullptr : &*found;
@@ -2247,8 +3083,14 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         break;
     }
     const SyscallEvent* cloneCall = findCall(220, 1);
+#if defined(RISCV32_COMMAND_LAUNCHER)
+    const uint64_t firstChildPid = cloneCall == nullptr ? UINT64_MAX : cloneCall->returnValue;
+    const SyscallEvent* childExitCall = cloneCall == nullptr ? nullptr :
+        findCall(93, firstChildPid);
+#else
     const SyscallEvent* childExitCall = childTaskPointer == 0 ? nullptr :
         findCall(93, TaskPid(tasks, childTaskPointer));
+#endif
     const SyscallEvent* waitedChildCall = cloneCall == nullptr ? nullptr :
         findCall(260, 1, cloneCall->returnValue);
     const bool parentFirstInstructionValid = firstUserPc == archivePlan.plan.elfEntry &&
@@ -2256,6 +3098,23 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         firstUserRetired > 0 && tasks.contains(parentTaskPointer) &&
         tasks[parentTaskPointer].firstUserInstructionCaptured &&
         tasks[parentTaskPointer].firstUserRaw == expectedFirstUserRaw;
+    const TaskEvidence emptyTaskEvidence{};
+#if defined(RISCV32_COMMAND_LAUNCHER)
+    const auto childEvidenceForRun = [&](size_t index, uint64_t taskPointer)
+        -> const TaskEvidence& {
+        if (index < r32ReapedChildEvidence.size())
+            return r32ReapedChildEvidence[index];
+        if (tasks.contains(taskPointer)) return tasks.at(taskPointer);
+        return emptyTaskEvidence;
+    };
+    const TaskEvidence& firstChildFinalEvidence =
+        childEvidenceForRun(0, childTaskPointer);
+    const TaskEvidence& secondChildFinalEvidence =
+        childEvidenceForRun(1, secondChildTaskPointer);
+#else
+    const TaskEvidence& firstChildFinalEvidence = tasks.contains(childTaskPointer)
+        ? tasks.at(childTaskPointer) : emptyTaskEvidence;
+#endif
     const bool cloneArgsValid = cloneCall != nullptr && cloneCall->ecallPc == cloneEcallPc &&
         cloneCall->args[0] == 17 && cloneCall->args[1] == 0 &&
         cloneCall->args[2] == 0 && cloneCall->args[3] == 0 && cloneCall->args[4] == 0 &&
@@ -2263,6 +3122,20 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         cloneCall->dispatchSymbol == "__riscv_sys_clone" &&
         cloneCall->returnedToUser && static_cast<int64_t>(cloneCall->returnValue) > 0 &&
         cloneTaskPointer == parentTaskPointer;
+#if defined(RISCV32_COMMAND_LAUNCHER)
+    const bool taskIdentitiesValid = parentTaskPointer != 0 && childTaskPointer != 0 &&
+        parentTaskPointer != childTaskPointer && tasks.contains(parentTaskPointer) &&
+        tasks.contains(childTaskPointer) && tasks[parentTaskPointer].pid == 1 &&
+        firstChildFinalEvidence.pid > 1 && firstChildFinalEvidence.parentPid == 1 &&
+        cloneCall != nullptr && cloneCall->returnValue == firstChildFinalEvidence.pid &&
+        firstChildFinalEvidence.cloneReturnZero && cloneChildResumeValue == 0 &&
+        firstChildFinalEvidence.firstUserPc == cloneResumePc &&
+        firstChildFinalEvidence.firstUserA0 == 0;
+    const bool taskRetirementValid = tasks.contains(parentTaskPointer) &&
+        tasks.contains(childTaskPointer) &&
+        tasks[parentTaskPointer].userInstructions > 0 &&
+        firstChildFinalEvidence.userInstructions > 0;
+#else
     const bool taskIdentitiesValid = parentTaskPointer != 0 && childTaskPointer != 0 &&
         parentTaskPointer != childTaskPointer && tasks.contains(parentTaskPointer) &&
         tasks.contains(childTaskPointer) && tasks[parentTaskPointer].pid == 1 &&
@@ -2275,6 +3148,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         tasks.contains(childTaskPointer) &&
         tasks[parentTaskPointer].userInstructions > 0 &&
         tasks[childTaskPointer].userInstructions > 0;
+#endif
     const bool cowValueSemantics = initialCowRead && initialCowValue == kParentCowValue &&
         childPreCowRead && childInitialValue == kParentCowValue && childPostCowRead &&
         childReadbackValue == kChildCowValue && parentPostWaitCowRead &&
@@ -2284,7 +3158,12 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         childPostCowPaddr != parentPostWaitCowPaddr;
     const auto markerWrite = [&](uint64_t pid, std::string_view marker) {
         return std::find_if(syscalls.begin(), syscalls.end(), [&](const SyscallEvent& call) {
-            return call.number == 64 && TaskPid(tasks, call.taskPointer) == pid &&
+            return call.number == 64 &&
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                call.callerPid == pid &&
+#else
+                TaskPid(tasks, call.taskPointer) == pid &&
+#endif
                 call.userBuffer == marker && call.returnedToUser &&
                 call.returnValue == marker.size() && call.outputObserved &&
                 call.uartProvenanceValid;
@@ -2296,6 +3175,15 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                 fault.pc == childCowStorePc && fault.origin == PrivilegeMode::User;
         });
     const bool cowFaultValid = childCowFault != cowFaults.end();
+#if defined(RISCV32_COMMAND_LAUNCHER)
+    const bool childExitValid = childExitCall != nullptr &&
+        childExitCall->ecallPc == childExitEcallPc && childExitCall->args[0] == kChildExitCode &&
+        childExitCall->trapDeliveredToSupervisor &&
+        childExitCall->nonReturning && childExitCall->exitKernelPath &&
+        firstChildFinalEvidence.exitPathObserved &&
+        firstChildFinalEvidence.exitCode == kChildExitCode &&
+        firstChildFinalEvidence.userInstructionsAfterExit == 0;
+#else
     const bool childExitValid = childExitCall != nullptr &&
         childExitCall->ecallPc == childExitEcallPc && childExitCall->args[0] == kChildExitCode &&
         childExitCall->trapDeliveredToSupervisor &&
@@ -2303,9 +3191,15 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         tasks[childTaskPointer].exitPathObserved &&
         tasks[childTaskPointer].exitCode == kChildExitCode &&
         tasks[childTaskPointer].userInstructionsAfterExit == 0;
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#endif
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
+#if defined(RISCV32_COMMAND_LAUNCHER)
+    const SyscallEvent* execCall = childTaskPointer == 0 ? nullptr :
+        findCall(221, firstChildPid);
+#else
     const SyscallEvent* execCall = childTaskPointer == 0 ? nullptr :
         findCall(221, TaskPid(tasks, childTaskPointer));
+#endif
     uint32_t expectedChildFirstRaw = 0;
     const bool childEntryFileBacked = archiveChild != archivePlan.plan.entries.end() &&
         ElfInstructionAt(archiveChild->data, childImageEntry, expectedChildFirstRaw);
@@ -2363,14 +3257,14 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         if (foundFetch != userInstructionTrace.end()) postExecCodeFetch = &*foundFetch;
     }
     const bool postExecCodeDemandFaultResolved = tasks.contains(childTaskPointer) &&
-        tasks[childTaskPointer].postExecRetryTranslationCaptured &&
-        tasks[childTaskPointer].postExecRetryTranslationOk &&
-        tasks[childTaskPointer].postExecRetryCodeWalk.size() == 3 &&
+        firstChildFinalEvidence.postExecRetryTranslationCaptured &&
+        firstChildFinalEvidence.postExecRetryTranslationOk &&
+        firstChildFinalEvidence.postExecRetryCodeWalk.size() == 3 &&
         faultResolvedByLinux(childTaskPointer, postExecCodeFault, postExecCodeFetch);
     const bool pageWalkAuditValid = (firstUserTranslationOk ||
                                      initialCodeDemandFaultResolved) &&
         (tasks.contains(childTaskPointer) &&
-         (tasks[childTaskPointer].postExecFirstTranslationOk ||
+         (firstChildFinalEvidence.postExecFirstTranslationOk ||
           postExecCodeDemandFaultResolved));
     const bool execveArgsValid = execCall != nullptr &&
         execCall->ecallPc == execveEcallPc &&
@@ -2386,7 +3280,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
     const bool oldResumeFileBacked = execveOldResumeFetchOk &&
         ElfInstructionAt(independentElf, execveOldResumePc, expectedOldResumeRaw) &&
         execveOldResumeRaw == expectedOldResumeRaw;
-#if defined(RISCV29_REPEAT)
+#if defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
     const bool expectedFirstChildPid = execveChildPidBefore > 1;
 #else
     const bool expectedFirstChildPid = execveChildPidBefore == 21;
@@ -2395,9 +3289,14 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         execveTaskPointer == childTaskPointer && execCall->taskPointer == childTaskPointer &&
         execCall->returnedTaskPointer == childTaskPointer &&
         expectedFirstChildPid &&
+#if defined(RISCV32_COMMAND_LAUNCHER)
+        execCall->callerPid == execveChildPidBefore &&
+        firstChildFinalEvidence.pid == execveChildPidBefore &&
+#else
         TaskPid(tasks, childTaskPointer) == execveChildPidBefore &&
+#endif
         execveParentPidBefore == 1 &&
-        tasks[childTaskPointer].parentPid == 1 &&
+        firstChildFinalEvidence.parentPid == 1 &&
         std::any_of(syscalls.begin(), syscalls.end(), [&](const SyscallEvent& call) {
             return call.number == 173 && call.taskPointer == childTaskPointer &&
                 call.retiredAtEcall > execCall->retiredAtReturn &&
@@ -2408,14 +3307,14 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         childImageEntry != archivePlan.plan.elfEntry &&
         execCall->returnedToUser && execCall->returnedToNewImage &&
         execCall->returnPc == childImageEntry &&
-        tasks[childTaskPointer].postExecTaskPointer == execCall->taskPointer &&
-        tasks[childTaskPointer].postExecFirstPc == childImageEntry &&
-        tasks[childTaskPointer].postExecFirstRaw == expectedChildFirstRaw &&
-        tasks[childTaskPointer].postExecUserInstructions >= 8 &&
-        tasks[childTaskPointer].postExecFetchOk && !oldImageResumeAfterExec;
+        firstChildFinalEvidence.postExecTaskPointer == execCall->taskPointer &&
+        firstChildFinalEvidence.postExecFirstPc == childImageEntry &&
+        firstChildFinalEvidence.postExecFirstRaw == expectedChildFirstRaw &&
+        firstChildFinalEvidence.postExecUserInstructions >= 8 &&
+        firstChildFinalEvidence.postExecFetchOk && !oldImageResumeAfterExec;
     const bool argvStackValid = tasks.contains(childTaskPointer) &&
-        tasks[childTaskPointer].postExecFirstSp != 0 &&
-        (tasks[childTaskPointer].postExecFirstSp & 0xFULL) == 0 &&
+        firstChildFinalEvidence.postExecFirstSp != 0 &&
+        (firstChildFinalEvidence.postExecFirstSp & 0xFULL) == 0 &&
         postExecArgvValidatedObserved &&
         postExecArgc == 2 && postExecArgv == std::vector<std::string>{kExecPath, kExecArgument} &&
         postExecEnvp == std::vector<std::string>{kExecEnvironment} &&
@@ -2424,19 +3323,19 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         postExecEnvpPointers.size() == 2 && postExecEnvpPointers[0] != 0 &&
         postExecEnvpPointers[1] == 0 &&
         postExecArgvNullTerminated && postExecEnvpNullTerminated &&
-        tasks[childTaskPointer].postExecStackReadable;
+        firstChildFinalEvidence.postExecStackReadable;
     const bool postExecSyscallsValid = execCall != nullptr &&
         std::any_of(syscalls.begin(), syscalls.end(), [&](const SyscallEvent& call) {
             return call.number == 172 && call.taskPointer == childTaskPointer &&
                 call.retiredAtEcall > execCall->retiredAtReturn && call.returnedToUser &&
-                call.returnValue == TaskPid(tasks, childTaskPointer);
+                call.returnValue == execCall->callerPid;
         }) &&
         std::any_of(syscalls.begin(), syscalls.end(), [&](const SyscallEvent& call) {
             return call.number == 56 && call.taskPointer == childTaskPointer &&
                 call.retiredAtEcall > execCall->retiredAtReturn &&
                 call.path == kSerialPath && call.returnedToUser &&
                 static_cast<int64_t>(call.returnValue) >= 0;
-        }) && markerWrite(TaskPid(tasks, childTaskPointer), kExecMarker) &&
+        }) && markerWrite(firstChildPid, kExecMarker) &&
         childExitValid;
     const auto childExecKernelEvent = [&](std::string_view name) {
         return std::any_of(lifecycleKernelEvents.begin(), lifecycleKernelEvents.end(),
@@ -2459,7 +3358,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         (childExecKernelEvent("load_elf_binary") || childExecKernelEvent("elf_map") ||
          childExecKernelEvent("setup_arg_pages")) &&
         childExecKernelEvent("start_thread") && preExecElfInstructionRetired;
-    const bool execMarkerValid = markerWrite(TaskPid(tasks, childTaskPointer), kExecMarker);
+    const bool execMarkerValid = markerWrite(firstChildPid, kExecMarker);
 #else
     const bool execveArgsValid = true;
     const bool processIdentityPreserved = true;
@@ -2493,17 +3392,22 @@ std::string RunProcessLifecycle(int argc, char** argv) {
             return transition.previousTask == parentTaskPointer &&
                 transition.nextTask == childTaskPointer && transition.returned &&
                 transition.whileParentWait4Active && transition.childWasStillAlive &&
-                transition.tpBefore == parentTaskPointer && transition.tpAfter == childTaskPointer;
+                transition.tpBefore == parentTaskPointer && transition.tpAfter == childTaskPointer &&
+                firstChildFinalEvidence.retFromForkObserved &&
+                firstChildFinalEvidence.forkReturnSretObserved;
         });
     const bool switchedBackToParent = std::any_of(lifecycleSwitches.begin(), lifecycleSwitches.end(),
         [&](const TaskSwitchEvent& transition) {
-            return transition.previousTask == childTaskPointer &&
+            return transition.parentWait4ActiveOnResume &&
                 transition.nextTask == parentTaskPointer && transition.returned &&
-                transition.tpBefore == childTaskPointer && transition.tpAfter == parentTaskPointer;
+                transition.tpAfter == parentTaskPointer && childExitCall != nullptr &&
+                transition.retired > childExitCall->retiredAtEcall &&
+                waitedChildCall != nullptr &&
+                transition.retired < waitedChildCall->retiredAtReturn;
         });
     const bool parentInitMarkerValid = markerWrite(1, kParentMarker);
     const bool childMarkerValid = childTaskPointer != 0 &&
-        markerWrite(TaskPid(tasks, childTaskPointer), kPreExecMarker);
+        markerWrite(firstChildPid, kPreExecMarker);
     const bool parentSuccessMarkerValid = markerWrite(1, kParentSuccessMarker);
     const bool parentRemainedAlive = callReturned(172, 1, 1) &&
         std::any_of(syscalls.begin(), syscalls.end(), [&](const SyscallEvent& call) {
@@ -2515,20 +3419,29 @@ std::string RunProcessLifecycle(int argc, char** argv) {
     const bool cloneKernelPathValid = kernelEventCounts["copy_process"] > 0 &&
         kernelEventCounts["copy_page_range"] > 0 && kernelEventCounts["ret_from_fork"] > 0 &&
         kernelEventCounts["__switch_to"] > 0 && tasks.contains(childTaskPointer) &&
-        tasks[childTaskPointer].retFromForkObserved &&
-        tasks[childTaskPointer].forkReturnSretObserved;
+        firstChildFinalEvidence.retFromForkObserved &&
+        firstChildFinalEvidence.forkReturnSretObserved;
     const bool cowSv39Valid = !childPreCowWalk.empty() && !childPostCowWalk.empty() &&
         !parentPostWaitWalk.empty() && PageWalkLeafHas(childPreCowWalk, 0x10ULL | 0x2ULL) &&
         PageWalkLeafHas(childPostCowWalk, 0x10ULL | 0x4ULL | 0x2ULL) &&
         PageWalkLeafHas(parentPostWaitWalk, 0x10ULL | 0x4ULL | 0x2ULL) &&
         tasks.contains(parentTaskPointer) && tasks.contains(childTaskPointer) &&
-        tasks[parentTaskPointer].firstUserSatp != tasks[childTaskPointer].firstUserSatp;
+        tasks[parentTaskPointer].firstUserSatp != firstChildFinalEvidence.firstUserSatp;
     const bool syscallsValid = callExists(172, 1) && callExists(56, 1) &&
         callExists(220, 1) && callExists(260, 1) && callExists(93,
+#if defined(RISCV32_COMMAND_LAUNCHER)
+            firstChildPid)
+#else
             childTaskPointer == 0 ? UINT64_MAX : TaskPid(tasks, childTaskPointer))
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
-        && callExists(221, childTaskPointer == 0 ? UINT64_MAX :
-                      TaskPid(tasks, childTaskPointer))
+#endif
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
+        && callExists(221,
+#if defined(RISCV32_COMMAND_LAUNCHER)
+                      firstChildPid)
+#else
+                      childTaskPointer == 0 ? UINT64_MAX :
+                          TaskPid(tasks, childTaskPointer))
+#endif
 #endif
         ;
 #if defined(RISCV29_REPEAT)
@@ -2781,6 +3694,294 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         markerWrite(1, kFirstReapedMarker) && markerWrite(secondChildPid, kRecoveryMarker) &&
         markerWrite(1, kSecondReapedMarker) && markerWrite(1, kBothReapedMarker) &&
         parentRemainedAlive;
+#elif defined(RISCV32_COMMAND_LAUNCHER)
+    const auto secondCloneIt = std::find_if(syscalls.begin(), syscalls.end(),
+        [&](const SyscallEvent& call) {
+            return call.number == 220 && call.taskPointer == parentTaskPointer &&
+                call.ecallPc == secondCloneEcallPc;
+        });
+    const SyscallEvent* secondCloneCall = secondCloneIt == syscalls.end()
+        ? nullptr : &*secondCloneIt;
+    const uint64_t secondChildPid = secondCloneCall == nullptr ? UINT64_MAX :
+        secondCloneCall->returnValue;
+    const auto secondExecIt = std::find_if(syscalls.begin(), syscalls.end(),
+        [&](const SyscallEvent& call) {
+            return call.number == 221 && call.taskPointer == secondChildTaskPointer &&
+                call.ecallPc == secondExecveEcallPc;
+        });
+    const SyscallEvent* secondExecCall = secondExecIt == syscalls.end()
+        ? nullptr : &*secondExecIt;
+    const auto secondExitIt = std::find_if(syscalls.begin(), syscalls.end(),
+        [&](const SyscallEvent& call) {
+            return call.number == 93 && call.taskPointer == secondChildTaskPointer &&
+                secondExecCall != nullptr &&
+                call.retiredAtEcall > secondExecCall->retiredAtReturn;
+        });
+    const SyscallEvent* secondExitCall = secondExitIt == syscalls.end()
+        ? nullptr : &*secondExitIt;
+    const auto secondWaitIt = std::find_if(syscalls.begin(), syscalls.end(),
+        [&](const SyscallEvent& call) {
+            return call.number == 260 && call.taskPointer == parentTaskPointer &&
+                call.args[0] == secondChildPid && call.ecallPc == secondWait4EcallPc;
+        });
+    const SyscallEvent* secondWaitCall = secondWaitIt == syscalls.end()
+        ? nullptr : &*secondWaitIt;
+    const bool secondCloneArgsValid = secondCloneCall != nullptr &&
+        secondCloneCall->args[0] == 17 && secondCloneCall->args[1] == 0 &&
+        secondCloneCall->args[2] == 0 && secondCloneCall->args[3] == 0 &&
+        secondCloneCall->args[4] == 0 && secondCloneCall->trapDeliveredToSupervisor &&
+        secondCloneCall->dispatchSymbol == "__riscv_sys_clone" &&
+        secondCloneCall->returnedToUser && secondCloneCall->returnValue == secondChildPid &&
+        secondChildTaskPointer != 0 && secondCloneChildResumeValue == 0;
+    const bool secondChildIdentityValid = secondCloneArgsValid &&
+        secondChildTaskPointer != parentTaskPointer &&
+        secondChildPid > 1 && tasks.contains(secondChildTaskPointer) &&
+        cloneCall != secondCloneCall && secondCloneCall->retiredAtEcall >
+            cloneCall->retiredAtEcall &&
+        r32ReadEvents[1].cloneSyscallIndex != UINT64_MAX &&
+        r32ReadEvents[5].cloneSyscallIndex != UINT64_MAX &&
+        r32ReadEvents[1].cloneSyscallIndex != r32ReadEvents[5].cloneSyscallIndex &&
+        secondChildFinalEvidence.parentPid == 1 &&
+        secondChildFinalEvidence.firstUserPc == secondCloneResumePc &&
+        secondChildFinalEvidence.firstUserA0 == 0 &&
+        secondChildFinalEvidence.cloneReturnZero &&
+        secondChildFinalEvidence.retFromForkObserved &&
+        secondChildFinalEvidence.forkReturnSretObserved;
+    uint32_t secondChildExpectedRaw = 0;
+    const bool secondChildEntryFileBacked = archiveChild != archivePlan.plan.entries.end() &&
+        ElfInstructionAt(archiveChild->data, childImageEntry, secondChildExpectedRaw);
+    const auto secondCodeFaultIt = std::find_if(lifecycleTraps.begin(),
+        lifecycleTraps.end(), [&](const TrapEvent& trap) {
+            return secondExecCall != nullptr &&
+                trap.taskPointer == secondChildTaskPointer &&
+                trap.pc == childImageEntry && trap.tval == childImageEntry &&
+                trap.cause == static_cast<uint64_t>(TrapCause::InstructionPageFault) &&
+                trap.retired > secondExecCall->retiredAtEcall;
+        });
+    const TrapEvent* secondCodeFault = secondCodeFaultIt == lifecycleTraps.end()
+        ? nullptr : &*secondCodeFaultIt;
+    const auto secondCodeFetchIt = std::find_if(userInstructionTrace.begin(),
+        userInstructionTrace.end(), [&](const UserInstructionEvent& event) {
+            return event.taskPointer == secondChildTaskPointer &&
+                event.pc == childImageEntry && event.raw == secondChildExpectedRaw &&
+                event.image == "second_child_post_exec" && secondExecCall != nullptr &&
+                event.retired > secondExecCall->retiredAtReturn;
+        });
+    const UserInstructionEvent* secondCodeFetch =
+        secondCodeFetchIt == userInstructionTrace.end() ? nullptr : &*secondCodeFetchIt;
+    const bool secondCodeDemandFaultResolved = tasks.contains(secondChildTaskPointer) &&
+        secondChildFinalEvidence.postExecRetryTranslationCaptured &&
+        secondChildFinalEvidence.postExecRetryTranslationOk &&
+        secondChildFinalEvidence.postExecRetryCodeWalk.size() == 3 &&
+        faultResolvedByLinux(secondChildTaskPointer, secondCodeFault, secondCodeFetch);
+    const bool secondPageWalkAuditValid = tasks.contains(secondChildTaskPointer) &&
+        (secondChildFinalEvidence.postExecFirstTranslationOk ||
+         secondCodeDemandFaultResolved) &&
+        secondChildFinalEvidence.postExecRootPteReadable &&
+        secondChildFinalEvidence.postExecStackWalk.size() == 3;
+    const SyscallEvent* secondExecPathCall = findCall(221, secondChildPid);
+    const bool secondExecArgsValid = secondExecPathCall != nullptr &&
+        secondExecPathCall == secondExecCall && secondExecCall->args[0] != 0 &&
+        secondExecCall->args[1] != 0 && secondExecCall->args[2] != 0 &&
+        secondExecCall->path == kExecPath &&
+        secondExecCall->argv == std::vector<std::string>{kExecPath, kExecArgument} &&
+        secondExecCall->envp == std::vector<std::string>{kExecEnvironment} &&
+        secondExecCall->argvNullTerminated && secondExecCall->envpNullTerminated &&
+        secondExecCall->trapDeliveredToSupervisor && secondExecCall->dispatchPc != 0 &&
+        secondExecCall->dispatchSymbol == "__riscv_sys_execve";
+    const bool secondExecImageValid = secondExecArgsValid && secondChildEntryFileBacked &&
+        secondExecCall->returnedToUser && secondExecCall->returnedToNewImage &&
+        secondExecCall->returnedTaskPointer == secondChildTaskPointer &&
+        secondExecCall->returnPc == childImageEntry &&
+        secondChildFinalEvidence.postExecTaskPointer == secondChildTaskPointer &&
+        secondChildFinalEvidence.postExecFirstPc == childImageEntry &&
+        secondChildFinalEvidence.postExecFirstRaw == secondChildExpectedRaw &&
+        secondChildFinalEvidence.postExecUserInstructions >= 8 &&
+        secondChildFinalEvidence.postExecFetchOk;
+    const bool secondArgvStackValid = tasks.contains(secondChildTaskPointer) &&
+        secondChildFinalEvidence.postExecFirstSp != 0 &&
+        (secondChildFinalEvidence.postExecFirstSp & 0xFULL) == 0 &&
+        r32SecondPostExecArgvValidated && r32SecondPostExecArgc == 2 &&
+        r32SecondPostExecArgv == std::vector<std::string>{kExecPath, kExecArgument} &&
+        r32SecondPostExecEnvp == std::vector<std::string>{kExecEnvironment} &&
+        r32SecondPostExecArgvNullTerminated && r32SecondPostExecEnvpNullTerminated &&
+        secondChildFinalEvidence.postExecStackReadable;
+    const auto secondChildKernelEvent = [&](std::string_view name) {
+        return std::any_of(lifecycleKernelEvents.begin(), lifecycleKernelEvents.end(),
+            [&](const KernelEvent& event) {
+                return event.name == name && event.taskPointer == secondChildTaskPointer &&
+                    secondExecCall != nullptr &&
+                    event.retired > secondExecCall->retiredAtEcall &&
+                    event.retired < secondExecCall->retiredAtReturn;
+            });
+    };
+    const bool secondExecKernelPathValid = secondExecCall != nullptr &&
+        (secondChildKernelEvent("load_elf_binary") || secondChildKernelEvent("elf_map") ||
+         secondChildKernelEvent("setup_arg_pages")) &&
+        secondChildKernelEvent("start_thread");
+    const bool secondChildMarkerValid = secondExecCall != nullptr &&
+        secondExitCall != nullptr && std::any_of(syscalls.begin(), syscalls.end(),
+            [&](const SyscallEvent& call) {
+                return call.number == 64 && call.taskPointer == secondChildTaskPointer &&
+                    call.userBuffer == kExecMarker &&
+                    call.retiredAtEcall > secondExecCall->retiredAtReturn &&
+                    call.retiredAtEcall < secondExitCall->retiredAtEcall &&
+                    call.returnedToUser && call.outputObserved && call.uartProvenanceValid;
+            });
+    const bool secondChildSyscallsValid = secondExecCall != nullptr &&
+        std::any_of(syscalls.begin(), syscalls.end(), [&](const SyscallEvent& call) {
+            return call.number == 172 && call.taskPointer == secondChildTaskPointer &&
+                call.retiredAtEcall > secondExecCall->retiredAtReturn &&
+                call.returnedToUser && call.returnValue == secondChildPid;
+        }) && std::any_of(syscalls.begin(), syscalls.end(), [&](const SyscallEvent& call) {
+            return call.number == 173 && call.taskPointer == secondChildTaskPointer &&
+                call.retiredAtEcall > secondExecCall->retiredAtReturn &&
+                call.returnedToUser && call.returnValue == 1;
+        }) &&
+        secondChildMarkerValid && secondExitCall != nullptr &&
+        secondExitCall->ecallPc == secondChildExitEcallPc &&
+        secondExitCall->args[0] == 42 && secondExitCall->trapDeliveredToSupervisor &&
+        secondExitCall->nonReturning && secondExitCall->exitKernelPath &&
+        secondChildFinalEvidence.exitPathObserved &&
+        secondChildFinalEvidence.exitCode == 42 &&
+        secondChildFinalEvidence.userInstructionsAfterExit == 0;
+    const bool secondWait4Valid = secondWaitCall != nullptr &&
+        secondCloneCall != nullptr && secondWaitCall->args[0] == secondCloneCall->returnValue &&
+        secondWaitCall->args[1] == secondWaitStatusVa && secondWaitCall->args[2] == 0 &&
+        secondWaitCall->args[3] == 0 && secondWaitCall->trapDeliveredToSupervisor &&
+        secondWaitCall->dispatchSymbol == "__riscv_sys_wait4" &&
+        secondWaitCall->returnedToUser && secondWaitCall->returnValue == secondChildPid &&
+        r32SecondWaitStatusRead && r32SecondWaitStatus == 10752 &&
+        riscv32_test::WaitStatusMatchesExitCode(
+            static_cast<uint32_t>(r32SecondWaitStatus), 42);
+    const bool secondWaitBlocked = std::any_of(lifecycleSwitches.begin(),
+        lifecycleSwitches.end(), [&](const TaskSwitchEvent& transition) {
+            return transition.previousTask == parentTaskPointer &&
+                transition.nextTask == secondChildTaskPointer &&
+                transition.whileParentWait4Active && transition.childWasStillAlive &&
+                secondWaitCall != nullptr && secondExitCall != nullptr &&
+                transition.retired > secondWaitCall->retiredAtEcall &&
+                transition.retired < secondExitCall->retiredAtEcall;
+        });
+    const bool secondSwitchedBack = std::any_of(lifecycleSwitches.begin(),
+        lifecycleSwitches.end(), [&](const TaskSwitchEvent& transition) {
+            return transition.parentWait4ActiveOnResume &&
+                transition.nextTask == parentTaskPointer && transition.returned &&
+                transition.tpAfter == parentTaskPointer && secondExitCall != nullptr &&
+                transition.retired > secondExitCall->retiredAtEcall &&
+                secondWaitCall != nullptr && transition.retired < secondWaitCall->retiredAtReturn;
+        });
+    const auto childMarkerCount = std::count_if(syscalls.begin(), syscalls.end(),
+        [&](const SyscallEvent& call) {
+            return call.number == 64 && call.userBuffer == kExecMarker &&
+                (call.taskPointer == childTaskPointer ||
+                 call.taskPointer == secondChildTaskPointer) &&
+                call.returnedToUser && call.outputObserved && call.uartProvenanceValid;
+        });
+    const auto parentResultCount = std::count_if(syscalls.begin(), syscalls.end(),
+        [&](const SyscallEvent& call) {
+            return call.number == 64 && call.taskPointer == parentTaskPointer &&
+                call.userBuffer == kParentSuccessMarker && call.returnedToUser &&
+                call.outputObserved && call.uartProvenanceValid;
+        });
+    const bool readEventsValid = r32ReadEvents.size() == 7 &&
+        r32ReadEvents[0].parserObserved && r32ReadEvents[1].parserObserved &&
+        r32ReadEvents[2].parserObserved && !r32ReadEvents[3].parserObserved &&
+        r32ReadEvents[4].parserObserved && r32ReadEvents[5].parserObserved &&
+        r32ReadEvents[6].parserObserved &&
+        r32ReadEvents[0].cloneSyscallIndex == UINT64_MAX &&
+        r32ReadEvents[2].cloneSyscallIndex == UINT64_MAX &&
+        r32ReadEvents[3].cloneSyscallIndex == UINT64_MAX &&
+        r32ReadEvents[4].cloneSyscallIndex == UINT64_MAX &&
+        r32ReadEvents[6].cloneSyscallIndex == UINT64_MAX &&
+        std::all_of(r32ReadEvents.begin(), r32ReadEvents.end(),
+            [](const CommandReadExpectation& event) {
+                return event.bufferExact && event.sentinelUnchanged &&
+                    event.readDispatchObserved && event.nttyReadObserved;
+            });
+    const bool responsesValid = std::all_of(r32ReadEvents.begin(), r32ReadEvents.end(),
+        [&](const CommandReadExpectation& event) {
+            if (event.expectedResponse.empty())
+                return event.actualResponse.empty() &&
+                    event.responseSyscallIndex == UINT64_MAX;
+            if (event.responseSyscallIndex >= syscalls.size()) return false;
+            const auto& call = syscalls[static_cast<size_t>(event.responseSyscallIndex)];
+            const bool statusValidatedBeforeWrite = event.launchOrdinal == 0 ||
+                (event.launchOrdinal == 1 && r32FirstStatusBranchObserved &&
+                 event.responseRetired > r32FirstStatusBranchRetired) ||
+                (event.launchOrdinal == 2 && r32SecondStatusBranchObserved &&
+                 event.responseRetired > r32SecondStatusBranchRetired);
+            return event.responseProvenanceValid &&
+                event.actualResponse == event.expectedResponse &&
+                event.transmittedResponse == UartConsoleText(event.expectedResponse) &&
+                event.responseEcallPc == call.ecallPc && call.number == 64 &&
+                call.commandReadEventIndex < r32ReadEvents.size() &&
+                call.commandReadEventIndex == static_cast<size_t>(
+                    &event - r32ReadEvents.data()) &&
+                TaskPid(tasks, call.taskPointer) == 1 &&
+                call.userBuffer == event.expectedResponse &&
+                call.args[2] == event.expectedResponse.size() &&
+                call.returnedToUser && call.returnValue == event.expectedResponse.size() &&
+                call.outputObserved && call.uartProvenanceValid &&
+                statusValidatedBeforeWrite;
+        });
+    const bool consumedRx = r32RxEvents.size() == 97 &&
+        std::all_of(r32RxEvents.begin(), r32RxEvents.end(),
+            [](const CommandRxEvent& event) {
+                return event.accepted && event.receiverConsumed &&
+                    !event.readyBefore && event.readyAfter && !event.overrunAfter;
+            });
+    const auto noChildChecks = std::count_if(syscalls.begin(), syscalls.end(),
+        [&](const SyscallEvent& call) {
+            return call.number == 260 && call.ecallPc == noChildWaitEcallPc &&
+                call.args[0] == UINT64_MAX && call.args[2] == 1 &&
+                call.returnedToUser && call.returnValue == UINT64_MAX - 9U;
+        });
+    const bool serialControlValid = r32ReadCallsStarted == 7 &&
+        r32ReadCallsReturned == 7 && r32ReadEcallCount == 7 && consumedRx &&
+        r32RxAccepted == 97 && r32RxRejected == 0 && r32RxRegisterReads >= 97 &&
+        r32PlicClaims > 0 && r32PlicClaims == r32PlicCompletions &&
+        r32SupervisorExternalIrqs > 0 && r32TimerInterrupts > 0 &&
+        r32SchedulerEntries > 0 && r32NttyReceiveCalls > 0 &&
+        r32TtyFlipBufferPushCalls > 0 && r32ConsoleBytes <= 32768 &&
+        r32PlicEvents <= 4096;
+    const bool commandCausalityValid = r32NoChildBeforeCompleteRun &&
+        r32PartialPrefixWaitObserved && r32PartialPrefixUnprocessed &&
+        r32NoUnexpectedClones && r32CloneCallCount == 2 &&
+        r32ReadEvents[1].cloneAssociated && r32ReadEvents[5].cloneAssociated &&
+        r32ReadEvents[1].clonePid == firstChildPid &&
+        r32ReadEvents[5].clonePid == secondChildPid &&
+        r32ReadEvents[1].childTaskPointer == childTaskPointer &&
+        r32ReadEvents[5].childTaskPointer == secondChildTaskPointer &&
+        r32FirstRunInputRetired < r32FirstRunParserRetired &&
+        r32FirstRunParserRetired < r32FirstCloneRetired &&
+        r32SecondRunParserRetired < r32SecondCloneRetired && readEventsValid &&
+        riscv32_test::WaitStatusMatchesExitCode(
+            static_cast<uint32_t>(parentWaitStatus), 42) &&
+        riscv32_test::WaitStatusMatchesExitCode(
+            static_cast<uint32_t>(r32SecondWaitStatus), 42) &&
+        noChildChecks == 2;
+    const bool observerEventCapsValid = traps.size() <= kRetainedTrapLimit &&
+        switches.size() <= kRetainedSwitchLimit && lifecycleSwitches.size() <= 128 &&
+        lifecycleTraps.size() <= 128 && kernelEvents.size() <= kRetainedKernelEventLimit &&
+        lifecycleKernelEvents.size() <= 512 && userInstructionTrace.size() <= 4096 &&
+        cowFaults.size() <= 64 && tlbEvents.size() <= kRetainedTlbLimit &&
+        syscalls.size() <= 4096 && r32ReadEvents.size() <= 16 &&
+        r32RxEvents.size() <= 256;
+    const bool processRepeatProof = secondChildIdentityValid && secondExecArgsValid &&
+        secondExecImageValid && secondArgvStackValid && secondPageWalkAuditValid &&
+        secondExecKernelPathValid &&
+        secondChildSyscallsValid && secondWait4Valid && secondWaitBlocked &&
+        secondSwitchedBack && serialControlValid && commandCausalityValid &&
+        responsesValid && childMarkerCount == 2 && parentResultCount == 2 &&
+        r32ReapedChildEvidence.size() == 2 &&
+        firstChildFinalEvidence.parentPid == 1 &&
+        firstChildFinalEvidence.exitPathObserved && firstChildFinalEvidence.exitCode == 42 &&
+        firstChildFinalEvidence.userInstructionsAfterExit == 0 &&
+        secondChildFinalEvidence.parentPid == 1 &&
+        secondChildFinalEvidence.exitPathObserved && secondChildFinalEvidence.exitCode == 42 &&
+        secondChildFinalEvidence.userInstructionsAfterExit == 0 &&
+        r32QuitAcknowledged && r32ParentAliveAfterQuit && observerEventCapsValid;
 #endif
     const bool fullProof = frontier == "process_lifecycle_complete" &&
         firmwareRun.handoff && initramfsUnpacked && linuxInitrdReservationObserved &&
@@ -2793,7 +3994,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         wait4Valid && noChildRemains && waitBlockedOnRunnableChild &&
         switchedBackToParent && parentInitMarkerValid && childMarkerValid &&
         parentSuccessMarkerValid && parentRemainedAlive && syscallsValid &&
-#if defined(RISCV29_REPEAT)
+#if defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
         processRepeatProof &&
 #endif
         accounting.counters().privilegeMismatches == 0 &&
@@ -2821,7 +4022,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
             !parentInitMarkerValid || !childMarkerValid || !parentSuccessMarkerValid
                 ? "uart_guest_attribution_unproven" :
             !parentRemainedAlive ? "pid1_continuation_unproven" :
-#if defined(RISCV29_REPEAT)
+#if defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
             !processRepeatProof ? "repeated_process_or_execve_recovery_unproven" :
 #endif
             "trap_accounting_or_host_sbi_integrity_unproven";
@@ -2851,7 +4052,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
            "parent wait4 returns the child PID, copies the encoded exit status into user memory, and finds no child left");
     Expect(parentInitMarkerValid && childMarkerValid && parentSuccessMarkerValid,
            "all three userspace markers are attributed to task syscalls and UART0 guest MMIO");
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
     Expect(execveArgsValid,
            "child issues genuine execve(221) with mapped /bin/child, argv, envp, and Linux dispatch");
     Expect(processIdentityPreserved,
@@ -2890,6 +4091,19 @@ std::string RunProcessLifecycle(int argc, char** argv) {
            "bounded lifecycle observers retain no more than their configured event caps");
     Expect(processRepeatProof,
            "both repeated child lifecycles and the failed-exec recovery proof are complete");
+#elif defined(RISCV32_COMMAND_LAUNCHER)
+     Expect(secondCloneArgsValid && secondChildIdentityValid,
+            "second UART run creates a distinct Linux child with a positive PID");
+     Expect(secondExecArgsValid && secondExecImageValid && secondArgvStackValid &&
+            secondPageWalkAuditValid && secondExecKernelPathValid,
+            "second child completes real execve and executes the matching ELF entry and stack");
+     Expect(secondChildSyscallsValid && secondWait4Valid && secondWaitBlocked &&
+            secondSwitchedBack,
+            "second child writes from U-mode, exits 42, and PID 1 collects wait status 10752");
+     Expect(serialControlValid && commandCausalityValid && responsesValid,
+            "UART bytes pass through Linux N_TTY, parser causality, two run launches, and guest TX");
+     Expect(processRepeatProof,
+            "ping, partial run, unknown, overlong run, repeated run, and quit controls all pass");
 #endif
 #endif
     Expect(parentRemainedAlive,
@@ -2906,8 +4120,12 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         << JsonQuote(Hex(parentTaskPointer)) << ",\n  \"childTaskPointer\":"
         << JsonQuote(Hex(childTaskPointer)) << ",\n  \"parentPid\":"
         << TaskPid(tasks, parentTaskPointer) << ",\n  \"childPid\":"
+#if defined(RISCV32_COMMAND_LAUNCHER)
+        << firstChildPid << ",\n  \"childParentPid\":"
+#else
         << TaskPid(tasks, childTaskPointer) << ",\n  \"childParentPid\":"
-        << (tasks.contains(childTaskPointer) ? tasks[childTaskPointer].parentPid : UINT64_MAX)
+#endif
+        << firstChildFinalEvidence.parentPid
         << ",\n  \"linuxInitrdReservationStart\":"
         << JsonQuote(Hex(linuxInitrdReservationStart))
         << ",\n  \"linuxInitrdReservationSize\":"
@@ -2915,44 +4133,44 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         << ",\n  \"parentFirstUserPc\":"
         << JsonQuote(Hex(tasks.contains(parentTaskPointer) ? tasks[parentTaskPointer].firstUserPc : 0))
         << ",\n  \"childFirstUserPc\":"
-        << JsonQuote(Hex(tasks.contains(childTaskPointer) ? tasks[childTaskPointer].firstUserPc : 0))
+        << JsonQuote(Hex(firstChildFinalEvidence.firstUserPc))
         << ",\n  \"parentFirstUserRaw\":"
         << JsonQuote(Hex(tasks.contains(parentTaskPointer) ? tasks[parentTaskPointer].firstUserRaw : 0))
         << ",\n  \"childFirstUserRaw\":"
-        << JsonQuote(Hex(tasks.contains(childTaskPointer) ? tasks[childTaskPointer].firstUserRaw : 0))
+        << JsonQuote(Hex(firstChildFinalEvidence.firstUserRaw))
         << ",\n  \"childCloneReturnValue\":" << JsonQuote(Hex(cloneChildResumeValue))
         << ",\n  \"parentCloneReturnValue\":"
         << JsonQuote(Hex(cloneCall == nullptr ? UINT64_MAX : cloneCall->returnValue))
         << ",\n  \"parentUserInstructions\":"
         << (tasks.contains(parentTaskPointer) ? tasks[parentTaskPointer].userInstructions : 0)
         << ",\n  \"childUserInstructions\":"
-        << (tasks.contains(childTaskPointer) ? tasks[childTaskPointer].userInstructions : 0)
+        << firstChildFinalEvidence.userInstructions
         << ",\n  \"parentFirstUserSp\":"
         << JsonQuote(Hex(tasks.contains(parentTaskPointer) ? tasks[parentTaskPointer].firstUserSp : 0))
         << ",\n  \"childFirstUserSp\":"
-        << JsonQuote(Hex(tasks.contains(childTaskPointer) ? tasks[childTaskPointer].firstUserSp : 0))
+        << JsonQuote(Hex(firstChildFinalEvidence.firstUserSp))
         << ",\n  \"parentFirstUserTp\":"
         << JsonQuote(Hex(tasks.contains(parentTaskPointer) ? tasks[parentTaskPointer].firstUserTp : 0))
         << ",\n  \"childFirstUserTp\":"
-        << JsonQuote(Hex(tasks.contains(childTaskPointer) ? tasks[childTaskPointer].firstUserTp : 0))
+        << JsonQuote(Hex(firstChildFinalEvidence.firstUserTp))
         << ",\n  \"parentFirstUserSatp\":"
         << JsonQuote(Hex(tasks.contains(parentTaskPointer) ? tasks[parentTaskPointer].firstUserSatp : 0))
         << ",\n  \"childFirstUserSatp\":"
-        << JsonQuote(Hex(tasks.contains(childTaskPointer) ? tasks[childTaskPointer].firstUserSatp : 0))
+        << JsonQuote(Hex(firstChildFinalEvidence.firstUserSatp))
         << ",\n  \"parentFirstUserSstatus\":"
         << JsonQuote(Hex(tasks.contains(parentTaskPointer) ? tasks[parentTaskPointer].firstUserSstatus : 0))
         << ",\n  \"childFirstUserSstatus\":"
-        << JsonQuote(Hex(tasks.contains(childTaskPointer) ? tasks[childTaskPointer].firstUserSstatus : 0))
+        << JsonQuote(Hex(firstChildFinalEvidence.firstUserSstatus))
         << ",\n  \"childRetFromForkObserved\":"
-        << (tasks.contains(childTaskPointer) && tasks[childTaskPointer].retFromForkObserved ? "true" : "false")
+        << (firstChildFinalEvidence.retFromForkObserved ? "true" : "false")
         << ",\n  \"childRetFromForkSretObserved\":"
-        << (tasks.contains(childTaskPointer) && tasks[childTaskPointer].forkReturnSretObserved ? "true" : "false")
+        << (firstChildFinalEvidence.forkReturnSretObserved ? "true" : "false")
         << ",\n  \"childExitCode\":"
-        << (tasks.contains(childTaskPointer) ? tasks[childTaskPointer].exitCode : UINT64_MAX)
+        << firstChildFinalEvidence.exitCode
         << ",\n  \"childExitPathPc\":"
-        << JsonQuote(Hex(tasks.contains(childTaskPointer) ? tasks[childTaskPointer].exitPathPc : 0))
+        << JsonQuote(Hex(firstChildFinalEvidence.exitPathPc))
         << ",\n  \"childUserInstructionsAfterExit\":"
-        << (tasks.contains(childTaskPointer) ? tasks[childTaskPointer].userInstructionsAfterExit : 0)
+        << firstChildFinalEvidence.userInstructionsAfterExit
         << ",\n  \"waitStatusUserAddress\":" << JsonQuote(Hex(waitStatusVa))
         << ",\n  \"guestWaitStatus\":" << parentWaitStatus
         << ",\n  \"noChildRemaining\":" << (noChildRemains ? "true" : "false")
@@ -2977,7 +4195,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         SwitchesJson(switches, lifecycleSwitches, tasks);
     WriteText(ArtifactPath(artifactDir, "linux-syscalls.json"), syscallsJson);
     WriteText(ArtifactPath(artifactDir, "linux-task-switches.json"), taskSwitchesJson);
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
     WriteText(ArtifactPath(artifactDir, "syscalls.json"), syscallsJson);
     WriteText(ArtifactPath(artifactDir, "task-switches.json"), taskSwitchesJson);
     std::ostringstream userTraceJson;
@@ -3013,7 +4231,12 @@ std::string RunProcessLifecycle(int argc, char** argv) {
     cloneJson << "{\n  \"schemaVersion\":1,\n  \"number\":220,\n  \"name\":\"clone\",\n  \"ecallPc\":"
         << JsonQuote(Hex(cloneCall == nullptr ? cloneEcallPc : cloneCall->ecallPc))
         << ",\n  \"arguments\":[17,0,0,0,0],\n  \"flags\":17,\n  \"flagsMeaning\":\"SIGCHLD\",\n  \"cloneBackwardsConfig\":true,\n  \"parentPid\":"
-        << TaskPid(tasks, parentTaskPointer) << ",\n  \"childPid\":" << TaskPid(tasks, childTaskPointer)
+        << TaskPid(tasks, parentTaskPointer) << ",\n  \"childPid\":"
+#if defined(RISCV32_COMMAND_LAUNCHER)
+        << firstChildPid
+#else
+        << TaskPid(tasks, childTaskPointer)
+#endif
         << ",\n  \"parentReturn\":"
         << JsonQuote(Hex(cloneCall == nullptr ? UINT64_MAX : cloneCall->returnValue))
         << ",\n  \"childReturn\":" << JsonQuote(Hex(cloneChildResumeValue))
@@ -3023,9 +4246,9 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         << ",\n  \"copyMmEntries\":" << kernelEventCounts["copy_mm"]
         << ",\n  \"retFromForkEntries\":" << kernelEventCounts["ret_from_fork"]
         << ",\n  \"childFirstUserPc\":"
-        << JsonQuote(Hex(tasks.contains(childTaskPointer) ? tasks[childTaskPointer].firstUserPc : 0))
+        << JsonQuote(Hex(firstChildFinalEvidence.firstUserPc))
         << ",\n  \"childFirstUserA0\":"
-        << JsonQuote(Hex(tasks.contains(childTaskPointer) ? tasks[childTaskPointer].firstUserA0 : UINT64_MAX))
+        << JsonQuote(Hex(firstChildFinalEvidence.firstUserA0))
         << "\n}\n";
     WriteText(ArtifactPath(artifactDir, "linux-clone-evidence.json"), cloneJson.str());
 
@@ -3081,7 +4304,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
     const std::string console = cpu.machineUartOutput();
     const std::vector<uint8_t> consoleBytes(console.begin(), console.end());
     WriteBytes(ArtifactPath(artifactDir, "linux-console.bin"), consoleBytes);
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
     WriteBytes(ArtifactPath(artifactDir, "console.bin"), consoleBytes);
 #endif
     std::ostringstream consoleJson;
@@ -3113,8 +4336,263 @@ std::string RunProcessLifecycle(int argc, char** argv) {
     }
     consoleJson << "]\n}\n";
     WriteText(ArtifactPath(artifactDir, "linux-console-analysis.json"), consoleJson.str());
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
     WriteText(ArtifactPath(artifactDir, "console-analysis.json"), consoleJson.str());
+#endif
+
+#if defined(RISCV32_COMMAND_LAUNCHER)
+    const auto r32JsonBool = [](bool value) { return value ? "true" : "false"; };
+    const auto r32JsonNumberOrNull = [](uint64_t value) {
+        return value == UINT64_MAX ? std::string("null") : std::to_string(value);
+    };
+    const auto r32JsonHexOrNull = [](uint64_t value) {
+        return value == UINT64_MAX ? std::string("null") : JsonQuote(Hex(value));
+    };
+
+    std::ostringstream stimulusJson;
+    stimulusJson << "{\n  \"schemaVersion\":1,\n  \"transport\":\"RV64CPU::injectMachineUartReceiveByte\","
+        << "\n  \"plans\":[";
+    for (size_t index = 0; index < r32InputPlan.size(); ++index) {
+        const auto& plan = r32InputPlan[index];
+        stimulusJson << (index == 0 ? "" : ",") << "{\"batchIndex\":" << index
+            << ",\"name\":" << JsonQuote(plan.name)
+            << ",\"bytes\":" << JsonQuote(plan.bytes)
+            << ",\"releaseAfterReadReturns\":" << plan.releaseAfterReadReturns
+            << ",\"pauseAfterBytes\":";
+        if (plan.pauseAfterBytes == SIZE_MAX) stimulusJson << "null";
+        else stimulusJson << plan.pauseAfterBytes;
+        stimulusJson << '}';
+    }
+    stimulusJson << "],\n  \"rxEvents\":[";
+    for (size_t index = 0; index < r32RxEvents.size(); ++index) {
+        const auto& event = r32RxEvents[index];
+        const std::string batchName = event.batchIndex < r32InputPlan.size()
+            ? r32InputPlan[event.batchIndex].name : std::string("unknown");
+        stimulusJson << (index == 0 ? "" : ",") << "{\"sequence\":" << event.sequence
+            << ",\"batchIndex\":" << event.batchIndex
+            << ",\"batchName\":" << JsonQuote(batchName)
+            << ",\"byteIndex\":" << event.byteIndex
+            << ",\"byte\":" << JsonQuote(std::string(1, static_cast<char>(event.byte)))
+            << ",\"byteHex\":" << JsonQuote(Hex(event.byte))
+            << ",\"injectedAtRetired\":" << event.retired
+            << ",\"stepCalls\":" << event.stepCalls
+            << ",\"pc\":" << JsonQuote(Hex(event.pc))
+            << ",\"privilege\":" << JsonQuote(PrivilegeModeToString(event.privilege))
+            << ",\"readyBefore\":" << r32JsonBool(event.readyBefore)
+            << ",\"accepted\":" << r32JsonBool(event.accepted)
+            << ",\"readyAfter\":" << r32JsonBool(event.readyAfter)
+            << ",\"overrunAfter\":" << r32JsonBool(event.overrunAfter)
+            << ",\"plicAssertedAfter\":" << r32JsonBool(event.plicAssertedAfter)
+            << ",\"plicPendingAfter\":" << r32JsonBool(event.plicPendingAfter)
+            << ",\"receiverConsumed\":" << r32JsonBool(event.receiverConsumed)
+            << ",\"consumedAtRetired\":" << event.consumeRetired
+            << ",\"injectionMmioSequence\":" << event.injectionMmioSequence
+            << ",\"receiveMmioSequence\":" << event.receiveMmioSequence << '}';
+    }
+    stimulusJson << "]\n}\n";
+    WriteText(ArtifactPath(artifactDir, "serial-input-stimulus.json"), stimulusJson.str());
+
+    std::ostringstream commandJson;
+    commandJson << "{\n  \"schemaVersion\":1,\n  \"commands\":[";
+    for (size_t index = 0; index < r32ReadEvents.size(); ++index) {
+        const auto& event = r32ReadEvents[index];
+        commandJson << (index == 0 ? "" : ",") << "{\"readEventIndex\":" << index
+            << ",\"name\":" << JsonQuote(event.name)
+            << ",\"inputBatch\":" << event.inputBatch
+            << ",\"expectedBuffer\":" << JsonQuote(event.expectedBuffer)
+            << ",\"actualBuffer\":" << JsonQuote(event.actualBuffer)
+            << ",\"bufferExact\":" << r32JsonBool(event.bufferExact)
+            << ",\"sentinelUnchanged\":" << r32JsonBool(event.sentinelUnchanged)
+            << ",\"readSyscallIndex\":" << r32JsonNumberOrNull(event.syscallIndex)
+            << ",\"readEcallPc\":" << r32JsonHexOrNull(event.ecallPc)
+            << ",\"readReturnPc\":" << r32JsonHexOrNull(event.returnPc)
+            << ",\"readReturnValue\":" << r32JsonNumberOrNull(event.returnValue)
+            << ",\"readReturnedAtRetired\":" << event.returnedRetired
+            << ",\"parserSymbol\":" << JsonQuote(event.parserSymbol)
+            << ",\"parserObserved\":" << r32JsonBool(event.parserObserved)
+            << ",\"parserPc\":" << r32JsonHexOrNull(event.parserPc)
+            << ",\"parserRetired\":" << event.parserRetired
+            << ",\"cloneCallsBefore\":" << event.cloneCallsBefore
+            << ",\"cloneCallsAfter\":" << event.cloneCallsAfter
+            << ",\"cloneAssociated\":" << r32JsonBool(event.cloneAssociated)
+            << ",\"cloneSyscallIndex\":" << r32JsonNumberOrNull(event.cloneSyscallIndex)
+            << ",\"cloneEcallPc\":" << r32JsonHexOrNull(event.cloneEcallPc)
+            << ",\"cloneRetired\":" << event.cloneRetired
+            << ",\"clonePid\":" << r32JsonNumberOrNull(event.clonePid)
+            << ",\"childTaskPointer\":" << r32JsonHexOrNull(event.childTaskPointer)
+            << ",\"noClone\":" << r32JsonBool(event.noClone)
+            << ",\"responseSyscallIndex\":" << r32JsonNumberOrNull(event.responseSyscallIndex)
+            << ",\"responseEcallPc\":" << r32JsonHexOrNull(event.responseEcallPc)
+            << ",\"responseRetired\":" << event.responseRetired
+            << ",\"expectedResponse\":" << JsonQuote(event.expectedResponse)
+            << ",\"actualResponse\":" << JsonQuote(event.actualResponse)
+            << ",\"transmittedResponse\":" << JsonQuote(event.transmittedResponse)
+            << ",\"responseProvenanceValid\":" << r32JsonBool(event.responseProvenanceValid)
+            << ",\"readDispatchObserved\":" << r32JsonBool(event.readDispatchObserved)
+            << ",\"nttyReadObserved\":" << r32JsonBool(event.nttyReadObserved)
+            << ",\"scheduleObserved\":" << r32JsonBool(event.scheduleObserved)
+            << ",\"wfiObserved\":" << r32JsonBool(event.wfiObserved) << '}';
+    }
+    commandJson << "],\n  \"firstRunInputRetired\":" << r32FirstRunInputRetired
+        << ",\n  \"firstRunParserRetired\":" << r32FirstRunParserRetired
+        << ",\n  \"firstCloneRetired\":" << r32FirstCloneRetired
+        << ",\n  \"secondRunParserRetired\":" << r32SecondRunParserRetired
+        << ",\n  \"secondCloneRetired\":" << r32SecondCloneRetired
+        << ",\n  \"noChildBeforeCompleteRun\":" << r32JsonBool(r32NoChildBeforeCompleteRun)
+        << ",\n  \"partialPrefixWaitObserved\":" << r32JsonBool(r32PartialPrefixWaitObserved)
+        << ",\n  \"partialPrefixUnprocessed\":" << r32JsonBool(r32PartialPrefixUnprocessed)
+        << ",\n  \"unknownAndOverlongLinesDidNotClone\":" << r32JsonBool(r32NoUnexpectedClones)
+        << "\n}\n";
+    WriteText(ArtifactPath(artifactDir, "command-events.json"), commandJson.str());
+
+    std::ostringstream ttyJson;
+    ttyJson << "{\n  \"schemaVersion\":1,\n  \"readCallsStarted\":" << r32ReadCallsStarted
+        << ",\n  \"readCallsReturned\":" << r32ReadCallsReturned
+        << ",\n  \"readEcallCount\":" << r32ReadEcallCount
+        << ",\n  \"nttyReceiveCalls\":" << r32NttyReceiveCalls
+        << ",\n  \"ttyFlipBufferPushCalls\":" << r32TtyFlipBufferPushCalls
+        << ",\n  \"reads\":[";
+    for (size_t index = 0; index < r32ReadEvents.size(); ++index) {
+        const auto& event = r32ReadEvents[index];
+        ttyJson << (index == 0 ? "" : ",") << "{\"index\":" << index
+            << ",\"name\":" << JsonQuote(event.name)
+            << ",\"returnedBuffer\":" << JsonQuote(event.actualBuffer)
+            << ",\"returnedBytes\":" << event.returnValue
+            << ",\"syscallIndex\":" << r32JsonNumberOrNull(event.syscallIndex)
+            << ",\"ecallPc\":" << r32JsonHexOrNull(event.ecallPc)
+            << ",\"returnPc\":" << r32JsonHexOrNull(event.returnPc)
+            << ",\"returnRetired\":" << event.returnedRetired
+            << ",\"bufferExact\":" << r32JsonBool(event.bufferExact)
+            << ",\"sentinelUnchanged\":" << r32JsonBool(event.sentinelUnchanged)
+            << ",\"readDispatchObserved\":" << r32JsonBool(event.readDispatchObserved)
+            << ",\"nttyReadObserved\":" << r32JsonBool(event.nttyReadObserved)
+            << ",\"scheduleObserved\":" << r32JsonBool(event.scheduleObserved)
+            << ",\"wfiObserved\":" << r32JsonBool(event.wfiObserved) << '}';
+    }
+    ttyJson << "]\n}\n";
+    WriteText(ArtifactPath(artifactDir, "tty-read-evidence.json"), ttyJson.str());
+
+    std::ostringstream uartJson;
+    uartJson << "{\n  \"schemaVersion\":1,\n  \"rxAccepted\":" << r32RxAccepted
+        << ",\n  \"rxRejected\":" << r32RxRejected
+        << ",\n  \"rxRegisterReads\":" << r32RxRegisterReads
+        << ",\n  \"rxRegisterReadsBeyondInjectedBytes\":"
+        << (r32RxRegisterReads >= r32RxAccepted ?
+            r32RxRegisterReads - r32RxAccepted : 0)
+        << ",\n  \"plicClaims\":" << r32PlicClaims
+        << ",\n  \"plicCompletions\":" << r32PlicCompletions
+        << ",\n  \"supervisorExternalIrqs\":" << r32SupervisorExternalIrqs
+        << ",\n  \"txSyscalls\":[";
+    bool firstTx = true;
+    for (const auto& call : syscalls) {
+        if (call.number != 64) continue;
+        if (!firstTx) uartJson << ',';
+        firstTx = false;
+        uartJson << "{\"pid\":" << call.callerPid
+            << ",\"taskPointer\":" << JsonQuote(Hex(call.taskPointer))
+            << ",\"retired\":" << call.retiredAtEcall
+            << ",\"ecallPc\":" << JsonQuote(Hex(call.ecallPc))
+            << ",\"buffer\":" << JsonQuote(call.userBuffer)
+            << ",\"returnValue\":" << call.returnValue
+            << ",\"uartBytes\":" << call.uartBytes
+            << ",\"provenanceValid\":" << r32JsonBool(call.uartProvenanceValid) << '}';
+    }
+    uartJson << "]\n}\n";
+    WriteText(ArtifactPath(artifactDir, "uart-events.json"), uartJson.str());
+
+    std::ostringstream lifecycleJson;
+    lifecycleJson << "{\n  \"schemaVersion\":1,\n  \"launches\":[";
+    const std::array<uint64_t, 2> launchTasks{childTaskPointer, secondChildTaskPointer};
+    const std::array<const SyscallEvent*, 2> cloneCalls{cloneCall, secondCloneCall};
+    const std::array<const SyscallEvent*, 2> execCalls{execCall, secondExecCall};
+    const std::array<const SyscallEvent*, 2> waitCalls{waitedChildCall, secondWaitCall};
+    const std::array<uint64_t, 2> waitStatuses{parentWaitStatus, parentSecondWaitStatus};
+    const auto syscallIndex = [&](const SyscallEvent* call) -> uint64_t {
+        return call == nullptr ? UINT64_MAX :
+            static_cast<uint64_t>(call - syscalls.data());
+    };
+    for (size_t index = 0; index < launchTasks.size(); ++index) {
+        const uint64_t taskPointer = launchTasks[index];
+        const TaskEvidence* task = index < r32ReapedChildEvidence.size()
+            ? &r32ReapedChildEvidence[index]
+            : tasks.contains(taskPointer) ? &tasks.at(taskPointer) : nullptr;
+        const auto* clone = cloneCalls[index];
+        const auto* exec = execCalls[index];
+        const auto* wait = waitCalls[index];
+        lifecycleJson << (index == 0 ? "" : ",") << "{\"ordinal\":" << index + 1
+            << ",\"taskPointer\":" << JsonQuote(Hex(taskPointer))
+            << ",\"pid\":" << (index == 0 ? firstChildPid : secondChildPid)
+            << ",\"parentPid\":" << (task == nullptr ? UINT64_MAX : task->parentPid)
+            << ",\"cloneSyscallIndex\":" << syscallIndex(clone)
+            << ",\"cloneEcallPc\":" << r32JsonHexOrNull(clone == nullptr ? UINT64_MAX : clone->ecallPc)
+            << ",\"cloneRetired\":" << (clone == nullptr ? 0 : clone->retiredAtEcall)
+            << ",\"cloneParentReturn\":" << r32JsonNumberOrNull(clone == nullptr ? UINT64_MAX : clone->returnValue)
+            << ",\"cloneChildReturn\":" << r32JsonHexOrNull(index == 0 ? cloneChildResumeValue : secondCloneChildResumeValue)
+            << ",\"execveSyscallIndex\":" << syscallIndex(exec)
+            << ",\"execvePath\":" << JsonQuote(exec == nullptr ? std::string{} : exec->path)
+            << ",\"execveEcallPc\":" << r32JsonHexOrNull(exec == nullptr ? UINT64_MAX : exec->ecallPc)
+            << ",\"execveDispatchSymbol\":" << JsonQuote(exec == nullptr ? std::string{} : exec->dispatchSymbol)
+            << ",\"firstUserPc\":" << r32JsonHexOrNull(task == nullptr ? UINT64_MAX : task->firstUserPc)
+            << ",\"firstUserInstruction\":" << r32JsonHexOrNull(task == nullptr ? UINT64_MAX : task->firstUserRaw)
+            << ",\"postExecFirstPc\":" << r32JsonHexOrNull(task == nullptr ? UINT64_MAX : task->postExecFirstPc)
+            << ",\"postExecFirstInstruction\":" << r32JsonHexOrNull(task == nullptr ? UINT64_MAX : task->postExecFirstRaw)
+            << ",\"postExecFirstTranslationOk\":" << r32JsonBool(task != nullptr && task->postExecFirstTranslationOk)
+            << ",\"postExecRetryTranslationCaptured\":" << r32JsonBool(task != nullptr && task->postExecRetryTranslationCaptured)
+            << ",\"postExecRetryTranslationOk\":" << r32JsonBool(task != nullptr && task->postExecRetryTranslationOk)
+            << ",\"postExecRetryWalkLevels\":" << (task == nullptr ? 0 : task->postExecRetryCodeWalk.size())
+            << ",\"postExecStackReadable\":" << r32JsonBool(task != nullptr && task->postExecStackReadable)
+            << ",\"userInstructions\":" << (task == nullptr ? 0 : task->userInstructions)
+            << ",\"exitObserved\":" << r32JsonBool(task != nullptr && task->exitPathObserved)
+            << ",\"exitCode\":" << (task == nullptr ? UINT64_MAX : task->exitCode)
+            << ",\"wait4SyscallIndex\":" << syscallIndex(wait)
+            << ",\"wait4EcallPc\":" << r32JsonHexOrNull(wait == nullptr ? UINT64_MAX : wait->ecallPc)
+            << ",\"wait4ReturnedPid\":" << r32JsonNumberOrNull(wait == nullptr ? UINT64_MAX : wait->returnValue)
+            << ",\"waitStatus\":" << waitStatuses[index]
+            << ",\"waitStatusAddress\":" << r32JsonHexOrNull(index == 0 ? waitStatusVa : secondWaitStatusVa)
+            << ",\"waitStatusRead\":" << r32JsonBool(index == 0 ? waitStatusRead : secondWaitStatusRead)
+            << ",\"normalExit42\":" << r32JsonBool(waitStatuses[index] == 10752 && task != nullptr && task->exitCode == 42)
+            << '}';
+    }
+    lifecycleJson << "],\n  \"childElfSha256\":" << JsonQuote(Sha256(archiveChild->data))
+        << ",\n  \"firstChildPid\":" << firstChildPid
+        << ",\n  \"secondChildPid\":" << secondChildPid
+        << ",\n  \"twoDistinctCloneEvents\":" << r32JsonBool(cloneCall != secondCloneCall &&
+            cloneCall != nullptr && secondCloneCall != nullptr &&
+            cloneCall->retiredAtEcall < secondCloneCall->retiredAtEcall)
+        << ",\n  \"linuxReusedPidOrTaskPointer\":" << r32JsonBool(
+            childTaskPointer == secondChildTaskPointer || firstChildPid == secondChildPid)
+        << ",\n  \"reapedEvidenceSnapshots\":" << r32ReapedChildEvidence.size()
+        << ",\n  \"checks\":{\"secondCloneArgsValid\":" << r32JsonBool(secondCloneArgsValid)
+        << ",\"secondChildIdentityValid\":" << r32JsonBool(secondChildIdentityValid)
+        << ",\"secondExecArgsValid\":" << r32JsonBool(secondExecArgsValid)
+        << ",\"secondExecImageValid\":" << r32JsonBool(secondExecImageValid)
+        << ",\"secondArgvStackValid\":" << r32JsonBool(secondArgvStackValid)
+        << ",\"secondPageWalkAuditValid\":" << r32JsonBool(secondPageWalkAuditValid)
+        << ",\"secondExecKernelPathValid\":" << r32JsonBool(secondExecKernelPathValid)
+        << ",\"secondChildSyscallsValid\":" << r32JsonBool(secondChildSyscallsValid)
+        << ",\"secondWait4Valid\":" << r32JsonBool(secondWait4Valid)
+        << ",\"secondWaitBlocked\":" << r32JsonBool(secondWaitBlocked)
+        << ",\"secondSwitchedBack\":" << r32JsonBool(secondSwitchedBack)
+        << ",\"firstWaitBlocked\":" << r32JsonBool(waitBlockedOnRunnableChild)
+        << ",\"firstSwitchedBack\":" << r32JsonBool(switchedBackToParent)
+        << ",\"serialControlValid\":" << r32JsonBool(serialControlValid)
+        << ",\"commandCausalityValid\":" << r32JsonBool(commandCausalityValid)
+        << ",\"responsesValid\":" << r32JsonBool(responsesValid)
+        << ",\"parentAliveAfterQuit\":" << r32JsonBool(r32ParentAliveAfterQuit)
+        << ",\"rxAccepted\":" << r32RxAccepted
+        << ",\"rxRejected\":" << r32RxRejected
+        << ",\"rxRegisterReads\":" << r32RxRegisterReads
+        << ",\"readCallsStarted\":" << r32ReadCallsStarted
+        << ",\"readCallsReturned\":" << r32ReadCallsReturned
+        << ",\"firstStatusBranchObserved\":" << r32JsonBool(r32FirstStatusBranchObserved)
+        << ",\"secondStatusBranchObserved\":" << r32JsonBool(r32SecondStatusBranchObserved)
+        << ",\"processRepeatProof\":" << r32JsonBool(processRepeatProof) << "}"
+        << "\n}\n";
+    const auto lifecycleText = lifecycleJson.str();
+    WriteText(ArtifactPath(artifactDir, "clone-evidence.json"), lifecycleText);
+    WriteText(ArtifactPath(artifactDir, "execve-evidence.json"), lifecycleText);
+    WriteText(ArtifactPath(artifactDir, "child-execution.json"), lifecycleText);
+    WriteText(ArtifactPath(artifactDir, "wait4-evidence.json"), lifecycleText);
 #endif
 
     std::ostringstream summary;
@@ -3149,19 +4627,24 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         << ",\n  \"trapEvents\":" << trapEvents
         << ",\n  \"firmwareMachineRetired\":" << firmwareRun.machineRetired
         << ",\n  \"cloneParentPid\":" << TaskPid(tasks, parentTaskPointer)
-        << ",\n  \"cloneChildPid\":" << TaskPid(tasks, childTaskPointer)
+        << ",\n  \"cloneChildPid\":"
+#if defined(RISCV32_COMMAND_LAUNCHER)
+        << firstChildPid
+#else
+        << TaskPid(tasks, childTaskPointer)
+#endif
         << ",\n  \"parentFirstUserPc\":"
         << JsonQuote(Hex(tasks.contains(parentTaskPointer) ? tasks[parentTaskPointer].firstUserPc : 0))
         << ",\n  \"childFirstUserPc\":"
-        << JsonQuote(Hex(tasks.contains(childTaskPointer) ? tasks[childTaskPointer].firstUserPc : 0))
+        << JsonQuote(Hex(firstChildFinalEvidence.firstUserPc))
         << ",\n  \"parentFirstUserRaw\":"
         << JsonQuote(Hex(tasks.contains(parentTaskPointer) ? tasks[parentTaskPointer].firstUserRaw : 0))
         << ",\n  \"childFirstUserRaw\":"
-        << JsonQuote(Hex(tasks.contains(childTaskPointer) ? tasks[childTaskPointer].firstUserRaw : 0))
+        << JsonQuote(Hex(firstChildFinalEvidence.firstUserRaw))
         << ",\n  \"parentUInstructions\":"
         << (tasks.contains(parentTaskPointer) ? tasks[parentTaskPointer].userInstructions : 0)
         << ",\n  \"childUInstructions\":"
-        << (tasks.contains(childTaskPointer) ? tasks[childTaskPointer].userInstructions : 0)
+        << firstChildFinalEvidence.userInstructions
         << ",\n  \"waitStatus\":" << parentWaitStatus
         << ",\n  \"parentCowValue\":" << JsonQuote(Hex(parentPostWaitValue))
         << ",\n  \"childCowValue\":" << JsonQuote(Hex(childReadbackValue))
@@ -3169,7 +4652,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         << ",\n  \"childCowPhysical\":" << JsonQuote(Hex(childPostCowPaddr))
         << ",\n  \"parentAndChildPageTablesDistinct\":"
         << (tasks.contains(parentTaskPointer) && tasks.contains(childTaskPointer) &&
-            tasks[parentTaskPointer].firstUserSatp != tasks[childTaskPointer].firstUserSatp
+            tasks[parentTaskPointer].firstUserSatp != firstChildFinalEvidence.firstUserSatp
                 ? "true" : "false")
         << ",\n  \"syscallCount\":" << syscalls.size()
         << ",\n  \"switchCount\":" << switches.size()
@@ -3194,7 +4677,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         << ",\n  \"fullProof\":" << (fullProof ? "true" : "false") << "\n}\n";
     WriteText(ArtifactPath(artifactDir, "linux-run-summary.json"), summary.str());
 
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
     const TaskEvidence* postExecEvidence = tasks.contains(childTaskPointer)
         ? &tasks.at(childTaskPointer) : nullptr;
     const auto jsonHexOrNull = [](uint64_t value) {
@@ -3241,8 +4724,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         << ",\n  \"returnPc\":"
         << jsonHexOrNull(execCall == nullptr ? UINT64_MAX : execCall->returnPc)
         << ",\n  \"pidAfter\":"
-        << (TaskPid(tasks, childTaskPointer) == UINT64_MAX ? "null" :
-            std::to_string(TaskPid(tasks, childTaskPointer)))
+        << (execCall == nullptr ? "null" : std::to_string(execCall->callerPid))
         << ",\n  \"newImagePc\":"
         << jsonHexOrNull(postExecEvidence == nullptr ? UINT64_MAX :
                          postExecEvidence->postExecFirstPc)
@@ -3633,7 +5115,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
     }
     trapSummary << "]\n}\n";
     WriteText(ArtifactPath(artifactDir, "linux-frontier.json"), trapSummary.str());
-#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT)
+#if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
     WriteText(ArtifactPath(artifactDir, "frontier.json"), trapSummary.str());
 #endif
 
