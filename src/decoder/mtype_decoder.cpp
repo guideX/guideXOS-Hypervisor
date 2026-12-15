@@ -280,8 +280,8 @@ bool MTypeDecoder::decode(uint64_t raw_instruction, formats::MFormat& result) {
                     return true;
                 }
 
-                // M16 xchg1/2/4/8 use x6a = 0x08..0x0b.  Only the 4-byte form
-                // is modelled here, matching the other semaphore operations.
+                // M16 xchg1/2/4/8 use x6a = 0x08..0x0b.  The 1- and 2-byte
+                // forms remain unsupported; preserve the 4- and 8-byte forms.
                 if (x == 1 && m == 0 && (x6 == 0x08 || x6 == 0x09 ||
                                          x6 == 0x0A || x6 == 0x0B)) {
                     result.operation = formats::MFormat::MemOp::XCHG;
@@ -612,11 +612,13 @@ bool MTypeDecoder::toInstruction(const formats::MFormat& fmt, InstructionEx& ins
             return true;
         }
         else if (fmt.operation == formats::MFormat::MemOp::XCHG) {
-            if (fmt.size != formats::MFormat::Size::SIZE_4) {
+            if (fmt.size == formats::MFormat::Size::SIZE_4) {
+                instr = InstructionEx(InstructionType::XCHG4, UnitType::M_UNIT);
+            } else if (fmt.size == formats::MFormat::Size::SIZE_8) {
+                instr = InstructionEx(InstructionType::XCHG8, UnitType::M_UNIT);
+            } else {
                 return false;
             }
-
-            instr = InstructionEx(InstructionType::XCHG4, UnitType::M_UNIT);
             instr.SetPredicate(fmt.qp);
             instr.SetOperands(fmt.r1, fmt.r3, fmt.r2);  // r1=[r3], r2
             return true;

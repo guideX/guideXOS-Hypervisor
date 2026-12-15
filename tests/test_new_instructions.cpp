@@ -787,6 +787,29 @@ void test_latest_boot_log_blockers() {
     assert_equal("xchg4 should store the new value unconditionally",
                  0x12345678U, xchgMemory.read<uint32_t>(xchgAddress));
 
+    // Exact Linux kernel instruction at VMA 0xa0000001001addd0.  The slot
+    // bytes also match the authenticated Debian image; M4/x6=0x0b is xchg8.
+    InstructionEx xchg8 = decoder.DecodeSlot(0x082CA656380ULL,
+                                             UnitType::M_UNIT, 0x041addd0);
+    assert_true("Linux xchg8 should decode", xchg8.GetType() == InstructionType::XCHG8);
+    assert_equal("xchg8 destination register", 14, xchg8.GetDst());
+    assert_equal("xchg8 address register", 38, xchg8.GetSrc1());
+    assert_equal("xchg8 store register", 43, xchg8.GetSrc2());
+    assert_string("Linux xchg8 disassembly", "xchg8 r14 = [r38], r43",
+                  xchg8.GetDisassembly());
+
+    const uint64_t xchg8OldValue = 0xDEADBEEFCAFEBABEULL;
+    const uint64_t xchg8NewValue = 0x123456789ABCDEF0ULL;
+    xchgMemory.write<uint64_t>(xchgAddress, xchg8OldValue);
+    CPUState xchg8Cpu;
+    xchg8Cpu.SetGR(38, xchgAddress);
+    xchg8Cpu.SetGR(43, xchg8NewValue);
+    xchg8.Execute(xchg8Cpu, xchgMemory);
+    assert_equal("xchg8 should return the old 64-bit value",
+                 xchg8OldValue, xchg8Cpu.GetGR(14));
+    assert_equal("xchg8 should store the new 64-bit value unconditionally",
+                 xchg8NewValue, xchgMemory.read<uint64_t>(xchgAddress));
+
     // Exact Linux entry instruction at guest address 0x047f7b80.
     // Binutils disassembles raw 0x38180000 as: rsm 0x6000.
     InstructionEx rsm = decoder.DecodeSlot(0x38180000ULL, UnitType::M_UNIT, 0x047f7b80);
@@ -2230,10 +2253,19 @@ void test_ia64_control_register_moves() {
                   "mov r47 = psr",
                   fromPsr.GetDisassembly());
 
-    cpu.SetPSR(0x1010084a2008ULL);
+    // Linux's ia64_getreg(PSR) uses mov r=psr before constructing a fresh
+    // thread's IPSR.  RI and the other upper PSR fields are unreadable here;
+    // in particular, a stale RI=2 must not leak into the new thread context.
+    constexpr uint64_t unreadablePsrBits = (2ULL << 41) | (1ULL << 44);
+    constexpr uint64_t readablePsrHighBits = (3ULL << 35);
+    constexpr uint64_t readablePsrLowBits = 0xA5A5F00DULL;
+    constexpr uint64_t expectedMovFromPsr =
+        readablePsrHighBits | readablePsrLowBits;
+    cpu.SetPSR(unreadablePsrBits | readablePsrHighBits |
+               readablePsrLowBits);
     fromPsr.Execute(cpu, memory);
-    assert_equal("mov-from-PSR should copy the processor status register",
-                 0x1010084a2008ULL,
+    assert_equal("mov-from-PSR should expose only PSR{36:35} and PSR{31:0}",
+                 expectedMovFromPsr,
                  cpu.GetGR(47));
 
     // Exact Linux instruction at canonical VMA 0xA000000100012BA0.

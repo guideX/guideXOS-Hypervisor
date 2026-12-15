@@ -1425,8 +1425,10 @@ void InstructionEx::Execute(CPUState& cpu, IMemory& memory, bool ignorePredicate
             break;
 
         case InstructionType::MOV_FROM_PSR:
-            // mov rDst = psr
-            cpu.SetGR(dst_, cpu.GetPSR());
+            // mov rDst = psr reads only PSR{36:35} and PSR{31:0}; all
+            // other PSR bits, including the restart instruction field, read 0.
+            cpu.SetGR(dst_, cpu.GetPSR() &
+                       (0xFFFFFFFFULL | (0x3ULL << 35)));
             break;
 
         case InstructionType::MOV_TO_PSR:
@@ -2311,6 +2313,22 @@ void InstructionEx::Execute(CPUState& cpu, IMemory& memory, bool ignorePredicate
                 writeIa64Data(cpu, memory, address,
                               reinterpret_cast<const uint8_t*>(&newValue), sizeof(newValue));
                 cpu.SetGR(dst_, static_cast<uint64_t>(oldValue));
+                cpu.SetGRNaT(dst_, false);
+            }
+            break;
+
+        case InstructionType::XCHG8:
+            {
+                // xchg8: atomically return the old 64-bit memory value in r1
+                // and replace it with r2 at the address held in r3.
+                const uint64_t address = cpu.GetGR(src1_);
+                uint64_t oldValue = 0;
+                readIa64Data(cpu, memory, address,
+                             reinterpret_cast<uint8_t*>(&oldValue), sizeof(oldValue));
+                const uint64_t newValue = cpu.GetGR(src2_);
+                writeIa64Data(cpu, memory, address,
+                              reinterpret_cast<const uint8_t*>(&newValue), sizeof(newValue));
+                cpu.SetGR(dst_, oldValue);
                 cpu.SetGRNaT(dst_, false);
             }
             break;
@@ -3622,6 +3640,12 @@ std::string InstructionEx::GetDisassembly() const {
 
         case InstructionType::XCHG4:
             oss << "xchg4 r" << static_cast<int>(dst_)
+                << " = [r" << static_cast<int>(src1_) << "], r"
+                << static_cast<int>(src2_);
+            break;
+
+        case InstructionType::XCHG8:
+            oss << "xchg8 r" << static_cast<int>(dst_)
                 << " = [r" << static_cast<int>(src1_) << "], r"
                 << static_cast<int>(src2_);
             break;

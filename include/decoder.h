@@ -194,6 +194,7 @@ enum class InstructionType {
     CMPXCHG4_REL, // Compare-and-exchange 4 bytes with release semantics
     CMPXCHG8_REL, // Compare-and-exchange 8 bytes with release semantics
     XCHG4,      // Atomic exchange 4 bytes
+    XCHG8,      // Atomic exchange 8 bytes
     FETCHADD4_ACQ, // Fetch-and-add 4 bytes with acquire semantics
     FETCHADD4_REL, // Fetch-and-add 4 bytes with release semantics
     ST1,        // Store 1 byte
