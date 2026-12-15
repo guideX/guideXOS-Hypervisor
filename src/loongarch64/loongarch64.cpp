@@ -94,6 +94,36 @@ int64_t signExtend12(uint32_t value) {
         : static_cast<int64_t>(immediate);
 }
 
+bool isStore(InstructionId id) {
+    return id == InstructionId::StB || id == InstructionId::StH ||
+           id == InstructionId::StW || id == InstructionId::StD;
+}
+
+size_t memoryWidth(InstructionId id) {
+    switch (id) {
+    case InstructionId::LdB:
+    case InstructionId::LdBU:
+    case InstructionId::StB: return 1;
+    case InstructionId::LdH:
+    case InstructionId::LdHU:
+    case InstructionId::StH: return 2;
+    case InstructionId::LdW:
+    case InstructionId::LdWU:
+    case InstructionId::StW: return 4;
+    case InstructionId::LdD:
+    case InstructionId::StD: return 8;
+    default: return 0;
+    }
+}
+
+uint64_t signExtendLoad(uint64_t value, size_t width) {
+    if (width == 8) return value;
+    const unsigned bits = static_cast<unsigned>(width * 8);
+    const uint64_t signBit = uint64_t{1} << (bits - 1);
+    if ((value & signBit) == 0) return value;
+    return value | (~uint64_t{0} << bits);
+}
+
 int64_t signExtendScaledOffset(uint32_t value, unsigned width) {
     const uint64_t mask = (uint64_t{1} << width) - 1;
     const uint64_t sign = uint64_t{1} << (width - 1);
@@ -159,6 +189,21 @@ std::string formatInstruction(const DecodedInstruction& instruction) {
     case InstructionId::BGEU:
         out << " r" << static_cast<unsigned>(instruction.rj)
             << ", r" << static_cast<unsigned>(instruction.rd) << ", " << instruction.immediate;
+        break;
+    case InstructionId::LdB:
+    case InstructionId::LdBU:
+    case InstructionId::LdH:
+    case InstructionId::LdHU:
+    case InstructionId::LdW:
+    case InstructionId::LdWU:
+    case InstructionId::LdD:
+    case InstructionId::StB:
+    case InstructionId::StH:
+    case InstructionId::StW:
+    case InstructionId::StD:
+        out << " r" << static_cast<unsigned>(instruction.rd)
+            << ", r" << static_cast<unsigned>(instruction.rj)
+            << ", " << instruction.immediate;
         break;
     default:
         out << " r" << static_cast<unsigned>(instruction.rd)
@@ -247,6 +292,17 @@ DecodeResult decodeInstruction(uint32_t rawWord) {
     switch (immediateOpcode) {
     case 0x02800000u: instruction.id = InstructionId::AddiW; break;
     case 0x02c00000u: instruction.id = InstructionId::AddiD; break;
+    case 0x28000000u: instruction.id = InstructionId::LdB; break;
+    case 0x28400000u: instruction.id = InstructionId::LdH; break;
+    case 0x28800000u: instruction.id = InstructionId::LdW; break;
+    case 0x28c00000u: instruction.id = InstructionId::LdD; break;
+    case 0x29000000u: instruction.id = InstructionId::StB; break;
+    case 0x29400000u: instruction.id = InstructionId::StH; break;
+    case 0x29800000u: instruction.id = InstructionId::StW; break;
+    case 0x29c00000u: instruction.id = InstructionId::StD; break;
+    case 0x2a000000u: instruction.id = InstructionId::LdBU; break;
+    case 0x2a400000u: instruction.id = InstructionId::LdHU; break;
+    case 0x2a800000u: instruction.id = InstructionId::LdWU; break;
     default: break;
     }
     if (instruction.id != InstructionId::Invalid) {
@@ -318,6 +374,17 @@ std::string instructionName(InstructionId id) {
     case InstructionId::BGEU: return "bgeu";
     case InstructionId::BEQZ: return "beqz";
     case InstructionId::BNEZ: return "bnez";
+    case InstructionId::LdB: return "ld.b";
+    case InstructionId::LdBU: return "ld.bu";
+    case InstructionId::LdH: return "ld.h";
+    case InstructionId::LdHU: return "ld.hu";
+    case InstructionId::LdW: return "ld.w";
+    case InstructionId::LdWU: return "ld.wu";
+    case InstructionId::LdD: return "ld.d";
+    case InstructionId::StB: return "st.b";
+    case InstructionId::StH: return "st.h";
+    case InstructionId::StW: return "st.w";
+    case InstructionId::StD: return "st.d";
     default: return "invalid";
     }
 }
@@ -427,7 +494,7 @@ std::string ISAPlugin::getName() const {
 }
 
 std::string ISAPlugin::getVersion() const {
-    return "LoongArch V1.1 application-level LA64 arithmetic subset";
+    return "LoongArch V1.1 application-level LA64 integer, control, and memory subset";
 }
 
 void ISAPlugin::reset() {
@@ -484,7 +551,6 @@ size_t ISAPlugin::getInstructionLength(ia64::IMemory& memory, uint64_t address) 
 
 ia64::ISAExecutionResult ISAPlugin::execute(
     ia64::IMemory& memory, const ia64::ISADecodeResult& decodeResult) {
-    (void)memory;
     if (!decodeResult.valid || !currentInstructionValid_ ||
         decodeResult.internalData != &currentInstruction_ ||
         decodeResult.instructionAddress != state_.getPC()) {
@@ -508,6 +574,21 @@ ia64::ISAExecutionResult ISAPlugin::execute(
     bool writeResult = false;
     bool writeLink = false;
     size_t linkRegister = 0;
+
+    auto failDataAccess = [&](bool isWrite, size_t width, uint64_t address,
+                              FaultKind kind, const std::string& message) {
+        ExecutionFault fault;
+        fault.kind = kind;
+        fault.pc = instructionPC;
+        fault.hasRawInstruction = true;
+        fault.rawInstruction = currentInstruction_.rawWord;
+        fault.message = message;
+        fault.hasEffectiveAddress = true;
+        fault.effectiveAddress = address;
+        fault.accessWidth = static_cast<uint8_t>(width);
+        fault.isWrite = isWrite;
+        faultResult(std::move(fault), currentInstruction_);
+    };
 
     switch (currentInstruction_.id) {
     case InstructionId::AddW:
@@ -579,6 +660,70 @@ ia64::ISAExecutionResult ISAPlugin::execute(
         if (lhs != 0)
             nextPC = instructionPC + static_cast<uint64_t>(currentInstruction_.immediate);
         break;
+    case InstructionId::LdB:
+    case InstructionId::LdBU:
+    case InstructionId::LdH:
+    case InstructionId::LdHU:
+    case InstructionId::LdW:
+    case InstructionId::LdWU:
+    case InstructionId::LdD:
+    case InstructionId::StB:
+    case InstructionId::StH:
+    case InstructionId::StW:
+    case InstructionId::StD: {
+        const size_t width = memoryWidth(currentInstruction_.id);
+        const bool store = isStore(currentInstruction_.id);
+        // Unsigned arithmetic gives the architectural modulo-2^64 effective
+        // address without host signed-overflow undefined behavior.
+        const uint64_t effectiveAddress = lhs +
+            static_cast<uint64_t>(currentInstruction_.immediate);
+        if (width > 1 && (effectiveAddress & static_cast<uint64_t>(width - 1)) != 0) {
+            failDataAccess(store, width, effectiveAddress, FaultKind::MisalignedDataAccess,
+                           "LA64 scalar data access is misaligned in the naturally aligned profile");
+            return ia64::ISAExecutionResult::EXCEPTION;
+        }
+
+        try {
+            if (store) {
+                // ST encodes its source register in rd. Read it before any
+                // other architectural state can change, including rd == rj.
+                memory.WriteScalarLE(effectiveAddress, width,
+                                     state_.readGR(currentInstruction_.rd));
+            } else {
+                value = memory.ReadScalarLE(effectiveAddress, width);
+                if (currentInstruction_.id == InstructionId::LdB ||
+                    currentInstruction_.id == InstructionId::LdH ||
+                    currentInstruction_.id == InstructionId::LdW) {
+                    value = signExtendLoad(value, width);
+                }
+                writeResult = true;
+            }
+        } catch (const ia64::PageFault& error) {
+            const FaultKind kind = store
+                ? (error.getType() == ia64::PageFaultType::PERMISSION_WRITE
+                    ? FaultKind::DataWritePermissionDenied
+                    : FaultKind::DataWriteAccessFailure)
+                : (error.getType() == ia64::PageFaultType::PERMISSION_READ
+                    ? FaultKind::DataReadPermissionDenied
+                    : FaultKind::DataReadAccessFailure);
+            failDataAccess(store, width, effectiveAddress, kind,
+                           std::string("LA64 scalar data access failed: ") + error.what());
+            return ia64::ISAExecutionResult::EXCEPTION;
+        } catch (const std::exception& error) {
+            failDataAccess(store, width, effectiveAddress,
+                           store ? FaultKind::DataWriteAccessFailure
+                                 : FaultKind::DataReadAccessFailure,
+                           std::string("LA64 scalar data access failed: ") + error.what());
+            return ia64::ISAExecutionResult::EXCEPTION;
+        } catch (...) {
+            failDataAccess(store, width, effectiveAddress,
+                           store ? FaultKind::DataWriteAccessFailure
+                                 : FaultKind::DataReadAccessFailure,
+                           "LA64 scalar data access failed with an unknown memory error");
+            return ia64::ISAExecutionResult::EXCEPTION;
+        }
+        break;
+    }
     default: {
         ExecutionFault fault;
         fault.kind = FaultKind::InvalidInstructionEncoding;
@@ -640,7 +785,8 @@ std::string ISAPlugin::dumpState() const {
 }
 
 bool ISAPlugin::hasFeature(const std::string& feature) const {
-    if (feature == "la64" || feature == "la64-arithmetic-subset") {
+    if (feature == "la64" || feature == "la64-arithmetic-subset" ||
+        feature == "la64-scalar-memory") {
         return true;
     }
     return false;

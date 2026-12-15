@@ -755,6 +755,35 @@ else()
 endif()
 add_test(NAME LoongArch64ControlFlowQualification COMMAND test_loongarch64_control_flow)
 
+# LOONGARCH-3 scalar data accesses, memory-backed application, and replay.
+add_executable(test_loongarch64_memory
+    tests/test_loongarch64_memory.cpp
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+if(WIN32)
+    target_link_libraries(test_loongarch64_memory PRIVATE ws2_32)
+endif()
+file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}/tests/fixtures/loongarch64/memory-ops.bin"
+    LA64_MEMORY_OPS_FIXTURE_BIN_PATH)
+file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}/tests/fixtures/loongarch64/memory-backed.bin"
+    LA64_MEMORY_BACKED_FIXTURE_BIN_PATH)
+set(LA64_PHASE3_EVIDENCE_DIR "${CMAKE_BINARY_DIR}/loongarch3-evidence" CACHE PATH
+    "Directory for LOONGARCH-3 traces and checkpoint evidence")
+file(MAKE_DIRECTORY "${LA64_PHASE3_EVIDENCE_DIR}")
+file(TO_CMAKE_PATH "${LA64_PHASE3_EVIDENCE_DIR}" LA64_PHASE3_EVIDENCE_DIR)
+target_compile_definitions(test_loongarch64_memory PRIVATE
+    LA64_MEMORY_OPS_FIXTURE_BIN_PATH="${LA64_MEMORY_OPS_FIXTURE_BIN_PATH}"
+    LA64_MEMORY_BACKED_FIXTURE_BIN_PATH="${LA64_MEMORY_BACKED_FIXTURE_BIN_PATH}"
+    LA64_PHASE3_EVIDENCE_DIR="${LA64_PHASE3_EVIDENCE_DIR}"
+)
+if(MSVC)
+    target_compile_options(test_loongarch64_memory PRIVATE /W4)
+else()
+    target_compile_options(test_loongarch64_memory PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
+endif()
+add_test(NAME LoongArch64MemoryQualification COMMAND test_loongarch64_memory)
+
 if(MSVC)
 else()
 endif()

@@ -103,6 +103,146 @@ void Memory::Write(uint64_t address, const uint8_t* src, size_t size) {
     mmuWrite(address, src, size);
 }
 
+uint64_t Memory::ReadScalarLE(uint64_t address, size_t width) const {
+    if (width != 1 && width != 2 && width != 4 && width != 8) {
+        throw std::invalid_argument("Scalar memory width must be 1, 2, 4, or 8 bytes");
+    }
+    checkBounds(address, width);
+
+    for (const IMemoryMappedDevice* device : devices_) {
+        if (device == nullptr) continue;
+        const uint64_t deviceBase = device->GetBaseAddress();
+        const uint64_t deviceSize = static_cast<uint64_t>(device->GetSize());
+        const bool overlaps = deviceSize != 0 &&
+            (address >= deviceBase
+                ? address - deviceBase < deviceSize
+                : deviceBase - address < static_cast<uint64_t>(width));
+        if (overlaps) {
+            throw std::runtime_error("LA64 scalar reads from MMIO are not supported");
+        }
+    }
+
+    constexpr size_t kMaximumScalarWidth = 8;
+    struct Segment {
+        uint64_t virtualAddress;
+        uint64_t physicalAddress;
+        size_t offset;
+        size_t size;
+    };
+    std::vector<Segment> segments;
+    segments.reserve(2);
+
+    if (!mmu_->IsEnabled()) {
+        segments.push_back({address, address, 0, width});
+    } else {
+        const uint64_t pageSize = static_cast<uint64_t>(mmu_->GetPageSize());
+        uint64_t currentAddress = address;
+        size_t completed = 0;
+        while (completed < width) {
+            const uint64_t pageOffset = currentAddress & (pageSize - 1);
+            const size_t chunk = std::min(width - completed,
+                static_cast<size_t>(pageSize - pageOffset));
+            mmu_->CheckPermissionOrThrow(currentAddress, MemoryAccessType::READ);
+            const uint64_t physicalAddress = mmu_->TranslateAddress(currentAddress);
+            checkBounds(physicalAddress, chunk);
+            segments.push_back({currentAddress, physicalAddress, completed, chunk});
+            completed += chunk;
+            currentAddress += static_cast<uint64_t>(chunk);
+        }
+    }
+
+    std::array<uint8_t, kMaximumScalarWidth> bytes{};
+    for (const Segment& segment : segments) {
+        std::memcpy(bytes.data() + segment.offset, &data_[segment.physicalAddress], segment.size);
+        if (mmu_->IsEnabled() &&
+            !mmu_->InvokeReadHooks(segment.virtualAddress, segment.physicalAddress,
+                                  segment.size, bytes.data() + segment.offset)) {
+            std::ostringstream oss;
+            oss << "Scalar memory read denied by hook at address 0x"
+                << std::hex << segment.virtualAddress;
+            throw std::runtime_error(oss.str());
+        }
+    }
+
+    uint64_t value = 0;
+    for (size_t index = 0; index < width; ++index) {
+        value |= static_cast<uint64_t>(bytes[index]) << (index * 8);
+    }
+    return value;
+}
+
+void Memory::WriteScalarLE(uint64_t address, size_t width, uint64_t value) {
+    if (width != 1 && width != 2 && width != 4 && width != 8) {
+        throw std::invalid_argument("Scalar memory width must be 1, 2, 4, or 8 bytes");
+    }
+    checkBounds(address, width);
+
+    // LA64 scalar execution in this phase models ordinary RAM only. Device
+    // transactions have their own width and side-effect contracts.
+    for (const IMemoryMappedDevice* device : devices_) {
+        if (device == nullptr) continue;
+        const uint64_t deviceBase = device->GetBaseAddress();
+        const uint64_t deviceSize = static_cast<uint64_t>(device->GetSize());
+        const bool overlaps = deviceSize != 0 &&
+            (address >= deviceBase
+                ? address - deviceBase < deviceSize
+                : deviceBase - address < static_cast<uint64_t>(width));
+        if (overlaps) {
+            throw std::runtime_error("LA64 scalar stores to MMIO are not supported");
+        }
+    }
+
+    constexpr size_t kMaximumScalarWidth = 8;
+    struct Segment {
+        uint64_t virtualAddress;
+        uint64_t physicalAddress;
+        size_t offset;
+        size_t size;
+    };
+    std::vector<Segment> segments;
+    segments.reserve(2);
+
+    if (!mmu_->IsEnabled()) {
+        segments.push_back({address, address, 0, width});
+    } else {
+        const uint64_t pageSize = static_cast<uint64_t>(mmu_->GetPageSize());
+        uint64_t currentAddress = address;
+        size_t completed = 0;
+        while (completed < width) {
+            const uint64_t pageOffset = currentAddress & (pageSize - 1);
+            const size_t chunk = std::min(width - completed,
+                static_cast<size_t>(pageSize - pageOffset));
+            mmu_->CheckPermissionOrThrow(currentAddress, MemoryAccessType::WRITE);
+            const uint64_t physicalAddress = mmu_->TranslateAddress(currentAddress);
+            checkBounds(physicalAddress, chunk);
+            segments.push_back({currentAddress, physicalAddress, completed, chunk});
+            completed += chunk;
+            currentAddress += static_cast<uint64_t>(chunk);
+        }
+    }
+
+    std::array<uint8_t, kMaximumScalarWidth> bytes{};
+    for (size_t index = 0; index < width; ++index) {
+        bytes[index] = static_cast<uint8_t>(value >> (index * 8));
+    }
+
+    // Hooks see staged bytes, but guest RAM is changed only after every page
+    // and every hook has accepted the complete scalar transaction.
+    for (const Segment& segment : segments) {
+        if (mmu_->IsEnabled() &&
+            !mmu_->InvokeWriteHooks(segment.virtualAddress, segment.physicalAddress,
+                                   segment.size, bytes.data() + segment.offset)) {
+            std::ostringstream oss;
+            oss << "Scalar memory write denied by hook at address 0x"
+                << std::hex << segment.virtualAddress;
+            throw std::runtime_error(oss.str());
+        }
+    }
+    for (const Segment& segment : segments) {
+        std::memcpy(&data_[segment.physicalAddress], bytes.data() + segment.offset, segment.size);
+    }
+}
+
 void Memory::RegisterDevice(IMemoryMappedDevice* device) {
     if (device == nullptr) {
         throw std::invalid_argument("Device pointer cannot be null");

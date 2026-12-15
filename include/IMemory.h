@@ -1,6 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <array>
+#include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 namespace ia64 {
@@ -110,6 +113,41 @@ public:
      */
     virtual void Fetch(uint64_t address, uint8_t* dest, size_t size) const {
         Read(address, dest, size);
+    }
+
+    /**
+     * Read an ordinary scalar data value in guest little-endian byte order.
+     * The access width must be 1, 2, 4, or 8 bytes. This is separate from
+     * Fetch() so implementations can apply data-read policy independently
+     * from instruction-execute policy.
+     */
+    virtual uint64_t ReadScalarLE(uint64_t address, size_t width) const {
+        if (width != 1 && width != 2 && width != 4 && width != 8) {
+            throw std::invalid_argument("Scalar memory width must be 1, 2, 4, or 8 bytes");
+        }
+        std::array<uint8_t, 8> bytes{};
+        Read(address, bytes.data(), width);
+        uint64_t value = 0;
+        for (size_t index = 0; index < width; ++index) {
+            value |= static_cast<uint64_t>(bytes[index]) << (index * 8);
+        }
+        return value;
+    }
+
+    /**
+     * Write an ordinary scalar value in guest little-endian byte order.
+     * Production RAM implementations should validate the complete range and
+     * all permissions before committing any bytes.
+     */
+    virtual void WriteScalarLE(uint64_t address, size_t width, uint64_t value) {
+        if (width != 1 && width != 2 && width != 4 && width != 8) {
+            throw std::invalid_argument("Scalar memory width must be 1, 2, 4, or 8 bytes");
+        }
+        std::array<uint8_t, 8> bytes{};
+        for (size_t index = 0; index < width; ++index) {
+            bytes[index] = static_cast<uint8_t>(value >> (index * 8));
+        }
+        Write(address, bytes.data(), width);
     }
 
     /**

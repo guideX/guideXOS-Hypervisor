@@ -1,6 +1,35 @@
 # LOONGARCH LA64 coverage matrix
 
-This matrix preserves the accepted LOONGARCH-1 coverage below and adds current LOONGARCH-2 status. It describes only the explicitly qualified LA64 subset, not the complete LoongArch architecture.
+This matrix preserves the accepted LOONGARCH-1 and LOONGARCH-2 coverage and records current LOONGARCH-3 results. It describes only the explicitly qualified LA64 subset, not the complete LoongArch architecture.
+
+## LOONGARCH-3 scalar memory status
+
+| Subsystem | LOONGARCH-3 status | Scope and limits |
+|---|---|---|
+| Scalar integer loads and stores | Implemented and qualified | Adds exactly eleven immediate-offset instructions, bringing the supported subset from 17 to 28. Ordinary guest RAM only. |
+| Typed memory path | Implemented in shared `IMemory` and production `Memory` | Explicit little-endian widths of 1, 2, 4, and 8 bytes; MMU permissions, translation, bounds, and hooks are checked through the production VM path. No MMIO transaction semantics are claimed. |
+| Alignment profile | Naturally aligned profile implemented | Byte accesses allow any alignment; halfword, word, and doubleword accesses fault when misaligned. Fault delivery and CPUCFG/CSR configuration remain deferred. The pinned QEMU `la464` has `CPUCFG1.UAL=1`; comparison runs use aligned operations and a separate unaligned QEMU probe documents the profile difference. |
+| Data faults | Implemented and qualified for ordinary RAM | Structured alignment, read/write permission, bounds, and unmapped-page faults preserve PC, retirement, destination/source registers, and memory as applicable. The shared typed path checks hooks and rejects MMIO overlap; hook denial and device behavior are not separately qualified. No architectural vector delivery is implemented. |
+| Memory-backed program | Implemented and qualified | Independently assembled 43-instruction body stores and sums 1 through 100 from guest RAM, reaches 5050, exercises all eleven new operations, and makes nested stack calls using r3/r1. It retires 1,033 instructions and stops at PC 0x100ac. |
+| Full VM checkpoint replay | Preserved and extended | Ten in-memory boundaries replay the same trace tail, final state, full RAM, and permission metadata after live CPU/RAM mutation. A disk checkpoint created after guest stores restores RAM and page metadata without a format change. |
+
+The eleven new opcodes use immediate match mask `0xffc00000`; operands are `rd[4:0]`, `rj[9:5]`, and signed `si12[21:10]`. For stores, `rd` is the source register. Effective addresses use the original 64-bit base plus sign-extended immediate with defined modulo-2^64 arithmetic. Loads assemble bytes explicitly in little-endian order before sign or zero extension. See [phase-loongarch-3-report.md](phase-loongarch-3-report.md) for full fault precedence, test results, provenance, and evidence.
+
+| Instruction | Match value | Width and result | Qualification |
+|---|---:|---|---|
+| LD.B | 0x28000000 | 1 byte, sign-extend to 64 bits | Independent Binutils fixture; sign and zero boundary patterns; QEMU trace |
+| LD.BU | 0x2a000000 | 1 byte, zero-extend to 64 bits | Independent Binutils fixture; same bytes as LD.B; QEMU trace |
+| LD.H | 0x28400000 | 2 bytes, sign-extend to 64 bits | Independent Binutils fixture; 0x8000 boundary; QEMU trace |
+| LD.HU | 0x2a400000 | 2 bytes, zero-extend to 64 bits | Independent Binutils fixture; same bytes as LD.H; QEMU trace |
+| LD.W | 0x28800000 | 4 bytes, sign-extend to 64 bits | Independent Binutils fixture; 0x80000000 boundary; QEMU trace |
+| LD.WU | 0x2a800000 | 4 bytes, zero-extend to 64 bits | Independent Binutils fixture; same bytes as LD.W; QEMU trace |
+| LD.D | 0x28c00000 | 8 bytes, preserve 64 bits | Independent Binutils fixture; extrema and base/destination alias checks; QEMU trace and separate alias probe |
+| ST.B | 0x29000000 | Store source bits 7:0 | Exact-width sentinel check; QEMU effective-address/byte trace |
+| ST.H | 0x29400000 | Store source bits 15:0 | Exact-width sentinel check; QEMU effective-address/byte trace |
+| ST.W | 0x29800000 | Store source bits 31:0 | Exact-width sentinel check; QEMU effective-address/byte trace |
+| ST.D | 0x29c00000 | Store all 64 source bits | Exact-width sentinel and source/base alias checks; QEMU trace and separate alias probe |
+
+The LOONGARCH-3 memory suite executes 1,296 checks in Debug and optimized Release. With the unchanged LOONGARCH-1 count of 680 and LOONGARCH-2 count of 561, the current total is 2,537 checks per configuration. All six previously selected regression CTests pass; this phase also runs the EFI memory-map test and the new memory qualification, for eight selected CTests in each configuration.
 
 ## LOONGARCH-2 subsystem status
 

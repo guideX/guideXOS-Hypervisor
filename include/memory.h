@@ -115,6 +115,8 @@ public:
     void Read(uint64_t address, uint8_t* dest, size_t size) const override;
     void Fetch(uint64_t address, uint8_t* dest, size_t size) const override;
     void Write(uint64_t address, const uint8_t* src, size_t size) override;
+    uint64_t ReadScalarLE(uint64_t address, size_t width) const override;
+    void WriteScalarLE(uint64_t address, size_t width, uint64_t value) override;
     void loadBuffer(uint64_t address, const uint8_t* buffer, size_t size) override;
     void loadBuffer(uint64_t address, const std::vector<uint8_t>& buffer) override;
     size_t GetTotalSize() const override { return data_.size(); }

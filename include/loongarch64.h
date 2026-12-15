@@ -40,7 +40,18 @@ enum class InstructionId : uint8_t {
     BLTU,
     BGEU,
     BEQZ,
-    BNEZ
+    BNEZ,
+    LdB,
+    LdBU,
+    LdH,
+    LdHU,
+    LdW,
+    LdWU,
+    LdD,
+    StB,
+    StH,
+    StW,
+    StD
 };
 
 enum class DecodeClass : uint8_t {
@@ -56,7 +67,12 @@ enum class FaultKind : uint8_t {
     InstructionFetchAccessFailure,
     UnsupportedInstruction,
     InvalidInstructionEncoding,
-    StaleDecodeResult
+    StaleDecodeResult,
+    MisalignedDataAccess,
+    DataReadPermissionDenied,
+    DataWritePermissionDenied,
+    DataReadAccessFailure,
+    DataWriteAccessFailure
 };
 
 struct DecodedInstruction {
@@ -76,6 +92,10 @@ struct ExecutionFault {
     bool hasRawInstruction = false;
     uint32_t rawInstruction = 0;
     std::string message;
+    bool hasEffectiveAddress = false;
+    uint64_t effectiveAddress = 0;
+    uint8_t accessWidth = 0;
+    bool isWrite = false;
 };
 
 enum class StepDisposition : uint8_t {
@@ -106,7 +126,8 @@ DecodeResult decodeInstruction(uint32_t rawWord);
 std::string instructionName(InstructionId id);
 
 /**
- * LA64 application state for the bounded unprivileged arithmetic slice.
+ * LA64 application state for the bounded unprivileged integer, control-flow,
+ * and scalar-memory slice.
  * This is emulator initialization state, not a claim about hardware reset
  * register values. r0 is never stored as mutable state.
  */
