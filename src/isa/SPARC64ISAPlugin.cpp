@@ -16,6 +16,7 @@ constexpr size_t kSerializedSize = 1476;
 constexpr uint32_t kLegacyStateVersion = 1;
 constexpr uint32_t kStateVersion = 2;
 constexpr uint16_t kIllegalInstructionTrap = 0x010;
+constexpr uint16_t kPrivilegedOpcodeTrap = 0x011;
 constexpr uint16_t kMemAddressNotAlignedTrap = 0x034;
 constexpr uint64_t kUltraSparcIiRedStateVector = 0xFFFFFFFFF0000000ULL;
 constexpr uint64_t kAddressMask32 = 0xffffffffULL;
@@ -24,6 +25,53 @@ constexpr uint64_t kUltraSparcIiVAHoleEnd = 0xfffff7ffffffffffULL;
 constexpr uint8_t kOpFormat2 = 0;
 constexpr uint8_t kOpFormat3 = 2;
 constexpr uint8_t kOpLoadStore = 3;
+constexpr uint64_t kTStateWritableMask =
+    (uint64_t{0xff} << 32) | (uint64_t{0xff} << 24) |
+    (uint64_t{0xfff} << 8) | uint64_t{0x7};
+constexpr uint64_t kIIiAddressMask = (uint64_t{1} << 44) - 1;
+
+bool validPState(uint16_t pstate) {
+    return (pstate & ~SPARC64ISAState::PStateImplementedMask) == 0 &&
+           (pstate & SPARC64ISAState::PStateMM) != SPARC64ISAState::PStateMM &&
+           !((pstate & SPARC64ISAState::PStateAG) != 0 &&
+             (pstate & (SPARC64ISAState::PStateIG | SPARC64ISAState::PStateMG)) != 0) &&
+           !((pstate & SPARC64ISAState::PStateIG) != 0 &&
+             (pstate & SPARC64ISAState::PStateMG) != 0);
+}
+
+bool isIIiAddressInHole(uint64_t address) {
+    return address >= kUltraSparcIiVAHoleBegin && address <= kUltraSparcIiVAHoleEnd;
+}
+
+uint64_t canonicalIIiAddress(uint64_t address) {
+    const uint64_t low44 = address & kIIiAddressMask;
+    return (low44 & (uint64_t{1} << 43)) != 0
+        ? (low44 | ~kIIiAddressMask)
+        : low44;
+}
+
+const char* privilegedRegisterName(uint8_t selector) {
+    switch (selector) {
+        case 0: return "%tpc";
+        case 1: return "%tnpc";
+        case 2: return "%tstate";
+        case 3: return "%tt";
+        case 4: return "%tick";
+        case 5: return "%tba";
+        case 6: return "%pstate";
+        case 7: return "%tl";
+        case 8: return "%pil";
+        case 9: return "%cwp";
+        case 10: return "%cansave";
+        case 11: return "%canrestore";
+        case 12: return "%cleanwin";
+        case 13: return "%otherwin";
+        case 14: return "%wstate";
+        case 15: return "%fq";
+        case 31: return "%ver";
+        default: return nullptr;
+    }
+}
 
 void writeU32BE(uint8_t* buffer, size_t& offset, uint32_t value) {
     buffer[offset++] = static_cast<uint8_t>(value >> 24);
@@ -117,6 +165,43 @@ std::string instructionText(const uint32_t word, uint8_t op, uint8_t op2, uint8_
             else jmpl << registerName(rs2);
             jmpl << ", " << registerName(rd);
             return jmpl.str();
+        }
+
+        if (op3 == 0x2a) {
+            text << "rdpr ";
+            if (const char* name = privilegedRegisterName(rs1); name != nullptr) {
+                text << name;
+            } else {
+                text << "%reserved" << static_cast<unsigned>(rs1);
+            }
+            text << ", " << registerName(rd);
+            return text.str();
+        }
+
+        if (op3 == 0x32) {
+            const uint8_t rs2 = static_cast<uint8_t>(word & 0x1fU);
+            text << "wrpr " << registerName(rs1) << ", ";
+            if (immediate) {
+                text << signExtend13Local(static_cast<uint16_t>(word & 0x1fffU));
+            } else {
+                text << registerName(rs2);
+            }
+            text << ", ";
+            if (const char* name = privilegedRegisterName(rd); name != nullptr) {
+                text << name;
+            } else {
+                text << "%reserved" << static_cast<unsigned>(rd);
+            }
+            return text.str();
+        }
+
+        if (op3 == 0x3e) {
+            if (rd == 0) return "done";
+            if (rd == 1) return "retry";
+            text << ".word 0x" << std::hex << std::setw(8) << std::setfill('0')
+                 << word << " (reserved done/retry function " << std::dec
+                 << static_cast<unsigned>(rd) << ')';
+            return text.str();
         }
 
         const char* mnemonic = nullptr;
@@ -279,10 +364,7 @@ void SPARC64ISAState::deserialize(const uint8_t* buffer) {
     const uint16_t reserved = readU16BE(buffer, offset);
     const uint64_t newTBA = readU64BE(buffer, offset);
     if (newTL > MaxTrapLevel || newCwp >= WindowCount || reserved != 0 ||
-        (newPState & ~PStateImplementedMask) != 0 ||
-        ((newPState & PStateAG) != 0 && (newPState & (PStateIG | PStateMG)) != 0) ||
-        ((newPState & PStateIG) != 0 && (newPState & PStateMG) != 0) ||
-        (newTBA & 0x7fffU) != 0) {
+        !validPState(newPState) || (newTBA & 0x7fffU) != 0) {
         throw std::invalid_argument("Invalid SPARC64 state control fields");
     }
 
@@ -402,9 +484,7 @@ void SPARC64ISAState::setTL(uint8_t tl) {
 }
 
 void SPARC64ISAState::setPState(uint16_t pstate) {
-    if ((pstate & ~PStateImplementedMask) != 0 ||
-        ((pstate & PStateAG) != 0 && (pstate & (PStateIG | PStateMG)) != 0) ||
-        ((pstate & PStateIG) != 0 && (pstate & PStateMG) != 0)) {
+    if (!validPState(pstate)) {
         throw std::invalid_argument("SPARC64 PSTATE has reserved bits or a reserved global-bank selection");
     }
     pstate_ = pstate;
@@ -415,6 +495,14 @@ const SPARC64TrapStackEntry& SPARC64ISAState::getTrapStackEntry(size_t level) co
         throw std::out_of_range("SPARC64 trap-stack level must be in the range 1..MAXTL");
     }
     return trapStack_[level];
+}
+
+void SPARC64ISAState::updateTrapStackEntry(uint8_t level,
+                                          const SPARC64TrapStackEntry& entry) {
+    if (level == 0 || level > MaxTrapLevel || entry.tt > 0x1ffU) {
+        throw std::out_of_range("Invalid SPARC64 trap-stack entry update");
+    }
+    trapStack_[level] = entry;
 }
 
 SPARC64ISAState::GlobalBank SPARC64ISAState::activeGlobalBank() const {
@@ -519,8 +607,70 @@ bool SPARC64ISAPlugin::deliverIllegalInstructionTrap() {
     return enterSynchronousTrap(kIllegalInstructionTrap);
 }
 
+bool SPARC64ISAPlugin::deliverPrivilegedOpcodeTrap() {
+    return enterSynchronousTrap(kPrivilegedOpcodeTrap);
+}
+
 bool SPARC64ISAPlugin::deliverMemAddressNotAlignedTrap() {
     return enterSynchronousTrap(kMemAddressNotAlignedTrap);
+}
+
+ISAExecutionResult SPARC64ISAPlugin::returnFromTrap(bool done) {
+    const uint8_t oldTL = state_.getTL();
+    if (oldTL == 0) {
+        if (deliverIllegalInstructionTrap()) return ISAExecutionResult::TRAP;
+        return ISAExecutionResult::EXCEPTION;
+    }
+
+    const bool redState = (state_.getPState() & SPARC64ISAState::PStateRED) != 0;
+    if ((oldTL == SPARC64ISAState::MaxTrapLevel) != redState) {
+        lastDiagnostic_ = "DONE/RETRY at an inconsistent MAXTL/RED_state boundary is unsupported";
+        return ISAExecutionResult::EXCEPTION;
+    }
+
+    // Copy the current frame before any live state changes. Trap-stack entries
+    // remain stored after return; their later architectural accessibility is
+    // determined by TL and is not promised by V9.
+    const SPARC64TrapStackEntry entry = state_.getTrapStackEntry(oldTL);
+    if ((entry.tstate & ~kTStateWritableMask) != 0) {
+        lastDiagnostic_ = "DONE/RETRY rejected a TSTATE with reserved or unsupported fields";
+        return ISAExecutionResult::EXCEPTION;
+    }
+
+    const uint8_t restoredCWP = static_cast<uint8_t>(entry.tstate & 0x7U);
+    const uint16_t restoredPState = static_cast<uint16_t>((entry.tstate >> 8) & 0xfffU);
+    if (restoredCWP >= SPARC64ISAState::WindowCount ||
+        !validPState(restoredPState) ||
+        (restoredPState & SPARC64ISAState::PStateRED) != 0) {
+        lastDiagnostic_ = "DONE/RETRY rejected an invalid or unsupported saved PSTATE/CWP";
+        return ISAExecutionResult::EXCEPTION;
+    }
+
+    const uint64_t returnPC = done ? entry.tnpc : entry.tpc;
+    const uint64_t returnNPC = done ? entry.tnpc + uint64_t{4} : entry.tnpc;
+    const bool addressMasking = (restoredPState & SPARC64ISAState::PStateAM) != 0;
+    const auto addressSupported = [addressMasking](uint64_t address) {
+        return (address & 0x3U) == 0 && canonicalIIiAddress(address) == address &&
+               (addressMasking || !isIIiAddressInHole(address));
+    };
+    if (!addressSupported(returnPC) || !addressSupported(returnNPC)) {
+        lastDiagnostic_ = "DONE/RETRY rejected a misaligned or unsupported saved PC/nPC";
+        return ISAExecutionResult::EXCEPTION;
+    }
+
+    const uint8_t restoredCCR = static_cast<uint8_t>((entry.tstate >> 32) & 0xffU);
+    const uint8_t restoredASI = static_cast<uint8_t>((entry.tstate >> 24) & 0xffU);
+
+    // All fields have been validated. Commit only architectural trap-return
+    // state: handler GPR writes and all register-window contents remain live.
+    state_.setCCR(restoredCCR);
+    state_.setASI(restoredASI);
+    state_.setPState(restoredPState);
+    state_.setCWP(restoredCWP);
+    state_.setPCAndNPC(returnPC, returnNPC);
+    state_.setTL(static_cast<uint8_t>(oldTL - 1U));
+    lastDiagnostic_.clear();
+    return ISAExecutionResult::CONTINUE;
 }
 
 ISADecodeResult SPARC64ISAPlugin::decode(IMemory& memory) {
@@ -552,7 +702,18 @@ ISADecodeResult SPARC64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
     }
 
     uint8_t bytes[4]{};
-    memory.Read(fetchAddress, bytes, sizeof(bytes));
+    try {
+        memory.Read(fetchAddress, bytes, sizeof(bytes));
+    } catch (const std::exception& error) {
+        if ((state_.getPState() & SPARC64ISAState::PStateRED) != 0) {
+            lastDiagnostic_ = std::string("RED_state continuation requires reset-vector memory "
+                                          "support that this VM does not provide: ") + error.what();
+        } else {
+            lastDiagnostic_ = std::string("SPARC64 instruction fetch failed: ") + error.what();
+        }
+        result.disassembly = "<instruction fetch unavailable>";
+        return result;
+    }
     decoded_.word = (static_cast<uint32_t>(bytes[0]) << 24) |
                     (static_cast<uint32_t>(bytes[1]) << 16) |
                     (static_cast<uint32_t>(bytes[2]) << 8) |
@@ -574,7 +735,12 @@ ISADecodeResult SPARC64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
         // V9 Erratum 77 permits implementations to ignore nonzero reserved
         // instruction fields. This profile chooses that defined alternative
         // for JMPL's register-form bits 12:5 instead of trapping on them.
-        defined = decoded_.op3 == 0x38 || isDefinedArithmeticOp3(decoded_.op3);
+        // RDPR and DONE/RETRY have reserved bits in their encodings. V9 Erratum
+        // 77 permits ignoring those fields; this profile consistently chooses
+        // that defined option. WRPR consumes the normal Format 3 operands.
+        defined = decoded_.op3 == 0x38 || decoded_.op3 == 0x2a ||
+                  decoded_.op3 == 0x32 || decoded_.op3 == 0x3e ||
+                  isDefinedArithmeticOp3(decoded_.op3);
         if (defined && decoded_.op3 >= 0x25 && decoded_.op3 <= 0x27 && decoded_.immediate) {
             const bool extended = ((decoded_.word >> 12) & 1U) != 0;
             const bool reservedShiftBitsClear = (decoded_.word & 0x0fc0U) == 0;
@@ -611,6 +777,87 @@ ISAExecutionResult SPARC64ISAPlugin::execute(IMemory&, const ISADecodeResult& de
     if (decoded_.op == kOpFormat2 && decoded_.op2 == 0) {
         if (deliverIllegalInstructionTrap()) return ISAExecutionResult::TRAP;
         return ISAExecutionResult::EXCEPTION;
+    }
+
+    if (decoded_.op == kOpFormat3 &&
+        (decoded_.op3 == 0x2a || decoded_.op3 == 0x32 || decoded_.op3 == 0x3e)) {
+        if ((state_.getPState() & SPARC64ISAState::PStatePriv) == 0) {
+            if (deliverPrivilegedOpcodeTrap()) return ISAExecutionResult::TRAP;
+            return ISAExecutionResult::EXCEPTION;
+        }
+
+        if (decoded_.op3 == 0x3e) {
+            if (decoded_.rd > 1) {
+                if (deliverIllegalInstructionTrap()) return ISAExecutionResult::TRAP;
+                return ISAExecutionResult::EXCEPTION;
+            }
+            return returnFromTrap(decoded_.rd == 0);
+        }
+
+        const bool rdpr = decoded_.op3 == 0x2a;
+        const uint8_t selector = rdpr ? decoded_.rs1 : decoded_.rd;
+        if ((rdpr && selector >= 16 && selector <= 30) ||
+            (!rdpr && selector >= 15)) {
+            if (deliverIllegalInstructionTrap()) return ISAExecutionResult::TRAP;
+            return ISAExecutionResult::EXCEPTION;
+        }
+
+        if (selector <= 3 && state_.getTL() == 0) {
+            if (deliverIllegalInstructionTrap()) return ISAExecutionResult::TRAP;
+            return ISAExecutionResult::EXCEPTION;
+        }
+
+        if (rdpr) {
+            uint64_t value = 0;
+            switch (selector) {
+                case 0: value = state_.getTrapStackEntry(state_.getTL()).tpc; break;
+                case 1: value = state_.getTrapStackEntry(state_.getTL()).tnpc; break;
+                case 2:
+                    value = state_.getTrapStackEntry(state_.getTL()).tstate &
+                            kTStateWritableMask;
+                    break;
+                case 3: value = state_.getTrapStackEntry(state_.getTL()).tt; break;
+                case 6: value = state_.getPState(); break;
+                case 7: value = state_.getTL(); break;
+                case 9: value = state_.getCWP(); break;
+                default:
+                    lastDiagnostic_ = "Valid RDPR selector is not implemented by this profile";
+                    return ISAExecutionResult::EXCEPTION;
+            }
+            state_.writeRegister(decoded_.rd, value);
+            const uint64_t nextPC = state_.getNPC();
+            state_.setPCAndNPC(nextPC, nextPC + 4U);
+            lastDiagnostic_.clear();
+            return ISAExecutionResult::CONTINUE;
+        }
+
+        const uint64_t source1 = state_.readRegister(decoded_.rs1);
+        const uint64_t source2 = decoded_.immediate
+            ? static_cast<uint64_t>(signExtend13(static_cast<uint16_t>(word & 0x1fffU)))
+            : state_.readRegister(decoded_.rs2);
+        const uint64_t value = source1 ^ source2;
+        SPARC64TrapStackEntry entry = state_.getTrapStackEntry(state_.getTL());
+        switch (selector) {
+            case 0:
+                entry.tpc = canonicalIIiAddress(value) & ~uint64_t{0x3};
+                break;
+            case 1:
+                entry.tnpc = canonicalIIiAddress(value) & ~uint64_t{0x3};
+                break;
+            case 2:
+                // TSTATE exposes the complete IIi CCR/ASI/PSTATE/CWP fields;
+                // reserved bits and unsupported CWP bits read as zero.
+                entry.tstate = value & kTStateWritableMask;
+                break;
+            default:
+                lastDiagnostic_ = "Valid WRPR selector is not implemented by this profile";
+                return ISAExecutionResult::EXCEPTION;
+        }
+        state_.updateTrapStackEntry(state_.getTL(), entry);
+        const uint64_t nextPC = state_.getNPC();
+        state_.setPCAndNPC(nextPC, nextPC + 4U);
+        lastDiagnostic_.clear();
+        return ISAExecutionResult::CONTINUE;
     }
 
     if (decoded_.op == kOpFormat3 && decoded_.op3 == 0x38) {

@@ -1,0 +1,90 @@
+Capstone Python package metadata: 5.0.9
+SPARC V9 big-endian mode; words from generate_phase3_fixtures.py.
+Privileged instructions missing from Capstone output are field-decoded
+from SPARC V9 sections A.11, A.43, A.62 and the source fixture encoders.
+
+[phase3_done.bin]
+00000000: 00000001  unimp 1
+00000004: 82002011  add %g0, 0x11, %g1
+00000008: 84006001  add %g1, 1, %g2
+00000200: 95500000  rdpr %tpc, %o2
+00000204: 97504000  rdpr %tnpc, %o3
+00000208: 99508000  rdpr %tstate, %o4
+0000020c: 9b50c000  rdpr %tt, %o5
+00000210: 9d51c000  rdpr %tl, %o6
+00000214: 81f00000  done
+00000218: 9e002077  add %g0, 0x77, %o7
+
+[phase3_delay_done.bin]
+00000000: 91c04000  jmpl %g1, %o0
+00000004: 00000002  unimp 2
+00000020: 8a016001  add %g5, 1, %g5
+00000200: 81f00000  done
+00000204: 8c01a001  add %g6, 1, %g6
+
+[phase3_delay_retry.bin]
+00000000: 91c04000  jmpl %g1, %o0
+00000004: 00000007  unimp 7
+00000020: 8a016001  add %g5, 1, %g5
+00000200: 83f00000  retry
+00000204: 8c01a001  add %g6, 1, %g6
+
+[phase3_retry_repair.bin]
+00000000: 91c40000  jmpl %l0, %o0
+00000004: a2046001  add %l1, 1, %l1
+00000304: a404a001  add %l2, 1, %l2
+00000680: a0042003  add %l0, 3, %l0
+00000684: 83f00000  retry
+00000688: 8c01a001  add %g6, 1, %g6
+
+[phase3_retry_repeat.bin]
+00000000: 91c40000  jmpl %l0, %o0
+00000004: a2046001  add %l1, 1, %l1
+00000304: a404a001  add %l2, 1, %l2
+00000680: 83f00000  retry
+00000684: a604e001  add %l3, 1, %l3
+
+[phase3_modify_context.bin]
+00000000: 00000003  unimp 3
+00000004: bc07a001  add %fp, 1, %fp
+00000020: a2042001  add %l0, 1, %l1
+00000024: 8a002001  add %g0, 1, %g5
+00000200: 83500000  rdpr %tpc, %g1
+00000204: 81902303  wrpr %g0, 771, %tpc
+00000208: 89500000  rdpr %tpc, %g4
+0000020c: 83908003  wrpr %g2, %g3, %tnpc
+00000210: 8f504000  rdpr %tnpc, %g7
+00000214: 85914006  wrpr %g5, %g6, %tstate
+00000218: 91508000  rdpr %tstate, %o0
+0000021c: 81f00000  done
+00000220: a8002066  add %g0, 0x66, %l4
+
+[phase3_nested_done.bin]
+00000000: 00000004  unimp 4
+00000004: 82006001  add %g1, 1, %g1
+00000200: a0042001  add %l0, 1, %l0
+00000204: 00000005  unimp 5
+00000208: a2046001  add %l1, 1, %l1
+0000020c: 81f00000  done
+00000210: 9e03e001  add %o7, 1, %o7
+00004200: a404a001  add %l2, 1, %l2
+00004204: 81f00000  done
+00004208: a604e001  add %l3, 1, %l3
+
+[phase3_nested_retry.bin]
+00000000: 00000008  unimp 8
+00000004: 82006001  add %g1, 1, %g1
+00000200: 91c40000  jmpl %l0, %o0
+00000204: a2046001  add %l1, 1, %l1
+00000304: a404a001  add %l2, 1, %l2
+00000308: 81f00000  done
+0000030c: 9e03e001  add %o7, 1, %o7
+00004680: a0042003  add %l0, 3, %l0
+00004684: 83f00000  retry
+00004688: a604e001  add %l3, 1, %l3
+
+[phase3_state_restore.bin]
+00000000: 00000006  unimp 6
+00000004: 8a002055  add %g0, 0x55, %g5
+00000008: a2042001  add %l0, 1, %l1
+00000200: 81f00000  done

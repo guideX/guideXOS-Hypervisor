@@ -66,6 +66,7 @@ public:
     uint8_t getASI() const { return asi_; }
     void setASI(uint8_t asi) { asi_ = asi; }
     const SPARC64TrapStackEntry& getTrapStackEntry(size_t level) const;
+    void updateTrapStackEntry(uint8_t level, const SPARC64TrapStackEntry& entry);
     GlobalBank activeGlobalBank() const;
     uint64_t readGlobalRegister(GlobalBank bank, size_t index) const;
     void writeGlobalRegister(GlobalBank bank, size_t index, uint64_t value);
@@ -143,7 +144,9 @@ private:
     static bool isDefinedMemoryOp3(uint8_t op3);
     static int64_t signExtend13(uint16_t value);
     bool deliverIllegalInstructionTrap();
+    bool deliverPrivilegedOpcodeTrap();
     bool deliverMemAddressNotAlignedTrap();
+    ISAExecutionResult returnFromTrap(bool done);
 
     SPARC64ISAState state_;
     DecodedInstruction decoded_;

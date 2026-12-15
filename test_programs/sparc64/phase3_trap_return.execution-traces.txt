@@ -1,0 +1,103 @@
+Actual captured output from test_sparc64_minimal_execution.exe --phase3 in Debug.
+Every [paired-step] line is emitted after one genuine step in each VM; the helper verifies retirement and identical serialized ISA state before printing.
+
+RDPR trace: TL2 TPC/TNPC/TSTATE/TT/TL/PSTATE/CWP read with full-width destinations; reserved read bits ignored and %g0 suppressed.
+[ERROR] Valid RDPR selector is not implemented by this profile
+Privileged-opcode priority: TT=0x11 precedes reserved/TL=0 illegal TT=0x10; valid deferred selectors diagnose; RDPR/WRPR/DONE fields qualified.
+DONE fixture trap: PC/nPC=0/4 TT=0x10 -> TL1 vector=0x200; faulting instruction not retired.
+[paired-step 1] retired=1 PC=0x204 nPC=0x208 TL=1 PSTATE=0x5 CWP=2 CCR=0xa5 ASI=0x80 TT=0x10 TPC=0x0 TNPC=0x4
+DONE fixture handler step=1 pc=0x204 npc=0x208 tl=1 read=0x0
+[paired-step 2] retired=1 PC=0x208 nPC=0x20c TL=1 PSTATE=0x5 CWP=2 CCR=0xa5 ASI=0x80 TT=0x10 TPC=0x0 TNPC=0x4
+DONE fixture handler step=2 pc=0x208 npc=0x20c tl=1 read=0x4
+[paired-step 3] retired=1 PC=0x20c nPC=0x210 TL=1 PSTATE=0x5 CWP=2 CCR=0xa5 ASI=0x80 TT=0x10 TPC=0x0 TNPC=0x4
+DONE fixture handler step=3 pc=0x20c npc=0x210 tl=1 read=0xa580000002
+[paired-step 4] retired=1 PC=0x210 nPC=0x214 TL=1 PSTATE=0x5 CWP=2 CCR=0xa5 ASI=0x80 TT=0x10 TPC=0x0 TNPC=0x4
+DONE fixture handler step=4 pc=0x210 npc=0x214 tl=1 read=0x10
+[paired-step 5] retired=1 PC=0x214 nPC=0x218 TL=1 PSTATE=0x5 CWP=2 CCR=0xa5 ASI=0x80 TT=0x10 TPC=0x0 TNPC=0x4
+DONE fixture handler step=5 pc=0x214 npc=0x218 tl=1 read=0x1
+[paired-step 6] retired=1 PC=0x4 nPC=0x8 TL=0 PSTATE=0x0 CWP=2 CCR=0xa5 ASI=0x80
+DONE fixture return: handler successor skipped; PC/nPC=4/8 TL0; restored CCR/ASI/PSTATE/CWP.
+[paired-step 7] retired=1 PC=0x8 nPC=0xc TL=0 PSTATE=0x0 CWP=2 CCR=0xa5 ASI=0x80
+[paired-step 8] retired=1 PC=0xc nPC=0x10 TL=0 PSTATE=0x0 CWP=2 CCR=0xa5 ASI=0x80
+DONE fixture resumed guest: PC/nPC=4/8 then 8/12; primary g1/g2=0x11/0x12.
+RETRY repair trap: JMPL target=0x301 TT=0x34 TPC/TNPC=0/4; link/delay slot unchanged.
+[paired-step 9] retired=1 PC=0x684 nPC=0x688 TL=1 PSTATE=0x5 CWP=3 CCR=0x0 ASI=0x0 TT=0x34 TPC=0x0 TNPC=0x4
+[paired-step a] retired=1 PC=0x0 nPC=0x4 TL=0 PSTATE=0x0 CWP=3 CCR=0x0 ASI=0x0
+RETRY repair return: TL1->TL0 PC/nPC=0/4; guest changed %l0 to 0x304.
+[paired-step b] retired=1 PC=0x4 nPC=0x304 TL=0 PSTATE=0x0 CWP=3 CCR=0x0 ASI=0x0
+[paired-step c] retired=1 PC=0x304 nPC=0x308 TL=0 PSTATE=0x0 CWP=3 CCR=0x0 ASI=0x0
+[paired-step d] retired=1 PC=0x308 nPC=0x30c TL=0 PSTATE=0x0 CWP=3 CCR=0x0 ASI=0x0
+RETRY repair resumed: JMPL link=0; slot %l1=1 once; target %l2=1; TL0.
+[paired-step e] retired=0 PC=0x680 nPC=0x684 TL=1 PSTATE=0x5 CWP=1 CCR=0x0 ASI=0x0 TT=0x34 TPC=0x0 TNPC=0x4
+RETRY repeat attempt=1 TL=1 TT=0x34 TPC/TNPC=0/4
+[paired-step f] retired=1 PC=0x0 nPC=0x4 TL=0 PSTATE=0x0 CWP=1 CCR=0x0 ASI=0x0
+[paired-step 10] retired=0 PC=0x680 nPC=0x684 TL=1 PSTATE=0x5 CWP=1 CCR=0x0 ASI=0x0 TT=0x34 TPC=0x0 TNPC=0x4
+RETRY repeat attempt=2 TL=1 TT=0x34 TPC/TNPC=0/4
+[paired-step 11] retired=1 PC=0x0 nPC=0x4 TL=0 PSTATE=0x0 CWP=1 CCR=0x0 ASI=0x0
+[paired-step 12] retired=0 PC=0x680 nPC=0x684 TL=1 PSTATE=0x5 CWP=1 CCR=0x0 ASI=0x0 TT=0x34 TPC=0x0 TNPC=0x4
+RETRY repeat attempt=3 TL=1 TT=0x34 TPC/TNPC=0/4
+[paired-step 13] retired=1 PC=0x0 nPC=0x4 TL=0 PSTATE=0x0 CWP=1 CCR=0x0 ASI=0x0
+RETRY repeat bounded: three unchanged JMPL faults, three returns, no level leak or side effect.
+[paired-step 14] retired=1 PC=0x4 nPC=0x20 TL=0 PSTATE=0x0 CWP=0 CCR=0x0 ASI=0x0
+[paired-step 15] retired=0 PC=0x200 nPC=0x204 TL=1 PSTATE=0x5 CWP=0 CCR=0x0 ASI=0x0 TT=0x10 TPC=0x4 TNPC=0x20
+Delay-slot DONE trap: committed link=0; TPC/TNPC=4/0x20 TT=0x10.
+[paired-step 16] retired=1 PC=0x20 nPC=0x24 TL=0 PSTATE=0x0 CWP=0 CCR=0x0 ASI=0x0
+[paired-step 17] retired=1 PC=0x24 nPC=0x28 TL=0 PSTATE=0x0 CWP=0 CCR=0x0 ASI=0x0
+Delay-slot DONE resumed pending target at 0x20/0x24 exactly once; handler successor skipped.
+[paired-step 18] retired=1 PC=0x4 nPC=0x20 TL=0 PSTATE=0x0 CWP=0 CCR=0x0 ASI=0x0
+[paired-step 19] retired=0 PC=0x200 nPC=0x204 TL=1 PSTATE=0x5 CWP=0 CCR=0x0 ASI=0x0 TT=0x10 TPC=0x4 TNPC=0x20
+Delay-slot RETRY trap: TPC/TNPC=4/0x20 TT=0x10; committed link preserved.
+[paired-step 1a] retired=1 PC=0x4 nPC=0x20 TL=0 PSTATE=0x0 CWP=0 CCR=0x0 ASI=0x0
+[paired-step 1b] retired=0 PC=0x200 nPC=0x204 TL=1 PSTATE=0x5 CWP=0 CCR=0x0 ASI=0x0 TT=0x10 TPC=0x4 TNPC=0x20
+Delay-slot RETRY reproduced TT=0x10 at TPC/TNPC=4/0x20; no jump replay or delay-slot side effect.
+[paired-step 1c] retired=0 PC=0x200 nPC=0x204 TL=1 PSTATE=0x5 CWP=2 CCR=0xa5 ASI=0x80 TT=0x10 TPC=0x0 TNPC=0x4
+[paired-step 1d] retired=1 PC=0x204 nPC=0x208 TL=1 PSTATE=0x5 CWP=2 CCR=0xa5 ASI=0x80 TT=0x10 TPC=0x0 TNPC=0x4
+[paired-step 1e] retired=1 PC=0x208 nPC=0x20c TL=1 PSTATE=0x5 CWP=2 CCR=0xa5 ASI=0x80 TT=0x10 TPC=0x300 TNPC=0x4
+[paired-step 1f] retired=1 PC=0x20c nPC=0x210 TL=1 PSTATE=0x5 CWP=2 CCR=0xa5 ASI=0x80 TT=0x10 TPC=0x300 TNPC=0x4
+[paired-step 20] retired=1 PC=0x210 nPC=0x214 TL=1 PSTATE=0x5 CWP=2 CCR=0xa5 ASI=0x80 TT=0x10 TPC=0x300 TNPC=0x20
+[paired-step 21] retired=1 PC=0x214 nPC=0x218 TL=1 PSTATE=0x5 CWP=2 CCR=0xa5 ASI=0x80 TT=0x10 TPC=0x300 TNPC=0x20
+[paired-step 22] retired=1 PC=0x218 nPC=0x21c TL=1 PSTATE=0x5 CWP=2 CCR=0xa5 ASI=0x80 TT=0x10 TPC=0x300 TNPC=0x20
+[paired-step 23] retired=1 PC=0x21c nPC=0x220 TL=1 PSTATE=0x5 CWP=2 CCR=0xa5 ASI=0x80 TT=0x10 TPC=0x300 TNPC=0x20
+[paired-step 24] retired=1 PC=0x20 nPC=0x24 TL=0 PSTATE=0x80c CWP=5 CCR=0x5a ASI=0xe3
+Modified context: WRPR changed TPC=0x300, TNPC=0x20 and TSTATE; RDPR readback matched, live state stayed unchanged until DONE.
+[paired-step 25] retired=1 PC=0x24 nPC=0x28 TL=0 PSTATE=0x80c CWP=5 CCR=0x5a ASI=0xe3
+[paired-step 26] retired=1 PC=0x28 nPC=0x2c TL=0 PSTATE=0x80c CWP=5 CCR=0x5a ASI=0xe3
+Modified context resumed: CWP5 window used; interrupt globals selected; unrelated banks retained their sentinels.
+[paired-step 27] retired=0 PC=0x200 nPC=0x204 TL=1 PSTATE=0x5 CWP=2 CCR=0x96 ASI=0x87 TT=0x10 TPC=0x0 TNPC=0x4
+[paired-step 28] retired=1 PC=0x204 nPC=0x208 TL=1 PSTATE=0x5 CWP=2 CCR=0x96 ASI=0x87 TT=0x10 TPC=0x0 TNPC=0x4
+[paired-step 29] retired=0 PC=0x4200 nPC=0x4204 TL=2 PSTATE=0x5 CWP=2 CCR=0x96 ASI=0x87 TT=0x10 TPC=0x204 TNPC=0x208
+Nested entry: TL1 outer TPC/TNPC=0/4; TL2 inner=0x204/0x208.
+[paired-step 2a] retired=1 PC=0x4204 nPC=0x4208 TL=2 PSTATE=0x5 CWP=2 CCR=0x96 ASI=0x87 TT=0x10 TPC=0x204 TNPC=0x208
+[paired-step 2b] retired=1 PC=0x208 nPC=0x20c TL=1 PSTATE=0x5 CWP=2 CCR=0x96 ASI=0x87 TT=0x10 TPC=0x0 TNPC=0x4
+[paired-step 2c] retired=1 PC=0x20c nPC=0x210 TL=1 PSTATE=0x5 CWP=2 CCR=0x96 ASI=0x87 TT=0x10 TPC=0x0 TNPC=0x4
+[paired-step 2d] retired=1 PC=0x4 nPC=0x8 TL=0 PSTATE=0x0 CWP=2 CCR=0x96 ASI=0x87
+[paired-step 2e] retired=1 PC=0x8 nPC=0xc TL=0 PSTATE=0x0 CWP=2 CCR=0x96 ASI=0x87
+Nested DONE return: TL2->TL1 PC/nPC=0x208/0x20c; TL1->TL0=4/8; both frames preserved and both handler successors skipped.
+[paired-step 2f] retired=0 PC=0x200 nPC=0x204 TL=1 PSTATE=0x5 CWP=3 CCR=0x96 ASI=0x87 TT=0x10 TPC=0x0 TNPC=0x4
+[paired-step 30] retired=0 PC=0x4680 nPC=0x4684 TL=2 PSTATE=0x5 CWP=3 CCR=0x96 ASI=0x87 TT=0x34 TPC=0x200 TNPC=0x204
+Nested RETRY entry: outer TL1=0/4; inner TL2=0x200/0x204 TT=0x34.
+[paired-step 31] retired=1 PC=0x4684 nPC=0x4688 TL=2 PSTATE=0x5 CWP=3 CCR=0x96 ASI=0x87 TT=0x34 TPC=0x200 TNPC=0x204
+[paired-step 32] retired=1 PC=0x200 nPC=0x204 TL=1 PSTATE=0x5 CWP=3 CCR=0x96 ASI=0x87 TT=0x10 TPC=0x0 TNPC=0x4
+[paired-step 33] retired=1 PC=0x204 nPC=0x304 TL=1 PSTATE=0x5 CWP=3 CCR=0x96 ASI=0x87 TT=0x10 TPC=0x0 TNPC=0x4
+[paired-step 34] retired=1 PC=0x304 nPC=0x308 TL=1 PSTATE=0x5 CWP=3 CCR=0x96 ASI=0x87 TT=0x10 TPC=0x0 TNPC=0x4
+[paired-step 35] retired=1 PC=0x308 nPC=0x30c TL=1 PSTATE=0x5 CWP=3 CCR=0x96 ASI=0x87 TT=0x10 TPC=0x0 TNPC=0x4
+[paired-step 36] retired=1 PC=0x4 nPC=0x8 TL=0 PSTATE=0x0 CWP=3 CCR=0x96 ASI=0x87
+[paired-step 37] retired=1 PC=0x8 nPC=0xc TL=0 PSTATE=0x0 CWP=3 CCR=0x96 ASI=0x87
+Nested RETRY return: TL2->TL1 resumes corrected JMPL; slot and target ran once; TL1 DONE restores original TL0 context.
+State restore cwp=0 bank=0 AM=0 PRIV=0 CCR/ASI=0xa0/0x80
+State restore cwp=1 bank=1 AM=1 PRIV=0 CCR/ASI=0xa1/0x81
+State restore cwp=2 bank=2 AM=0 PRIV=0 CCR/ASI=0xa2/0x82
+State restore cwp=3 bank=3 AM=1 PRIV=0 CCR/ASI=0xa3/0x83
+State restore cwp=4 bank=0 AM=0 PRIV=1 CCR/ASI=0xa4/0x84
+State restore cwp=5 bank=1 AM=1 PRIV=1 CCR/ASI=0xa5/0x85
+State restore cwp=6 bank=2 AM=0 PRIV=1 CCR/ASI=0xa6/0x86
+State restore cwp=7 bank=3 AM=1 PRIV=1 CCR/ASI=0xa7/0x87
+[ERROR] DONE/RETRY rejected a TSTATE with reserved or unsupported fields
+[ERROR] DONE/RETRY rejected an invalid or unsupported saved PSTATE/CWP
+[ERROR] DONE/RETRY rejected an invalid or unsupported saved PSTATE/CWP
+[ERROR] DONE/RETRY rejected a TSTATE with reserved or unsupported fields
+AM=1 return: retained 44-bit PC/nPC=0x1234567804/0x1234567808; instruction fetch masks to low 32 bits.
+DONE wraparound: TNPC=0xfffffffffffffffc produced nPC=0.
+MAXTL ordinary return: TL4->TL3 restored deepest valid frame; TL5 remains RED.
+[ERROR] RED_state continuation requires reset-vector memory support that this VM does not provide: Memory address 0xfffffffff0000040 out of bounds (size: 0x10000)
+Return boundaries: invalid TSTATE rejected atomically; RED entry retained, but no RED-vector memory alias/firmware is modeled.

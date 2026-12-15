@@ -730,6 +730,9 @@ add_test(NAME SPARC64JMPLAndAlignment
     COMMAND test_sparc64_minimal_execution --jmpl
         "${CMAKE_SOURCE_DIR}/test_programs/sparc64/phase2_jmpl_forward.bin"
         "${CMAKE_SOURCE_DIR}/test_programs/sparc64/phase2_jmpl_leaf_call.bin")
+add_test(NAME SPARC64PrivilegedTrapReturn
+    COMMAND test_sparc64_minimal_execution --phase3
+        "${CMAKE_SOURCE_DIR}/test_programs/sparc64")
 add_test(NAME ELFValidationTests COMMAND test_elf_validation)
 
 # Installation rules (optional)

@@ -137,6 +137,20 @@ uint32_t encodeAddOr(uint8_t op3, uint8_t rd, uint8_t rs1,
     return encodeFormat3(op3, rd, rs1, immediate, operand);
 }
 
+uint32_t encodeRDPR(uint8_t rd, uint8_t selector, uint16_t reserved = 0) {
+    return (2U << 30) | (static_cast<uint32_t>(rd) << 25) | (0x2aU << 19) |
+           (static_cast<uint32_t>(selector) << 14) | (reserved & 0x3fffU);
+}
+
+uint32_t encodeWRPR(uint8_t selector, uint8_t rs1, bool immediate, uint16_t operand) {
+    return encodeFormat3(0x32, selector, rs1, immediate, operand);
+}
+
+uint32_t encodeDoneRetry(uint8_t function, uint32_t reserved = 0) {
+    return (2U << 30) | (static_cast<uint32_t>(function) << 25) |
+           (0x3eU << 19) | (reserved & 0x7ffffU);
+}
+
 std::vector<uint8_t> wordBytes(uint32_t word) {
     return {
         static_cast<uint8_t>(word >> 24), static_cast<uint8_t>(word >> 16),
@@ -270,6 +284,58 @@ std::vector<uint8_t> loadBytes(const std::string& path) {
     assert(fixture.good());
     return std::vector<uint8_t>((std::istreambuf_iterator<char>(fixture)),
                                  std::istreambuf_iterator<char>());
+}
+
+void prepareVMWithImage(VirtualMachine& vm, const std::string& path) {
+    const std::vector<uint8_t> bytes = loadBytes(path);
+    prepareFlatVM(vm, bytes);
+}
+
+SPARC64ISAPlugin& sparcPlugin(VirtualMachine& vm) {
+    auto* plugin = dynamic_cast<SPARC64ISAPlugin*>(vm.getISAPluginForCPU(0));
+    assert(plugin != nullptr);
+    return *plugin;
+}
+
+SPARC64ISAState& sparcState(SPARC64ISAPlugin& plugin) {
+    auto* state = dynamic_cast<SPARC64ISAState*>(&plugin.getState());
+    assert(state != nullptr);
+    return *state;
+}
+
+uint64_t packTState(uint8_t ccr, uint8_t asi, uint16_t pstate, uint8_t cwp) {
+    return (static_cast<uint64_t>(ccr) << 32) |
+           (static_cast<uint64_t>(asi) << 24) |
+           (static_cast<uint64_t>(pstate) << 8) | cwp;
+}
+
+void stepPair(VirtualMachine& vmA, VirtualMachine& vmB,
+              SPARC64ISAPlugin& pluginA, SPARC64ISAPlugin& pluginB,
+              bool retired) {
+    assert(vmA.step() && vmB.step());
+    assert(vmA.getCPU().didLastStepRetire() == retired);
+    assert(vmB.getCPU().didLastStepRetire() == retired);
+    assert(pluginA.serialize_state() == pluginB.serialize_state());
+    static size_t pairedStep = 0;
+    const auto& state = sparcState(pluginA);
+    const auto flags = std::cout.flags();
+    const auto fill = std::cout.fill();
+    std::cout << "[paired-step " << ++pairedStep << "] retired=" << retired
+              << " PC=0x" << std::hex << state.getPC()
+              << " nPC=0x" << state.getNPC() << " TL=" << std::dec
+              << static_cast<unsigned>(state.getTL()) << " PSTATE=0x" << std::hex
+              << state.getPState() << " CWP=" << std::dec
+              << static_cast<unsigned>(state.getCWP()) << " CCR=0x" << std::hex
+              << static_cast<unsigned>(state.getCCR()) << " ASI=0x"
+              << static_cast<unsigned>(state.getASI());
+    if (state.getTL() != 0) {
+        const auto& entry = state.getTrapStackEntry(state.getTL());
+        std::cout << " TT=0x" << entry.tt << " TPC=0x" << entry.tpc
+                  << " TNPC=0x" << entry.tnpc;
+    }
+    std::cout << '\n';
+    std::cout.flags(flags);
+    std::cout.fill(fill);
 }
 
 uint32_t readWord(const std::vector<uint8_t>& bytes, size_t offset) {
@@ -1141,6 +1207,792 @@ void testJmplSerializationAndDelaySlotException() {
                  "TPC/TNPC=4/0x20, retained link, then executed handler.\n";
 }
 
+void testPrivilegedStateReadsAndEncoding() {
+    const uint16_t savedPState = static_cast<uint16_t>(
+        SPARC64ISAState::PStateAM | SPARC64ISAState::PStateMG |
+        SPARC64ISAState::PStateTLE);
+    const uint64_t savedTState = packTState(0xde, 0x91, savedPState, 5);
+    const uint64_t rawSavedTState = savedTState | (uint64_t{1} << 50);
+    const std::map<uint64_t, uint32_t> words = {
+        {0, encodeRDPR(1, 0, 0x3fff)},
+        {4, encodeRDPR(2, 1)},
+        {8, encodeRDPR(3, 2)},
+        {12, encodeRDPR(4, 3)},
+        {16, encodeRDPR(5, 7)},
+        {20, encodeRDPR(6, 6)},
+        {24, encodeRDPR(7, 9)},
+        {28, encodeRDPR(0, 0)},
+    };
+    VirtualMachine vm(64 * 1024, 1, "SPARC64");
+    prepareVMWithWords(vm, words);
+    auto& plugin = sparcPlugin(vm);
+    auto& state = sparcState(plugin);
+    state.setTL(2);
+    state.setCWP(6);
+    state.setCCR(0x89);
+    state.setASI(0xa4);
+    state.setPState(static_cast<uint16_t>(SPARC64ISAState::PStatePriv |
+                                           SPARC64ISAState::PStateAG));
+    state.saveTrapEntry(2, 0x000006789abcdef0ULL, 0x000006789abcdf10ULL,
+                        rawSavedTState, 0x1ab);
+
+    assert(plugin.disassemble(vm.getMemory(), 0) == "rdpr %tpc, %g1");
+    auto decoded = plugin.decode(vm.getMemory());
+    assert(decoded.valid); // erratum 77 allows reserved RDPR bits to be ignored
+    const std::array<uint64_t, 7> expected = {
+        0x000006789abcdef0ULL, 0x000006789abcdf10ULL, savedTState,
+        0x1ab, 2, state.getPState(), 6
+    };
+    for (size_t index = 0; index < expected.size(); ++index) {
+        assert(vm.step());
+        assert(vm.getCPU().didLastStepRetire());
+        assert(state.readRegister(index + 1) == expected[index]);
+    }
+    assert(vm.step()); // RDPR to %g0 reads the active TPC and suppresses the write
+    assert(state.readRegister(0) == 0);
+    assert(state.getPC() == 0x20 && state.getNPC() == 0x24);
+
+    Memory disassemblyMemory(64 * 1024, false);
+    SPARC64ISAPlugin disassembler;
+    writeInstruction(disassemblyMemory, 0, encodeWRPR(1, 2, false, 3));
+    assert(disassembler.disassemble(disassemblyMemory, 0) == "wrpr %g2, %g3, %tnpc");
+    writeInstruction(disassemblyMemory, 0, encodeWRPR(2, 1, true, 0x1fff));
+    assert(disassembler.disassemble(disassemblyMemory, 0) == "wrpr %g1, -1, %tstate");
+    writeInstruction(disassemblyMemory, 0, encodeDoneRetry(0));
+    assert(disassembler.disassemble(disassemblyMemory, 0) == "done");
+    writeInstruction(disassemblyMemory, 0, encodeDoneRetry(1));
+    assert(disassembler.disassemble(disassemblyMemory, 0) == "retry");
+    std::cout << "RDPR trace: TL2 TPC/TNPC/TSTATE/TT/TL/PSTATE/CWP read with full-width "
+                 "destinations; reserved read bits ignored and %g0 suppressed.\n";
+}
+
+void qualifyTrapPriority(uint32_t word, uint16_t initialPState, uint8_t initialTL,
+                         uint16_t expectedTT) {
+    const uint64_t vector = (initialTL == 0 ? 0 : 0x4000) |
+                            (static_cast<uint64_t>(expectedTT) << 5);
+    const std::map<uint64_t, uint32_t> words = {
+        {0, word},
+        {0x200, encodeAddOr(0x00, 4, 0, true, 0x10)},
+        {0x220, encodeAddOr(0x00, 4, 0, true, 0x11)},
+        {0x4200, encodeAddOr(0x00, 4, 0, true, 0x10)},
+        {0x4220, encodeAddOr(0x00, 4, 0, true, 0x11)},
+    };
+    VirtualMachine vm(64 * 1024, 1, "SPARC64");
+    prepareVMWithWords(vm, words);
+    auto& plugin = sparcPlugin(vm);
+    auto& state = sparcState(plugin);
+    state.setPState(initialPState);
+    state.setTL(initialTL);
+    if (initialTL != 0) {
+        state.saveTrapEntry(initialTL, 0x100, 0x104,
+                            packTState(0x5a, 0x80, initialPState, 2), 0x10);
+    }
+    state.writeRegister(1, 0xfeedfacecafebeefULL);
+    const auto oldBank = state.activeGlobalBank();
+    assert(vm.step());
+    assert(!vm.getCPU().didLastStepRetire());
+    assert(vm.getCPUContext(0)->instructionsExecuted == 0);
+    assert(state.getTL() == initialTL + 1);
+    const auto& entry = state.getTrapStackEntry(initialTL + 1);
+    assert(entry.tpc == 0 && entry.tnpc == 4 && entry.tt == expectedTT);
+    assert(state.readGlobalRegister(oldBank, 1) == 0xfeedfacecafebeefULL);
+    assert(state.getPC() == vector && state.getNPC() == vector + 4);
+    assert(vm.step()); // vector instruction is executed by the guest
+    assert(vm.getCPU().didLastStepRetire());
+    assert(state.readRegister(4) == expectedTT);
+}
+
+void testPrivilegedOpcodePriorityAndBoundaries() {
+    const uint16_t privileged = SPARC64ISAState::PStatePriv;
+    qualifyTrapPriority(encodeRDPR(1, 0), 0, 0, 0x11);
+    qualifyTrapPriority(encodeRDPR(1, 0), privileged, 0, 0x10);
+    qualifyTrapPriority(encodeRDPR(1, 16), 0, 1, 0x11);
+    qualifyTrapPriority(encodeRDPR(1, 16), privileged, 1, 0x10);
+    qualifyTrapPriority(encodeDoneRetry(0), 0, 0, 0x11);
+    qualifyTrapPriority(encodeDoneRetry(0), privileged, 0, 0x10);
+    qualifyTrapPriority(encodeDoneRetry(1), privileged, 0, 0x10);
+    qualifyTrapPriority(encodeDoneRetry(2), 0, 1, 0x11);
+    qualifyTrapPriority(encodeDoneRetry(2, 0x7ffff), privileged, 1, 0x10);
+    qualifyTrapPriority(encodeWRPR(2, 1, false, 2), 0, 0, 0x11);
+    qualifyTrapPriority(encodeWRPR(2, 1, false, 2), privileged, 0, 0x10);
+    qualifyTrapPriority(encodeWRPR(15, 1, false, 2), privileged, 1, 0x10);
+
+    // A valid, privileged selector outside this phase is diagnosed without a
+    // fabricated zero result or a trap-stack mutation.
+    {
+        VirtualMachine vm(64 * 1024, 1, "SPARC64");
+        prepareVMWithWords(vm, {{0, encodeRDPR(1, 5)}}); // %tba is valid but deferred
+        auto& plugin = sparcPlugin(vm);
+        auto& state = sparcState(plugin);
+        state.setTL(1);
+        state.setPState(privileged);
+        state.saveTrapEntry(1, 0, 4, packTState(0, 0, privileged, 0), 0x10);
+        const auto before = plugin.serialize_state();
+        assert(!vm.step());
+        assert(vm.getState() == VMState::ERROR);
+        assert(plugin.serialize_state() == before);
+        assert(!vm.getCPU().didLastStepRetire());
+    }
+
+    // WRPR applies rs1 XOR sign-extended simm13, then masks TPC/TNPC's
+    // nonwritable alignment bits. This path only reads back the chosen value.
+    {
+        VirtualMachine vm(64 * 1024, 1, "SPARC64");
+        prepareVMWithWords(vm, {{0, encodeWRPR(1, 0, true, 0x1fff)},
+                                {4, encodeRDPR(1, 1)}});
+        auto& state = sparcState(sparcPlugin(vm));
+        state.setTL(1);
+        state.setPState(privileged);
+        state.saveTrapEntry(1, 0x100, 0x104, packTState(0, 0, privileged, 0), 0x10);
+        assert(vm.step());
+        assert(vm.getCPU().didLastStepRetire());
+        assert(state.getTrapStackEntry(1).tnpc == UINT64_C(0xfffffffffffffffc));
+        assert(vm.step());
+        assert(state.readRegister(1) == UINT64_C(0xfffffffffffffffc));
+    }
+
+    // Reserved DONE/RETRY function words remain distinguishable from valid
+    // returns, while nonzero reserved low bits of DONE are ignored per erratum 77.
+    {
+        VirtualMachine vm(64 * 1024, 1, "SPARC64");
+        prepareVMWithWords(vm, {{0, encodeDoneRetry(0, 0x7ffff)}});
+        auto& plugin = sparcPlugin(vm);
+        auto& state = sparcState(plugin);
+        state.setTL(1);
+        state.setPState(privileged);
+        state.saveTrapEntry(1, 0x100, 0x104, packTState(0x81, 0xfe, 0, 7), 0x10);
+        assert(plugin.decode(vm.getMemory()).valid);
+        assert(plugin.disassemble(vm.getMemory(), 0) == "done");
+        assert(vm.step());
+        assert(vm.getCPU().didLastStepRetire());
+        assert(state.getTL() == 0 && state.getPC() == 0x104 && state.getNPC() == 0x108);
+    }
+    std::cout << "Privileged-opcode priority: TT=0x11 precedes reserved/TL=0 illegal "
+                 "TT=0x10; valid deferred selectors diagnose; RDPR/WRPR/DONE fields qualified.\n";
+}
+
+void testGuestDoneFixture(const std::string& directory) {
+    const std::string path = directory + "/phase3_done.bin";
+    VirtualMachine vmA(64 * 1024, 1, "SPARC64");
+    VirtualMachine vmB(64 * 1024, 1, "SPARC64");
+    prepareVMWithImage(vmA, path);
+    prepareVMWithImage(vmB, path);
+    auto& pluginA = sparcPlugin(vmA);
+    auto& pluginB = sparcPlugin(vmB);
+    auto& stateA = sparcState(pluginA);
+    auto& stateB = sparcState(pluginB);
+    for (auto* state : {&stateA, &stateB}) {
+        state->setCWP(2);
+        state->setCCR(0xa5);
+        state->setASI(0x80);
+        state->setPState(0); // original instruction is nonprivileged
+        state->writeRegister(15, 0xfeed); // %o7 in the active window
+    }
+
+    assert(vmA.step()); // ILLTRAP enters TL1 but does not retire
+    assert(!vmA.getCPU().didLastStepRetire());
+    assert(vmA.getCPUContext(0)->instructionsExecuted == 0);
+    const auto& entry = stateA.getTrapStackEntry(1);
+    assert(entry.tpc == 0 && entry.tnpc == 4 && entry.tt == 0x10);
+    assert(entry.tstate == packTState(0xa5, 0x80, 0, 2));
+    assert(stateA.getTL() == 1 && stateA.getPC() == 0x200 && stateA.getNPC() == 0x204);
+    restoreISAState(pluginA, pluginB); // restore while a real trap is active
+    std::cout << "DONE fixture trap: PC/nPC=0/4 TT=0x10 -> TL1 vector=0x200; "
+                 "faulting instruction not retired.\n";
+
+    const std::array<uint64_t, 5> savedReads = {0, 4, entry.tstate, 0x10, 1};
+    for (size_t index = 0; index < savedReads.size(); ++index) {
+        stepPair(vmA, vmB, pluginA, pluginB, true);
+        assert(stateA.readRegister(index + 10) == savedReads[index]);
+        std::cout << "DONE fixture handler step=" << index + 1
+                  << " pc=0x" << std::hex << stateA.getPC()
+                  << " npc=0x" << stateA.getNPC() << " tl=" << std::dec
+                  << static_cast<unsigned>(stateA.getTL()) << " read=0x" << std::hex
+                  << savedReads[index] << '\n';
+    }
+    restoreISAState(pluginA, pluginB); // restore the active frame immediately before DONE
+    stepPair(vmA, vmB, pluginA, pluginB, true); // DONE is not delayed
+    assert(stateA.getTL() == 0 && stateA.getPC() == 4 && stateA.getNPC() == 8);
+    assert(stateA.getCCR() == 0xa5 && stateA.getASI() == 0x80 && stateA.getCWP() == 2);
+    assert(stateA.getPState() == 0);
+    assert(stateA.readRegister(15) == 0xfeed);
+    restoreISAState(pluginA, pluginB); // serialize/restore immediately after DONE
+    std::cout << "DONE fixture return: handler successor skipped; PC/nPC=4/8 TL0; "
+                 "restored CCR/ASI/PSTATE/CWP.\n";
+    stepPair(vmA, vmB, pluginA, pluginB, true);
+    assert(stateA.readGlobalRegister(SPARC64ISAState::GlobalBank::Primary, 1) == 0x11);
+    assert(stateA.getPC() == 8 && stateA.getNPC() == 12);
+    stepPair(vmA, vmB, pluginA, pluginB, true);
+    assert(stateA.readGlobalRegister(SPARC64ISAState::GlobalBank::Primary, 2) == 0x12);
+    assert(vmA.getCPUContext(0)->instructionsExecuted == 8); // trap did not count
+    std::cout << "DONE fixture resumed guest: PC/nPC=4/8 then 8/12; primary g1/g2=0x11/0x12.\n";
+}
+
+void testCorrectedRetryFixture(const std::string& directory) {
+    const std::string path = directory + "/phase3_retry_repair.bin";
+    VirtualMachine vmA(64 * 1024, 1, "SPARC64");
+    VirtualMachine vmB(64 * 1024, 1, "SPARC64");
+    prepareVMWithImage(vmA, path);
+    prepareVMWithImage(vmB, path);
+    auto& pluginA = sparcPlugin(vmA);
+    auto& pluginB = sparcPlugin(vmB);
+    auto& stateA = sparcState(pluginA);
+    auto& stateB = sparcState(pluginB);
+    for (auto* state : {&stateA, &stateB}) {
+        state->setCWP(3);
+        state->setPState(0);
+        state->writeRegister(8, 0xfeedfacecafebeefULL); // JMPL link stays untouched on fault
+        state->writeRegister(16, 0x301); // windowed %l0, unaligned target
+        state->writeRegister(17, 0);
+        state->writeRegister(18, 0);
+    }
+
+    assert(vmA.step());
+    assert(!vmA.getCPU().didLastStepRetire());
+    assert(vmA.getCPUContext(0)->instructionsExecuted == 0);
+    const auto& entry = stateA.getTrapStackEntry(1);
+    assert(entry.tpc == 0 && entry.tnpc == 4 && entry.tt == 0x34);
+    assert(stateA.readRegister(8) == 0xfeedfacecafebeefULL);
+    assert(stateA.readRegister(17) == 0 && stateA.readRegister(18) == 0);
+    assert(stateA.getPC() == 0x680 && stateA.getNPC() == 0x684);
+    restoreISAState(pluginA, pluginB);
+    std::cout << "RETRY repair trap: JMPL target=0x301 TT=0x34 TPC/TNPC=0/4; "
+                 "link/delay slot unchanged.\n";
+
+    stepPair(vmA, vmB, pluginA, pluginB, true); // guest handler repairs %l0
+    assert(stateA.readRegister(16) == 0x304);
+    restoreISAState(pluginA, pluginB); // preserve the guest repair immediately before RETRY
+    stepPair(vmA, vmB, pluginA, pluginB, true); // RETRY returns to the original JMPL
+    assert(stateA.getTL() == 0 && stateA.getPC() == 0 && stateA.getNPC() == 4);
+    assert(stateA.readRegister(8) == 0xfeedfacecafebeefULL);
+    assert(stateA.readRegister(17) == 0 && stateA.readRegister(18) == 0);
+    assert(stateA.readRegister(6) == 0);
+    restoreISAState(pluginA, pluginB); // continue one VM uninterrupted, restore the other after RETRY
+    std::cout << "RETRY repair return: TL1->TL0 PC/nPC=0/4; guest changed %l0 to 0x304.\n";
+
+    stepPair(vmA, vmB, pluginA, pluginB, true); // corrected JMPL now retires
+    assert(stateA.getPC() == 4 && stateA.getNPC() == 0x304);
+    assert(stateA.readRegister(8) == 0); // original instruction PC becomes the link
+    assert(vmA.getCPUContext(0)->instructionsExecuted == 3);
+    stepPair(vmA, vmB, pluginA, pluginB, true); // the delayed slot executes once
+    assert(stateA.readRegister(17) == 1 && stateA.getPC() == 0x304);
+    stepPair(vmA, vmB, pluginA, pluginB, true); // aligned target executes
+    assert(stateA.readRegister(18) == 1 && stateA.getPC() == 0x308);
+    std::cout << "RETRY repair resumed: JMPL link=0; slot %l1=1 once; target %l2=1; TL0.\n";
+}
+
+void testUncorrectedRetryFixture(const std::string& directory) {
+    const std::string path = directory + "/phase3_retry_repeat.bin";
+    VirtualMachine vmA(64 * 1024, 1, "SPARC64");
+    VirtualMachine vmB(64 * 1024, 1, "SPARC64");
+    prepareVMWithImage(vmA, path);
+    prepareVMWithImage(vmB, path);
+    auto& pluginA = sparcPlugin(vmA);
+    auto& pluginB = sparcPlugin(vmB);
+    auto& stateA = sparcState(pluginA);
+    auto& stateB = sparcState(pluginB);
+    for (auto* state : {&stateA, &stateB}) {
+        state->setCWP(1);
+        state->setPState(0);
+        state->writeRegister(8, 0xabcddcba);
+        state->writeRegister(16, 0x301);
+    }
+
+    for (unsigned attempt = 0; attempt < 3; ++attempt) {
+        stepPair(vmA, vmB, pluginA, pluginB, false); // same misaligned JMPL faults
+        const auto& entry = stateA.getTrapStackEntry(1);
+        assert(stateA.getTL() == 1 && entry.tt == 0x34);
+        assert(entry.tpc == 0 && entry.tnpc == 4);
+        assert(stateA.readRegister(8) == 0xabcddcba);
+        assert(stateA.readRegister(17) == 0 && stateA.readRegister(18) == 0);
+        restoreISAState(pluginA, pluginB); // state round-trip between RETRY and the next bounded fault
+        if (attempt == 0) restoreISAState(pluginA, pluginB);
+        std::cout << "RETRY repeat attempt=" << attempt + 1 << " TL="
+                  << static_cast<unsigned>(stateA.getTL()) << " TT=0x34 TPC/TNPC=0/4\n";
+        stepPair(vmA, vmB, pluginA, pluginB, true); // no repair; handler executes RETRY
+        assert(stateA.getTL() == 0 && stateA.getPC() == 0 && stateA.getNPC() == 4);
+        assert(stateA.readRegister(8) == 0xabcddcba);
+        assert(stateA.readRegister(17) == 0 && stateA.readRegister(18) == 0);
+    }
+    assert(vmA.getCPUContext(0)->instructionsExecuted == 3);
+    assert(vmA.getCyclesExecuted() == 6);
+    assert(stateA.getTL() == 0);
+    std::cout << "RETRY repeat bounded: three unchanged JMPL faults, three returns, no level leak or side effect.\n";
+}
+
+void testDoneAfterDelaySlotException(const std::string& directory) {
+    const std::string path = directory + "/phase3_delay_done.bin";
+    VirtualMachine vmA(64 * 1024, 1, "SPARC64");
+    VirtualMachine vmB(64 * 1024, 1, "SPARC64");
+    prepareVMWithImage(vmA, path);
+    prepareVMWithImage(vmB, path);
+    auto& pluginA = sparcPlugin(vmA);
+    auto& pluginB = sparcPlugin(vmB);
+    auto& stateA = sparcState(pluginA);
+    auto& stateB = sparcState(pluginB);
+    for (auto* state : {&stateA, &stateB}) {
+        state->setPState(0);
+        state->writeRegister(1, 0x20);
+        state->writeRegister(8, 0xfeed);
+        state->writeRegister(5, 0);
+        state->writeRegister(6, 0);
+    }
+
+    stepPair(vmA, vmB, pluginA, pluginB, true); // JMPL commits link and pending target
+    assert(stateA.getPC() == 4 && stateA.getNPC() == 0x20 && stateA.readRegister(8) == 0);
+    stepPair(vmA, vmB, pluginA, pluginB, false); // delay-slot ILLTRAP
+    const auto& entry = stateA.getTrapStackEntry(1);
+    assert(entry.tpc == 4 && entry.tnpc == 0x20 && entry.tt == 0x10);
+    assert(stateA.readRegister(8) == 0);
+    restoreISAState(pluginA, pluginB);
+    std::cout << "Delay-slot DONE trap: committed link=0; TPC/TNPC=4/0x20 TT=0x10.\n";
+
+    stepPair(vmA, vmB, pluginA, pluginB, true); // DONE skips its handler successor
+    assert(stateA.getTL() == 0 && stateA.getPC() == 0x20 && stateA.getNPC() == 0x24);
+    assert(stateA.readRegister(6) == 0);
+    restoreISAState(pluginA, pluginB); // restore the post-DONE pending-target continuation
+    stepPair(vmA, vmB, pluginA, pluginB, true); // pending target runs once, jump not re-executed
+    assert(stateA.readRegister(5) == 1 && stateA.readRegister(8) == 0);
+    assert(stateA.getPC() == 0x24 && stateA.getNPC() == 0x28);
+    std::cout << "Delay-slot DONE resumed pending target at 0x20/0x24 exactly once; handler successor skipped.\n";
+}
+
+void testRetryAfterDelaySlotException(const std::string& directory) {
+    const std::string path = directory + "/phase3_delay_retry.bin";
+    VirtualMachine vmA(64 * 1024, 1, "SPARC64");
+    VirtualMachine vmB(64 * 1024, 1, "SPARC64");
+    prepareVMWithImage(vmA, path);
+    prepareVMWithImage(vmB, path);
+    auto& pluginA = sparcPlugin(vmA);
+    auto& pluginB = sparcPlugin(vmB);
+    auto& stateA = sparcState(pluginA);
+    auto& stateB = sparcState(pluginB);
+    for (auto* state : {&stateA, &stateB}) {
+        state->setPState(0);
+        state->writeRegister(1, 0x20);
+        state->writeRegister(5, 0);
+        state->writeRegister(6, 0);
+        state->writeRegister(8, 0xfeed);
+    }
+
+    stepPair(vmA, vmB, pluginA, pluginB, true); // JMPL commits link and pending target
+    assert(stateA.getPC() == 4 && stateA.getNPC() == 0x20);
+    assert(stateA.readRegister(8) == 0);
+    stepPair(vmA, vmB, pluginA, pluginB, false); // delayed ILLTRAP
+    const auto firstTrap = stateA.getTrapStackEntry(1);
+    assert(firstTrap.tpc == 4 && firstTrap.tnpc == 0x20 && firstTrap.tt == 0x10);
+    assert(stateA.getTL() == 1 && stateA.readRegister(5) == 0);
+    restoreISAState(pluginA, pluginB);
+    std::cout << "Delay-slot RETRY trap: TPC/TNPC=4/0x20 TT=0x10; committed link preserved.\n";
+
+    stepPair(vmA, vmB, pluginA, pluginB, true); // RETRY has no handler delay slot
+    assert(stateA.getTL() == 0 && stateA.getPC() == 4 && stateA.getNPC() == 0x20);
+    assert(stateA.readRegister(6) == 0);
+    restoreISAState(pluginA, pluginB); // restore the exact nonsequential pair before it faults again
+    stepPair(vmA, vmB, pluginA, pluginB, false); // same slot exception is genuinely repeated
+    const auto repeatedTrap = stateA.getTrapStackEntry(1);
+    assert(stateA.getTL() == 1 && repeatedTrap.tpc == 4 && repeatedTrap.tnpc == 0x20);
+    assert(repeatedTrap.tt == firstTrap.tt && repeatedTrap.tstate == firstTrap.tstate);
+    assert(stateA.readRegister(8) == 0 && stateA.readRegister(5) == 0);
+    assert(vmA.getCPUContext(0)->instructionsExecuted == 2); // JMPL and RETRY only
+    std::cout << "Delay-slot RETRY reproduced TT=0x10 at TPC/TNPC=4/0x20; "
+                 "no jump replay or delay-slot side effect.\n";
+}
+
+void testGuestModifiedReturnContext(const std::string& directory) {
+    const std::string path = directory + "/phase3_modify_context.bin";
+    VirtualMachine vmA(64 * 1024, 1, "SPARC64");
+    VirtualMachine vmB(64 * 1024, 1, "SPARC64");
+    prepareVMWithImage(vmA, path);
+    prepareVMWithImage(vmB, path);
+    auto& pluginA = sparcPlugin(vmA);
+    auto& pluginB = sparcPlugin(vmB);
+    auto& stateA = sparcState(pluginA);
+    auto& stateB = sparcState(pluginB);
+    const uint16_t originalPState = SPARC64ISAState::PStateAM;
+    const uint64_t originalTState = packTState(0xa5, 0x80, originalPState, 2);
+    const uint16_t restoredPState = static_cast<uint16_t>(
+        SPARC64ISAState::PStatePriv | SPARC64ISAState::PStateAM |
+        SPARC64ISAState::PStateIG);
+    const uint64_t modifiedTState = packTState(0x5a, 0xe3, restoredPState, 5);
+    const uint64_t tstateOperand2 = 0x55;
+    const uint64_t tstateOperand1 = (modifiedTState ^ tstateOperand2) |
+                                    (uint64_t{1} << 50);
+    for (auto* state : {&stateA, &stateB}) {
+        state->setCWP(2);
+        state->setCCR(0xa5);
+        state->setASI(0x80);
+        state->setPState(originalPState);
+        state->writeGlobalRegister(SPARC64ISAState::GlobalBank::Alternate, 2, 0x24);
+        state->writeGlobalRegister(SPARC64ISAState::GlobalBank::Alternate, 3, 0x04);
+        state->writeGlobalRegister(SPARC64ISAState::GlobalBank::Alternate, 5, tstateOperand1);
+        state->writeGlobalRegister(SPARC64ISAState::GlobalBank::Alternate, 6, tstateOperand2);
+        state->writeGlobalRegister(SPARC64ISAState::GlobalBank::Interrupt, 5, 0x3333);
+        state->writeGlobalRegister(SPARC64ISAState::GlobalBank::Primary, 5, 0x1111);
+        state->writeGlobalRegister(SPARC64ISAState::GlobalBank::MMU, 5, 0x4444);
+        state->writeRegister(16, 10); // window 2 local, deliberately distinct
+        state->writeRegister(17, 0);
+        state->setCWP(5);
+        state->writeRegister(16, 10); // restored window 5 must be selected
+        state->writeRegister(17, 0);
+        state->setCWP(2);
+    }
+
+    stepPair(vmA, vmB, pluginA, pluginB, false); // enter the actual guest trap
+    assert(stateA.getTrapStackEntry(1).tstate == originalTState);
+    restoreISAState(pluginA, pluginB);
+    for (unsigned step = 0; step < 7; ++step) {
+        stepPair(vmA, vmB, pluginA, pluginB, true);
+        if (step == 1) assert(stateA.getTrapStackEntry(1).tpc == 0x300);
+        if (step == 2) assert(stateA.readGlobalRegister(
+            SPARC64ISAState::GlobalBank::Alternate, 4) == 0x300);
+        if (step == 3) assert(stateA.getTrapStackEntry(1).tnpc == 0x20);
+        if (step == 4) assert(stateA.readGlobalRegister(
+            SPARC64ISAState::GlobalBank::Alternate, 7) == 0x20);
+        if (step == 5) {
+            assert(stateA.getTrapStackEntry(1).tstate == modifiedTState);
+            // WRPR changed only the saved frame; all live trap state stays put.
+            assert(stateA.getPState() == (SPARC64ISAState::PStatePriv |
+                                          SPARC64ISAState::PStateAG));
+            assert(stateA.getCWP() == 2 && stateA.getCCR() == 0xa5 &&
+                   stateA.getASI() == 0x80);
+        }
+        if (step == 6) assert(stateA.readRegister(8) == modifiedTState);
+    }
+
+    restoreISAState(pluginA, pluginB); // restore guest-edited TPC/TNPC/TSTATE immediately before DONE
+    stepPair(vmA, vmB, pluginA, pluginB, true); // genuine DONE reads the edited frame
+    assert(stateA.getTL() == 0 && stateA.getPC() == 0x20 && stateA.getNPC() == 0x24);
+    assert(stateA.getCCR() == 0x5a && stateA.getASI() == 0xe3);
+    assert(stateA.getPState() == restoredPState && stateA.getCWP() == 5);
+    assert(stateA.readRegister(20) == 0);
+    restoreISAState(pluginA, pluginB); // modified-context return serialization round-trip
+    std::cout << "Modified context: WRPR changed TPC=0x300, TNPC=0x20 and TSTATE; "
+                 "RDPR readback matched, live state stayed unchanged until DONE.\n";
+    stepPair(vmA, vmB, pluginA, pluginB, true);
+    assert(stateA.readRegister(17) == 11); // local register selected by restored CWP=5
+    stepPair(vmA, vmB, pluginA, pluginB, true);
+    assert(stateA.readGlobalRegister(SPARC64ISAState::GlobalBank::Interrupt, 5) == 1);
+    assert(stateA.readGlobalRegister(SPARC64ISAState::GlobalBank::Primary, 5) == 0x1111);
+    assert(stateA.readGlobalRegister(SPARC64ISAState::GlobalBank::Alternate, 5) == tstateOperand1);
+    assert(stateA.readGlobalRegister(SPARC64ISAState::GlobalBank::MMU, 5) == 0x4444);
+    std::cout << "Modified context resumed: CWP5 window used; interrupt globals selected; "
+                 "unrelated banks retained their sentinels.\n";
+}
+
+void testNestedGuestTrapReturns(const std::string& directory) {
+    const std::string path = directory + "/phase3_nested_done.bin";
+    VirtualMachine vmA(64 * 1024, 1, "SPARC64");
+    VirtualMachine vmB(64 * 1024, 1, "SPARC64");
+    prepareVMWithImage(vmA, path);
+    prepareVMWithImage(vmB, path);
+    auto& pluginA = sparcPlugin(vmA);
+    auto& pluginB = sparcPlugin(vmB);
+    auto& stateA = sparcState(pluginA);
+    auto& stateB = sparcState(pluginB);
+    for (auto* state : {&stateA, &stateB}) {
+        state->setCWP(2);
+        state->setCCR(0x96);
+        state->setASI(0x87);
+        state->setPState(0);
+        state->writeRegister(16, 0);
+        state->writeRegister(17, 0);
+        state->writeRegister(18, 0);
+        state->writeRegister(19, 0);
+        state->writeRegister(15, 0);
+    }
+
+    stepPair(vmA, vmB, pluginA, pluginB, false); // outer TL1
+    const SPARC64TrapStackEntry outer = stateA.getTrapStackEntry(1);
+    assert(outer.tpc == 0 && outer.tnpc == 4 && outer.tt == 0x10);
+    stepPair(vmA, vmB, pluginA, pluginB, true); // outer handler begins
+    const uint16_t outerHandlerPState = stateA.getPState();
+    const uint8_t outerHandlerCWP = stateA.getCWP();
+    const uint8_t outerHandlerCCR = stateA.getCCR();
+    const uint8_t outerHandlerASI = stateA.getASI();
+    stepPair(vmA, vmB, pluginA, pluginB, false); // nested TL2 ILLTRAP
+    const SPARC64TrapStackEntry inner = stateA.getTrapStackEntry(2);
+    assert(inner.tpc == 0x204 && inner.tnpc == 0x208 && inner.tt == 0x10);
+    assert(stateA.getTL() == 2 && stateA.getPC() == 0x4200);
+    assert(stateA.getTrapStackEntry(1).tpc == outer.tpc &&
+           stateA.getTrapStackEntry(1).tnpc == outer.tnpc &&
+           stateA.getTrapStackEntry(1).tstate == outer.tstate);
+    restoreISAState(pluginA, pluginB);
+    std::cout << "Nested entry: TL1 outer TPC/TNPC=0/4; TL2 inner=0x204/0x208.\n";
+
+    stepPair(vmA, vmB, pluginA, pluginB, true); // inner handler executes
+    restoreISAState(pluginA, pluginB); // restore nested frame immediately before DONE
+    stepPair(vmA, vmB, pluginA, pluginB, true); // inner DONE returns to outer handler
+    assert(stateA.getTL() == 1 && stateA.getPC() == 0x208 && stateA.getNPC() == 0x20c);
+    assert(stateA.getPState() == outerHandlerPState && stateA.getCWP() == outerHandlerCWP);
+    assert(stateA.getCCR() == outerHandlerCCR && stateA.getASI() == outerHandlerASI);
+    assert(stateA.getTrapStackEntry(1).tpc == outer.tpc &&
+           stateA.getTrapStackEntry(1).tnpc == outer.tnpc &&
+           stateA.getTrapStackEntry(1).tstate == outer.tstate);
+    assert(stateA.getTrapStackEntry(2).tpc == inner.tpc &&
+           stateA.getTrapStackEntry(2).tnpc == inner.tnpc);
+    assert(stateA.readRegister(19) == 0); // instruction after inner DONE was skipped
+    restoreISAState(pluginA, pluginB); // resume outer handler from restored TL1 state
+    stepPair(vmA, vmB, pluginA, pluginB, true); // resumed outer handler
+    assert(stateA.readRegister(17) == 1);
+    restoreISAState(pluginA, pluginB); // restore outer TL1 frame immediately before DONE
+    stepPair(vmA, vmB, pluginA, pluginB, true); // outer DONE to original guest
+    assert(stateA.getTL() == 0 && stateA.getPC() == 4 && stateA.getNPC() == 8);
+    assert(stateA.getCCR() == 0x96 && stateA.getASI() == 0x87 && stateA.getCWP() == 2);
+    assert(stateA.getPState() == 0);
+    assert(stateA.readRegister(15) == 0);
+    restoreISAState(pluginA, pluginB); // serialize/restore immediately after outer DONE
+    stepPair(vmA, vmB, pluginA, pluginB, true);
+    assert(stateA.readRegister(1) == 1);
+    assert(stateA.readRegister(16) == 1 && stateA.readRegister(18) == 1);
+    std::cout << "Nested DONE return: TL2->TL1 PC/nPC=0x208/0x20c; TL1->TL0=4/8; "
+                 "both frames preserved and both handler successors skipped.\n";
+}
+
+void testNestedGuestRetryReturn(const std::string& directory) {
+    const std::string path = directory + "/phase3_nested_retry.bin";
+    VirtualMachine vmA(64 * 1024, 1, "SPARC64");
+    VirtualMachine vmB(64 * 1024, 1, "SPARC64");
+    prepareVMWithImage(vmA, path);
+    prepareVMWithImage(vmB, path);
+    auto& pluginA = sparcPlugin(vmA);
+    auto& pluginB = sparcPlugin(vmB);
+    auto& stateA = sparcState(pluginA);
+    auto& stateB = sparcState(pluginB);
+    for (auto* state : {&stateA, &stateB}) {
+        state->setCWP(3);
+        state->setCCR(0x96);
+        state->setASI(0x87);
+        state->setPState(0);
+        state->writeRegister(16, 0x301); // shared local survives the global-bank switch
+        state->writeRegister(17, 0);
+        state->writeRegister(18, 0);
+        state->writeRegister(19, 0);
+        state->writeRegister(15, 0);
+    }
+
+    stepPair(vmA, vmB, pluginA, pluginB, false); // outer TL1
+    const auto outer = stateA.getTrapStackEntry(1);
+    assert(outer.tpc == 0 && outer.tnpc == 4 && outer.tt == 0x10);
+    stepPair(vmA, vmB, pluginA, pluginB, false); // unaligned JMPL traps at TL2
+    const auto inner = stateA.getTrapStackEntry(2);
+    assert(stateA.getTL() == 2 && inner.tpc == 0x200 && inner.tnpc == 0x204);
+    assert(inner.tt == 0x34 && stateA.readRegister(8) == 0);
+    assert(stateA.getPC() == 0x4680 && stateA.readRegister(17) == 0);
+    restoreISAState(pluginA, pluginB);
+    std::cout << "Nested RETRY entry: outer TL1=0/4; inner TL2=0x200/0x204 TT=0x34.\n";
+
+    stepPair(vmA, vmB, pluginA, pluginB, true); // nested guest repair
+    assert(stateA.readRegister(16) == 0x304);
+    restoreISAState(pluginA, pluginB); // save the corrected outer handler before inner RETRY
+    stepPair(vmA, vmB, pluginA, pluginB, true); // RETRY inner JMPL
+    assert(stateA.getTL() == 1 && stateA.getPC() == 0x200 && stateA.getNPC() == 0x204);
+    assert(stateA.getTrapStackEntry(1).tpc == outer.tpc &&
+           stateA.getTrapStackEntry(1).tnpc == outer.tnpc &&
+           stateA.getTrapStackEntry(1).tstate == outer.tstate);
+    assert(stateA.readRegister(19) == 0);
+    restoreISAState(pluginA, pluginB); // restore TL1 just before retrying the fixed JMPL
+    stepPair(vmA, vmB, pluginA, pluginB, true); // corrected JMPL
+    assert(stateA.getPC() == 0x204 && stateA.getNPC() == 0x304);
+    assert(stateA.readRegister(8) == 0x200);
+    stepPair(vmA, vmB, pluginA, pluginB, true); // original JMPL delay slot
+    assert(stateA.readRegister(17) == 1 && stateA.getPC() == 0x304);
+    stepPair(vmA, vmB, pluginA, pluginB, true); // corrected target
+    assert(stateA.readRegister(18) == 1);
+    assert(stateA.getPC() == 0x308 && stateA.getNPC() == 0x30c);
+    restoreISAState(pluginA, pluginB); // restore outer TL1 immediately before DONE
+    stepPair(vmA, vmB, pluginA, pluginB, true); // outer DONE
+    assert(stateA.getTL() == 0 && stateA.getPC() == 4 && stateA.getNPC() == 8);
+    assert(stateA.getCCR() == 0x96 && stateA.getASI() == 0x87 && stateA.getCWP() == 3);
+    assert(stateA.getPState() == 0 && stateA.readRegister(15) == 0);
+    assert(stateA.readRegister(19) == 0);
+    restoreISAState(pluginA, pluginB); // serialize/restore immediately after nested outer DONE
+    stepPair(vmA, vmB, pluginA, pluginB, true); // resumed original guest
+    assert(stateA.readRegister(1) == 1);
+    std::cout << "Nested RETRY return: TL2->TL1 resumes corrected JMPL; slot and target ran "
+                 "once; TL1 DONE restores original TL0 context.\n";
+}
+
+void testCWPGlobalBankAndPStateRestoration(const std::string& directory) {
+    const std::string path = directory + "/phase3_state_restore.bin";
+    const std::array<uint16_t, 4> bankBits = {
+        0, SPARC64ISAState::PStateAG,
+        SPARC64ISAState::PStateIG, SPARC64ISAState::PStateMG
+    };
+    const std::array<SPARC64ISAState::GlobalBank, 4> banks = {
+        SPARC64ISAState::GlobalBank::Primary,
+        SPARC64ISAState::GlobalBank::Alternate,
+        SPARC64ISAState::GlobalBank::Interrupt,
+        SPARC64ISAState::GlobalBank::MMU
+    };
+    for (uint8_t cwp = 0; cwp < SPARC64ISAState::WindowCount; ++cwp) {
+        VirtualMachine vm(64 * 1024, 1, "SPARC64");
+        prepareVMWithImage(vm, path);
+        auto& state = sparcState(sparcPlugin(vm));
+        const uint16_t pstate = static_cast<uint16_t>(bankBits[cwp % 4] |
+            (cwp % 2 ? SPARC64ISAState::PStateAM : 0) |
+            (cwp & 4 ? SPARC64ISAState::PStatePriv : 0) |
+            SPARC64ISAState::PStateIE |
+            (cwp % 3 == 0 ? SPARC64ISAState::PStatePEF : 0) |
+            (cwp % 2 ? (SPARC64ISAState::PStateTLE | SPARC64ISAState::PStateCLE) : 0) |
+            (cwp % 3 == 1 ? (1U << 6) : (cwp % 3 == 2 ? (2U << 6) : 0)));
+        state.setCWP(cwp);
+        state.setCCR(static_cast<uint8_t>(0xa0U | cwp));
+        state.setASI(static_cast<uint8_t>(0x80U + cwp));
+        state.setPState(pstate);
+        state.writeRegister(16, 10 + cwp);
+        state.writeRegister(17, 0xeeee);
+        for (size_t bank = 0; bank < banks.size(); ++bank) {
+            state.writeGlobalRegister(banks[bank], 5, 0x1000 + bank);
+        }
+
+        assert(vm.step()); // ordinary synchronous trap
+        assert(!vm.getCPU().didLastStepRetire());
+        assert(state.getTrapStackEntry(1).tstate == packTState(
+            static_cast<uint8_t>(0xa0U | cwp), static_cast<uint8_t>(0x80U + cwp),
+            pstate, cwp));
+        assert(vm.step()); // DONE restores saved CWP, PSTATE, globals, CCR, ASI
+        assert(vm.getCPU().didLastStepRetire());
+        assert(state.getTL() == 0 && state.getPC() == 4 && state.getNPC() == 8);
+        assert(state.getCWP() == cwp && state.getPState() == pstate);
+        assert(state.getCCR() == static_cast<uint8_t>(0xa0U | cwp));
+        assert(state.getASI() == static_cast<uint8_t>(0x80U + cwp));
+        assert(vm.step()); // writes only the selected global bank
+        for (size_t bank = 0; bank < banks.size(); ++bank) {
+            assert(state.readGlobalRegister(banks[bank], 5) ==
+                   (bank == cwp % 4 ? 0x55 : 0x1000 + bank));
+        }
+        assert(vm.step()); // exercise the restored window selection
+        assert(state.readRegister(17) == uint64_t{11} + cwp);
+        assert(state.readRegister(0) == 0);
+        std::cout << "State restore cwp=" << static_cast<unsigned>(cwp)
+                  << " bank=" << cwp % 4 << " AM=" << ((pstate & SPARC64ISAState::PStateAM) != 0)
+                  << " PRIV=" << ((pstate & SPARC64ISAState::PStatePriv) != 0)
+                  << " CCR/ASI=0x" << std::hex << static_cast<unsigned>(state.getCCR())
+                  << "/0x" << static_cast<unsigned>(state.getASI()) << '\n';
+    }
+}
+
+void testReturnContextRejectionAndRedBoundary() {
+    for (const uint64_t invalidTState : std::array<uint64_t, 4>{
+             packTState(0, 0, 0, 0) | (uint64_t{1} << 50),
+             packTState(0, 0, SPARC64ISAState::PStateRED, 0),
+             packTState(0, 0, SPARC64ISAState::PStateMM, 0),
+             packTState(0, 0, 0, 8)}) {
+        VirtualMachine vm(64 * 1024, 1, "SPARC64");
+        prepareVMWithWords(vm, {{0, encodeDoneRetry(1)}});
+        auto& plugin = sparcPlugin(vm);
+        auto& state = sparcState(plugin);
+        state.setTL(1);
+        state.setPState(SPARC64ISAState::PStatePriv | SPARC64ISAState::PStateAG);
+        state.saveTrapEntry(1, 0, 4, invalidTState, 0x10);
+        const auto before = plugin.serialize_state();
+        assert(!vm.step());
+        assert(vm.getState() == VMState::ERROR);
+        assert(plugin.serialize_state() == before); // invalid return is atomic
+        assert(!vm.getCPU().didLastStepRetire());
+    }
+
+    // AM=1 retains the supported 44-bit saved PC/nPC in the architectural
+    // pair; subsequent instruction fetches apply the existing low-32-bit mask.
+    {
+        VirtualMachine vm(64 * 1024, 1, "SPARC64");
+        prepareVMWithWords(vm, {{0, encodeDoneRetry(0)}});
+        auto& state = sparcState(sparcPlugin(vm));
+        state.setTL(1);
+        state.setPState(SPARC64ISAState::PStatePriv | SPARC64ISAState::PStateAG);
+        const uint64_t savedNPC = 0x0000001234567804ULL;
+        state.saveTrapEntry(1, 0x100, savedNPC,
+                            packTState(0x39, 0xb6, SPARC64ISAState::PStateAM, 6), 0x10);
+        assert(vm.step());
+        assert(state.getTL() == 0 && state.getPC() == savedNPC);
+        assert(state.getNPC() == savedNPC + 4 && state.getPState() == SPARC64ISAState::PStateAM);
+        assert(state.getCWP() == 6 && state.getCCR() == 0x39 && state.getASI() == 0xb6);
+        std::cout << "AM=1 return: retained 44-bit PC/nPC=0x1234567804/0x1234567808; "
+                     "instruction fetch masks to low 32 bits.\n";
+    }
+
+    // DONE's TNPC+4 arithmetic wraps at 64 bits and is checked before commit.
+    {
+        VirtualMachine vm(64 * 1024, 1, "SPARC64");
+        prepareVMWithWords(vm, {{0, encodeDoneRetry(0)}});
+        auto& state = sparcState(sparcPlugin(vm));
+        state.setTL(1);
+        state.setPState(SPARC64ISAState::PStatePriv | SPARC64ISAState::PStateAG);
+        state.saveTrapEntry(1, 0xffffffffffffff00ULL, 0xfffffffffffffffcULL,
+                            packTState(0, 0, 0, 1), 0x10);
+        assert(vm.step());
+        assert(state.getTL() == 0 && state.getPC() == 0xfffffffffffffffcULL);
+        assert(state.getNPC() == 0);
+        std::cout << "DONE wraparound: TNPC=0xfffffffffffffffc produced nPC=0.\n";
+    }
+
+    // TL4 is the last ordinary trap level on IIi. Its DONE return is valid;
+    // TL5 is the distinct RED-state boundary handled below.
+    {
+        VirtualMachine vm(64 * 1024, 1, "SPARC64");
+        prepareVMWithWords(vm, {{0, encodeDoneRetry(0)}});
+        auto& state = sparcState(sparcPlugin(vm));
+        for (uint8_t level = 1; level < 4; ++level) {
+            state.saveTrapEntry(level, 0x80 + level * 8, 0x84 + level * 8,
+                                packTState(level, level + 0x80, 0, level), 0x10);
+        }
+        state.setTL(4);
+        state.setPState(SPARC64ISAState::PStatePriv | SPARC64ISAState::PStateAG);
+        const uint64_t deepestFrame = packTState(0xec, 0xa7,
+            SPARC64ISAState::PStateAM | SPARC64ISAState::PStateMG, 7);
+        state.saveTrapEntry(4, 0x300, 0x304, deepestFrame, 0x10);
+        assert(vm.step());
+        assert(state.getTL() == 3 && state.getPC() == 0x304 && state.getNPC() == 0x308);
+        assert(state.getCWP() == 7 && state.getCCR() == 0xec && state.getASI() == 0xa7);
+        assert(state.getPState() == (SPARC64ISAState::PStateAM | SPARC64ISAState::PStateMG));
+        assert(state.getTrapStackEntry(3).tpc == 0x98);
+        assert(state.getTrapStackEntry(4).tstate == deepestFrame);
+        std::cout << "MAXTL ordinary return: TL4->TL3 restored deepest valid frame; TL5 remains RED.\n";
+    }
+
+    // The accepted RED entry vector is above this VM's flat memory image. A
+    // genuine fetch there cannot be represented by the current memory model;
+    // document and assert the bounded unsupported continuation without erasing
+    // the TL5 frame or partially returning.
+    {
+        VirtualMachine vm(64 * 1024, 1, "SPARC64");
+        assert(vm.init());
+        auto& memory = dynamic_cast<Memory&>(vm.getMemory());
+        memory.GetMMU().SetEnabled(false);
+        auto& plugin = sparcPlugin(vm);
+        auto& state = sparcState(plugin);
+        state.setTL(5);
+        state.setPState(static_cast<uint16_t>(SPARC64ISAState::PStateRED |
+            SPARC64ISAState::PStatePriv | SPARC64ISAState::PStateAG));
+        state.setPCAndNPC(0xfffffffff0000040ULL, 0xfffffffff0000044ULL);
+        state.saveTrapEntry(5, 0x100, 0x104, packTState(0xa5, 0x80, 0, 2), 0x34);
+        const auto before = plugin.serialize_state();
+        assert(!vm.step()); // zero backing data is not claimed as a RED firmware handler
+        assert(plugin.serialize_state() == before);
+        assert(plugin.lastDiagnostic().find("RED_state continuation requires reset-vector") !=
+               std::string::npos);
+        assert(state.getTL() == 5 && (state.getPState() & SPARC64ISAState::PStateRED));
+    }
+    std::cout << "Return boundaries: invalid TSTATE rejected atomically; RED entry retained, "
+                 "but no RED-vector memory alias/firmware is modeled.\n";
+}
+
+void testSPARC64Phase3(const std::string& directory) {
+    testPrivilegedStateReadsAndEncoding();
+    testPrivilegedOpcodePriorityAndBoundaries();
+    testGuestDoneFixture(directory);
+    testCorrectedRetryFixture(directory);
+    testUncorrectedRetryFixture(directory);
+    testDoneAfterDelaySlotException(directory);
+    testRetryAfterDelaySlotException(directory);
+    testGuestModifiedReturnContext(directory);
+    testNestedGuestTrapReturns(directory);
+    testNestedGuestRetryReturn(directory);
+    testCWPGlobalBankAndPStateRestoration(directory);
+    testReturnContextRejectionAndRedBoundary();
+}
+
 void testJmplAliasesDisassembly() {
     Memory memory(64 * 1024, false);
     SPARC64ISAPlugin plugin;
@@ -1168,6 +2020,11 @@ void testJmplQualification(const std::string& forwardPath, const std::string& ca
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--phase3") {
+        testSPARC64Phase3(argv[2]);
+        return 0;
+    }
+
     if (argc == 3 && std::string(argv[1]) == "--trap") {
         testGlobalBanks();
         testLegacyStateSerializationCompatibility();

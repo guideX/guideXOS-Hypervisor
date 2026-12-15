@@ -48,3 +48,19 @@ The Phase 2 binaries were manually encoded after checking the V9 Format 3
 fields. The independent disassembly is retained alongside them. No SPARC
 cross-assembler, SPARC objdump, or QEMU SPARC system emulator was available in
 the checked tool paths for this qualification.
+
+Phase 3 privileged-state and trap-return fixtures are in
+`phase3_trap_return.s`; `generate_phase3_fixtures.py` reproducibly emits the
+nine big-endian guest images. `phase3_trap_return.sha256.txt` records their
+SHA-256 hashes. Actual two-VM `VirtualMachine::step()` trace output is retained
+in `phase3_trap_return.execution-traces.txt`.
+
+`disassemble_phase3_fixtures.py` generated
+`phase3_trap_return.disassembly.txt` with Capstone Python package 5.0.9 in
+SPARC V9 big-endian mode. Capstone decodes the integer, JMPL and ILLTRAP words
+but does not emit RDPR, WRPR, DONE or RETRY; those words are printed by the
+script's Format 3 field decoder after checking the instruction definitions in
+SPARC V9 sections A.11, A.43 and A.62. The output includes each raw instruction
+word so the privileged encodings can be independently checked. This field
+decoder is artifact tooling only; the production plugin decodes and executes
+the same instruction words through the normal VM path.
