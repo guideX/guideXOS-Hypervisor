@@ -1,11 +1,11 @@
 project=guideXOS_Hypervisor
 arch=SPARC64
 status=ACCEPTED
-current_phase=SPARC64-3
-last_completed=SPARC64-2
-next_expected=SPARC64-3
-accepted_scope=SPARC64-1 integer subset; precise ILLTRAP and JMPL mem_address_not_aligned entry; JMPL register/immediate forms and delayed PC/nPC transfers; nested TL1-TL4; TL4-to-TL5 RED-state entry; plugin-state continuation during a pending delay slot
-deferred_scope=CALL and conditional branches; continued RED/error_state-WDR processing; DONE/RETRY; full VM checkpoints; interrupts/MMU translation and access-fault delivery; firmware and OS boot
+current_phase=SPARC64-4
+last_completed=SPARC64-3
+next_expected=SPARC64-4
+accepted_scope=SPARC64-1 integer subset; precise ILLTRAP and JMPL mem_address_not_aligned entry; JMPL register/immediate forms and delayed PC/nPC transfers; nested TL1-TL4; TL4-to-TL5 RED-state entry; plugin-state continuation during a pending delay slot; narrow RDPR/WRPR for TPC/TNPC/TSTATE and RDPR TT/TL/PSTATE/CWP; privileged-opcode TT=0x11; guest DONE/RETRY, corrected and repeated retry, delay-slot return, nested return, supported TSTATE/bank/CWP restoration
+deferred_scope=CALL and conditional branches; continued RED/error_state-WDR processing and reset-vector firmware; full VM checkpoints; interrupts/MMU translation and access-fault delivery; broad privileged-register access; firmware and OS boot
 history_prior_status=IN_PROGRESS
 history_prior_current_phase=SPARC64-1
 history_prior_last_completed=NONE
@@ -16,3 +16,7 @@ history_closeout_phase2=SPARC64-2 closed with SPARC64_JMPL_AND_ALIGNMENT_TRAPS_A
 history_phase2_commit=57605bde457f6676459a818dce1d65484a8b1368
 history_phase2_sync=local commit verified; origin/SPARC64 remains at d2953d5c948edb5c755b4a0bc36676857e96987f because SSH public key was rejected and HTTPS push did not complete
 history_report=docs/sparc64/SPARC64_PHASE2_JMPL_AND_PRECISE_ALIGNMENT_TRAPS.md
+history_closeout_phase3=SPARC64-3 closed with SPARC64_PRIVILEGED_TRAP_RETURN_ACCEPTED on 2026-12-14
+history_phase3_commit=f1d5d39020b2f8586acf7e63354d73f6840f4e8a
+history_phase3_sync=local implementation and closeout commits retained; current remote SHA unverified because OpenSSH returned Permission denied (publickey); no HTTPS fallback or push
+history_phase3_report=docs/sparc64/SPARC64_PHASE3_PRIVILEGED_STATE_AND_TRAP_RETURN.md
