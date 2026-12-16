@@ -1,6 +1,6 @@
 # ARM32-1 closure report
 
-**Current outcome: `ARM32_FOUNDATION_PARTIAL`** — ARM32 architectural qualification passes, but a shared IA-64 regression gate fails in both configurations. The phase marker remains at ARM32-1 until all mandatory gates pass.
+**Initial ARM32-1 outcome: `ARM32_FOUNDATION_PARTIAL`. Current outcome after ARM32-1R1: `ARM32_FOUNDATION_ACCEPTED_WITH_BASELINE_EXCEPTION`.** ARM32-1R1 reproduced the IA-64 NaT serialization assertion at the authentic pre-ARM32 baseline and candidate, in Debug and assertion-enabled Release, with identical behavior. No ARM32-introduced regression was found. See [ARM32-1R1 closeout](ARM32-1R1-CLOSEOUT.md) and the [IA-64 regression handoff](ARM32-1R1-IA64-REGRESSION-HANDOFF.md). This is baseline-relative acceptance; the shared suite still has one inherited failure.
 
 ## Acceptance gates
 
@@ -12,8 +12,8 @@
 | D — Production execution | Pass | Registered `ARM32` VM executes via `VirtualMachine::step()` → `CPU::step()` → the production ISA plugin. |
 | E — Independent reference | Pass | Clang 22.1.8 assembly and LLVM disassembly; QEMU `v11.0.0-12122-ga4bb4b10c9`, `virt-11.0`, `cortex-a15`; all 21 single-step register and CPSR states agree. See [reference-evidence.json](reference-evidence.json). |
 | F — Deterministic continuation | Pass | Serialize after six retired instructions, restore into a fresh VM's ARM32 plugin, resume through production VM stepping, and compare final serialized states. Truncated, unsupported-version, unaligned-PC and unsupported-mode states are rejected. |
-| G — Builds and regressions | Partial | Production `ia64emu` and focused qualification targets build in Debug and Release. The focused ARM32 test passes 515 checks in each configuration. Five of six selected shared CTest suites pass in both configurations. `ISAPluginTests` fails at the existing IA-64 state round-trip assertion for a NaT bit at `tests/test_isa_plugin.cpp:1551`; `IA64ISAState::serialize/deserialize` currently omits NaT metadata. This failure is independent of the ARM32 plugin. |
-| H — Documentation and preservation | Pass | Architecture profile, reproducible reference evidence and closeout report are committed. ARM32 tracking is isolated in `.phase-arm32`; the shared `.phase` and unrelated pre-existing work remain unchanged. The normal SSH synchronization attempt and its blocker are recorded below. |
+| G — Builds and regressions | Pass with baseline exception | ARM32 tests pass 515 checks in Debug and Release. Five of six selected CTest suites pass in both configurations; `ISAPluginTests` has the NaT assertion failure at `tests/test_isa_plugin.cpp:1551`. ARM32-1R1 independently reproduces the same failure at the pre-ARM32 baseline in both configurations, so it is an inherited baseline exception rather than a new regression. |
+| H — Documentation and preservation | Pass | Architecture profile, reproducible reference evidence, baseline attribution handoff and R1 closeout are recorded. ARM32 tracking is isolated in `.phase-arm32`; the shared `.phase` and unrelated pre-existing work remain unchanged. See the R1 closeout for final SSH synchronization status. |
 
 ## Independent fixture and reference
 
@@ -57,6 +57,6 @@ ARM32-2 should introduce banked mode registers and SPSRs, architectural exceptio
 
 ## Repository closure
 
-Preflight began at `93eed2369b295eb8b67dd654e667f16be11573de` on branch `ARM32`, tracking `origin/ARM32`, with a clean working tree. The implementation commit is `3dbb6136ceb4051ae9c8098e73b0baf4716010f4`. The shared `.phase` marker is preserved. `.phase-arm32` remains on ARM32-1 with `status=in-progress` because Gate G is partial; ARM32-2 is not activated.
+Preflight began at `93eed2369b295eb8b67dd654e667f16be11573de` on branch `ARM32`, tracking `origin/ARM32`, with a clean working tree. The implementation commit is `3dbb6136ceb4051ae9c8098e73b0baf4716010f4`. ARM32-1R1's final acceptance, the inherited baseline exception, local/remote Git state and phase marker are recorded in [ARM32-1R1-CLOSEOUT.md](ARM32-1R1-CLOSEOUT.md). The shared `.phase` marker is preserved.
 
 A normal `git push origin ARM32` was attempted over the configured SSH remote and stalled without output; the idle client was interrupted after its socket entered `CloseWait`. A bounded retry using the same SSH authentication setup returned `Permission denied (publickey)`. The first attempt received no acknowledgment, so remote acceptance cannot be determined. A follow-up `git ls-remote origin refs/heads/ARM32` failed with the same authentication error; live remote verification is unavailable. No HTTPS fallback, force push, history rewrite, or authentication configuration change was used. The local implementation commit remains preserved. The final local HEAD and tracking-ref ahead/behind count are reported with this closeout.
