@@ -1188,6 +1188,44 @@ private:
     bool stopAfterCompare_;
 };
 
+class FakeNullifiedUncCompareBranchDecoder : public IDecoder {
+public:
+    InstructionBundle DecodeBundleNew(const uint8_t* bundleData) const override {
+        (void)bundleData;
+        return InstructionBundle();
+    }
+
+    Bundle DecodeBundle(const uint8_t* bundleData) const override {
+        return DecodeBundleAt(bundleData, 0);
+    }
+
+    Bundle DecodeBundleAt(const uint8_t* bundleData, uint64_t bundleIP) const override {
+        (void)bundleData;
+
+        InstructionEx compare(InstructionType::CMP_EQ, UnitType::I_UNIT);
+        compare.SetPredicate(6);
+        compare.SetOperands4(0, 0, 0, 8);
+        compare.SetCompareCompleter(CompareCompleter::UNC);
+
+        InstructionEx branch(InstructionType::BR_COND, UnitType::B_UNIT);
+        branch.SetPredicate(8);
+        branch.SetBranchTarget(bundleIP + 0x1000);
+
+        Bundle bundle;
+        bundle.templateType = TemplateType::MIB;
+        bundle.hasStop = false;
+        bundle.instructions.push_back(compare);
+        bundle.instructions.push_back(branch);
+        return bundle;
+    }
+
+    InstructionEx DecodeInstruction(uint64_t rawBits, UnitType unit) const override {
+        InstructionEx instr(InstructionType::UNKNOWN, unit);
+        instr.SetRawBits(rawBits);
+        return instr;
+    }
+};
+
 class FakeCallBridgeDecoder : public IDecoder {
 public:
     InstructionBundle DecodeBundleNew(const uint8_t* bundleData) const override {
@@ -1954,6 +1992,28 @@ void testIA64NonBranchPredicateGroupSnapshot() {
     assert(stopMemory.read<uint64_t>(dataAddr) == dataValue);
 
     std::cout << "  ? Same-group predicate write is deferred for stores; stop makes it visible\n";
+}
+
+void testIA64NullifiedUnconditionalCompareClearsPredicates() {
+    std::cout << "Testing nullified IA-64 .unc compare predicate outputs...\n";
+
+    Memory memory(64 * 1024);
+    uint8_t bundleBytes[16] = {};
+    memory.Write(0x1000, bundleBytes, sizeof(bundleBytes));
+
+    FakeNullifiedUncCompareBranchDecoder decoder;
+    auto plugin = createIA64ISA(decoder);
+    auto& state = dynamic_cast<IA64ISAState&>(plugin->getState());
+    state.getCPUState().SetIP(0x1000);
+    state.getCPUState().SetPR(6, false);
+    state.getCPUState().SetPR(8, true);
+
+    assert(plugin->step(memory) == ISAExecutionResult::CONTINUE);
+    assert(!state.getCPUState().GetPR(8));
+    assert(plugin->step(memory) == ISAExecutionResult::CONTINUE);
+    assert(plugin->getPC() == 0x1010);
+
+    std::cout << "  ? A false qualifying predicate clears .unc outputs and prevents a stale-predicate branch\n";
 }
 
 void testIA64AddImm22Decode() {
@@ -7315,6 +7375,9 @@ int main(int argc, char** argv) {
         std::cout << "\n";
 
         testIA64NonBranchPredicateGroupSnapshot();
+        std::cout << "\n";
+
+        testIA64NullifiedUnconditionalCompareClearsPredicates();
         std::cout << "\n";
 
         testIA64AddImm22Decode();

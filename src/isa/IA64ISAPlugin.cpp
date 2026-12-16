@@ -5723,6 +5723,11 @@ ISAExecutionResult IA64ISAPlugin::execute(IMemory& memory, const ISADecodeResult
                     }
                 }
             }
+        } else if (!branchInstruction) {
+            // Predicate writes are observed from the instruction-group snapshot,
+            // but nullified .unc compares and reciprocal estimates still have
+            // architectural predicate-output effects.
+            cachedInstruction_.ApplyNullification(state_.getCPUState());
         }
 
         if (traceA5d && cachedInstruction_.GetType() == InstructionType::POPCNT) {

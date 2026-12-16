@@ -1356,13 +1356,7 @@ void InstructionEx::Execute(CPUState& cpu, IMemory& memory, bool ignorePredicate
         type_ == InstructionType::BR_CTOP ||
         type_ == InstructionType::BR_CEXIT;
     if (!ignorePredicate && !isCountedLoopBranch && !CheckPredicate(cpu, predicate_)) {
-        if (compareCompleter_ == CompareCompleter::UNC && IsCompareInstruction(type_)) {
-            cpu.SetPR(dst_, false);
-            cpu.SetPR(src3_, false);
-        }
-        if (type_ == InstructionType::FRCPA || type_ == InstructionType::FRSQRTA) {
-            cpu.SetPR(predicate2_, false);
-        }
+        ApplyNullification(cpu);
         // Predicate is false, instruction is nullified
         return;
     }
@@ -2964,6 +2958,16 @@ void InstructionEx::Execute(CPUState& cpu, IMemory& memory, bool ignorePredicate
             
         default:
             break;
+    }
+}
+
+void InstructionEx::ApplyNullification(CPUState& cpu) const {
+    if (compareCompleter_ == CompareCompleter::UNC && IsCompareInstruction(type_)) {
+        cpu.SetPR(dst_, false);
+        cpu.SetPR(src3_, false);
+    }
+    if (type_ == InstructionType::FRCPA || type_ == InstructionType::FRSQRTA) {
+        cpu.SetPR(predicate2_, false);
     }
 }
 

@@ -340,6 +340,8 @@ public:
     
     // Execute this instruction
     void Execute(CPUState& cpu, IMemory& memory, bool ignorePredicate = false) const;
+    // Apply architectural predicate-output effects when this instruction is nullified.
+    void ApplyNullification(CPUState& cpu) const;
     
     // Get disassembly string
     std::string GetDisassembly() const;
