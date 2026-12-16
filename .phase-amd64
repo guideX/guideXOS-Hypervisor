@@ -1,6 +1,8 @@
 project=guideXOS_Hypervisor
 architecture=AMD64
-outcome=AMD64_FOUNDATION_PARTIAL
-last_completed=none
-next_expected=AMD64-1
-incomplete_gates=G
+outcome=AMD64_FOUNDATION_ACCEPTED_WITH_BASELINE_EXCEPTION
+last_completed=AMD64-1
+qualification=AMD64-1R1
+next_expected=AMD64-2
+incomplete_gates=none
+baseline_exception=pre-existing IA-64 ISA serialization and shared ISA-plugin test failures
