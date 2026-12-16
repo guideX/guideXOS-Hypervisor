@@ -84,7 +84,7 @@ Recommend **ARM32-2** next, beginning with banked mode registers and SPSRs, arch
 
 ## Git and phase status
 
-The configured remote remains SSH `git@github.com:guideX/guideXOS-Hypervisor.git`. SSH agent identities were present, but `ssh -T -o BatchMode=yes -o ConnectTimeout=10 git@github.com` returned `Permission denied (publickey)` (exit 255). A live remote ref check and push therefore could not be authenticated; any `origin/ARM32` ahead/behind count is cached tracking information, not live verification. The final ordinary push attempt and local commit state are recorded in the repository summary after commit.
+The configured remote remains SSH `git@github.com:guideX/guideXOS-Hypervisor.git`. SSH agent identities were present, but `ssh -T -o BatchMode=yes -o ConnectTimeout=10 git@github.com` returned `Permission denied (publickey)` (exit 255). The bounded ordinary push, `git -c core.sshCommand='ssh -o BatchMode=yes -o ConnectTimeout=10' push origin ARM32`, also returned `Permission denied (publickey)` (Git exit 128); no remote update occurred. Therefore no live remote ref was verified. At closeout, local `ARM32` is clean and two commits ahead, zero behind, relative to the cached `origin/ARM32` tracking ref. That count is cached information, not live remote verification. No HTTPS fallback, force push, history rewrite, or authentication change was used.
 
 `.phase-arm32` records ARM32-1 complete, the baseline exception, and ARM32-2 next. The shared `.phase` marker was not modified.
 
