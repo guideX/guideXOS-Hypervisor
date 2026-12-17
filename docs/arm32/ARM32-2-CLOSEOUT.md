@@ -64,3 +64,5 @@ Implement architectural exception entry and return against the existing banks an
 ## Repository and synchronization
 
 The starting commit was b1006207cb1b133469c20a50fc20559cfe166095 on ARM32. The implementation and this closeout are committed together. The final commit SHA and SSH synchronization result are reported with the final engineering report.
+
+The implementation commit is 566a2dd4b87424904615fd2f00253ccf27357d41. A normal SSH push to origin/ARM32 returned exit 128 with "Permission denied (publickey)". A bounded SSH ls-remote returned the same error. The cached tracking ref remained three commits behind the implementation commit. Live remote state could not be verified. No HTTPS fallback, force push, history rewrite or authentication configuration change was used. This synchronization record is committed separately.
