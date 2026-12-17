@@ -45,47 +45,90 @@ ARM32ISAState::ARM32ISAState() {
 }
 
 void ARM32ISAState::reset() {
-    registers_.fill(0);
-    // Deterministic ARMv7-A reset profile: A32, little-endian, SVC mode,
-    // asynchronous abort and IRQ/FIQ masks set.  No banked mode state exists.
-    cpsr_ = 0x000001D3U;
+    low_.fill(0);
+    high_.fill(0);
+    fiqHigh_.fill(0);
+    for (auto& bank : spLr_) bank.fill(0);
+    // Deterministic emulator initialization. Hardware does not guarantee
+    // initial values for the banked registers or SPSRs.
+    spsr_.fill(0x1D3U);
+    pc_ = 0;
+    cpsr_ = 0x1D3U;
+}
+
+bool ARM32ISAState::decodeMode(uint32_t bits, Mode& mode) {
+    switch (bits) {
+        case 0x10: case 0x11: case 0x12: case 0x13:
+        case 0x17: case 0x1B: case 0x1F:
+            mode = static_cast<Mode>(bits);
+            return true;
+        default: return false;
+    }
+}
+
+ARM32ISAState::Mode ARM32ISAState::getMode() const {
+    Mode mode;
+    if (!decodeMode(cpsr_ & kCpsrModeMask, mode))
+        throw std::logic_error("Invalid ARM32 mode");
+    return mode;
+}
+
+size_t ARM32ISAState::registerBank(Mode mode) {
+    switch (mode) {
+        case Mode::User: case Mode::System: return 0;
+        case Mode::Fiq: return 1;
+        case Mode::Irq: return 2;
+        case Mode::Supervisor: return 3;
+        case Mode::Abort: return 4;
+        case Mode::Undefined: return 5;
+    }
+    throw std::logic_error("Invalid ARM32 mode");
 }
 
 bool ARM32ISAState::validCPSR(uint32_t value) {
-    // ARM32-1 implements A32 only and has no mode banking.  Keep the profile
-    // in SVC mode and reject T32 or a request to select unimplemented banks.
-    return (value & kCpsrT) == 0 && (value & kCpsrModeMask) == kModeSupervisor;
+    Mode mode;
+    return (value & ~kStatusMask) == 0 && decodeMode(value & kCpsrModeMask, mode);
+}
+
+bool ARM32ISAState::hasSPSR() const { return registerBank(getMode()) != 0; }
+
+size_t ARM32ISAState::spsrIndex() const {
+    const size_t bank = registerBank(getMode());
+    if (bank == 0) throw std::logic_error("ARM32 mode has no SPSR");
+    return bank - 1;
+}
+
+uint32_t ARM32ISAState::getSPSR() const { return spsr_[spsrIndex()]; }
+
+void ARM32ISAState::setSPSR(uint32_t value) {
+    const size_t index = spsrIndex();
+    if (!validCPSR(value)) throw std::invalid_argument("Unsupported ARM32 SPSR state");
+    spsr_[index] = value;
 }
 
 uint32_t ARM32ISAState::readRegister(size_t index) const {
-    if (index >= kRegisterCount) {
-        throw std::out_of_range("ARM32 register index out of range");
-    }
-    return registers_[index];
+    if (index < 8) return low_[index];
+    if (index < 13) return (getMode() == Mode::Fiq ? fiqHigh_ : high_)[index - 8];
+    if (index < 15) return spLr_[registerBank(getMode())][index - 13];
+    if (index == 15) return pc_;
+    throw std::out_of_range("ARM32 register index out of range");
 }
 
 void ARM32ISAState::writeRegister(size_t index, uint32_t value) {
-    if (index >= kRegisterCount) {
-        throw std::out_of_range("ARM32 register index out of range");
-    }
-    if (index == 15) {
-        setPC(value);
-        return;
-    }
-    registers_[index] = value;
+    if (index < 8) low_[index] = value;
+    else if (index < 13) (getMode() == Mode::Fiq ? fiqHigh_ : high_)[index - 8] = value;
+    else if (index < 15) spLr_[registerBank(getMode())][index - 13] = value;
+    else if (index == 15) setPC(value);
+    else throw std::out_of_range("ARM32 register index out of range");
 }
 
 void ARM32ISAState::setPC(uint32_t value) {
-    if ((value & 3U) != 0) {
-        throw std::invalid_argument("A32 PC must be four-byte aligned");
-    }
-    registers_[15] = value;
+    if ((value & 3U) != 0) throw std::invalid_argument("A32 PC must be four-byte aligned");
+    pc_ = value;
 }
 
 void ARM32ISAState::setCPSR(uint32_t value) {
-    if (!validCPSR(value)) {
-        throw std::invalid_argument("ARM32-1 CPSR must remain in A32 SVC mode");
-    }
+    if (!validCPSR(value)) throw std::invalid_argument("Unsupported ARM32 CPSR state");
     cpsr_ = value;
 }
 
@@ -94,45 +137,58 @@ std::unique_ptr<ISAState> ARM32ISAState::clone() const {
 }
 
 void ARM32ISAState::serialize(uint8_t* buffer) const {
-    if (buffer == nullptr) {
-        throw std::invalid_argument("ARM32 serialization buffer is null");
-    }
+    if (!buffer) throw std::invalid_argument("ARM32 serialization buffer is null");
     buffer[0] = 'G'; buffer[1] = 'X'; buffer[2] = 'A'; buffer[3] = 'R';
-    buffer[4] = 1; buffer[5] = 0; // version 1
-    buffer[6] = 68; buffer[7] = 0; // payload size in bytes
-    for (size_t i = 0; i < registers_.size(); ++i) {
-        writeLE32(buffer + 8 + i * 4, registers_[i]);
-    }
-    writeLE32(buffer + 72, cpsr_);
+    buffer[4] = 2; buffer[5] = 0;
+    buffer[6] = 148; buffer[7] = 0;
+    size_t offset = 8;
+    auto put = [&](uint32_t value) { writeLE32(buffer + offset, value); offset += 4; };
+    for (auto value : low_) put(value);
+    for (auto value : high_) put(value);
+    for (auto value : fiqHigh_) put(value);
+    for (const auto& bank : spLr_) for (auto value : bank) put(value);
+    put(pc_);
+    put(cpsr_);
+    for (auto value : spsr_) put(value);
 }
 
 void ARM32ISAState::deserialize(const uint8_t* buffer) {
-    if (buffer == nullptr) {
-        throw std::invalid_argument("ARM32 serialization buffer is null");
-    }
-    if (buffer[0] != 'G' || buffer[1] != 'X' || buffer[2] != 'A' || buffer[3] != 'R' ||
-        buffer[4] != 1 || buffer[5] != 0 || buffer[6] != 68 || buffer[7] != 0) {
+    // ISAState's pointer interface requires a complete buffer. The plugin's
+    // vector interface checks the exact size before invoking this method.
+    if (!buffer || buffer[0] != 'G' || buffer[1] != 'X' ||
+        buffer[2] != 'A' || buffer[3] != 'R' || buffer[5] != 0 || buffer[7] != 0)
         throw std::invalid_argument("Unsupported ARM32 architectural state format");
-    }
-    std::array<uint32_t, kRegisterCount> restored{};
-    for (size_t i = 0; i < restored.size(); ++i) {
-        restored[i] = readLE32(buffer + 8 + i * 4);
-    }
-    const uint32_t restoredCpsr = readLE32(buffer + 72);
-    if ((restored[15] & 3U) != 0 || !validCPSR(restoredCpsr)) {
-        throw std::invalid_argument("ARM32 state violates the A32 SVC profile");
-    }
-    registers_ = restored;
-    cpsr_ = restoredCpsr;
+    ARM32ISAState restored;
+    if (buffer[4] == 1 && buffer[6] == 68) {
+        // Version 1 represented only the SVC-visible registers.
+        const uint32_t cpsr = readLE32(buffer + 72);
+        if ((cpsr & kCpsrModeMask) != kModeSupervisor)
+            throw std::invalid_argument("Invalid ARM32 version 1 mode");
+        restored.setCPSR(cpsr);
+        for (size_t i = 0; i < 16; ++i) restored.writeRegister(i, readLE32(buffer + 8 + 4*i));
+    } else if (buffer[4] == 2 && buffer[6] == 148) {
+        size_t offset = 8;
+        auto get = [&]() { uint32_t value = readLE32(buffer + offset); offset += 4; return value; };
+        for (auto& value : restored.low_) value = get();
+        for (auto& value : restored.high_) value = get();
+        for (auto& value : restored.fiqHigh_) value = get();
+        for (auto& bank : restored.spLr_) for (auto& value : bank) value = get();
+        restored.setPC(get());
+        restored.setCPSR(get());
+        for (auto& value : restored.spsr_) {
+            value = get();
+            if (!validCPSR(value)) throw std::invalid_argument("Invalid ARM32 saved status");
+        }
+    } else throw std::invalid_argument("Unsupported ARM32 architectural state format");
+    *this = restored;
 }
 
 std::string ARM32ISAState::toString() const {
     std::ostringstream out;
     out << "ARM32 A32 state PC=0x" << std::hex << std::setw(8) << std::setfill('0')
-        << registers_[15] << " CPSR=0x" << std::setw(8) << cpsr_;
+        << pc_ << " CPSR=0x" << std::setw(8) << cpsr_;
     for (size_t i = 0; i < 15; ++i) {
-        out << "\nR" << std::dec << i << "=0x" << std::hex << std::setw(8)
-            << registers_[i];
+        out << "\nR" << std::dec << i << "=0x" << std::hex << std::setw(8) << readRegister(i);
     }
     return out.str();
 }
@@ -140,7 +196,7 @@ std::string ARM32ISAState::toString() const {
 ARM32ISAPlugin::ARM32ISAPlugin() = default;
 
 std::string ARM32ISAPlugin::getName() const { return "ARM32"; }
-std::string ARM32ISAPlugin::getVersion() const { return "ARMv7-A A32 subset 1"; }
+std::string ARM32ISAPlugin::getVersion() const { return "ARMv7-A A32 banked subset 2"; }
 
 void ARM32ISAPlugin::reset() {
     state_.reset();
@@ -172,9 +228,13 @@ std::vector<uint8_t> ARM32ISAPlugin::serialize_state() const {
 }
 
 bool ARM32ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
-    if (data.size() != state_.getStateSize()) {
+    if (data.size() != ARM32ISAState::kSerializedSize && data.size() != 76) {
         return false;
     }
+    if (data.size() < 8 ||
+        !((data.size() == 76 && data[4] == 1 && data[6] == 68) ||
+          (data.size() == ARM32ISAState::kSerializedSize && data[4] == 2 && data[6] == 148)))
+        return false;
     ARM32ISAState restored;
     try {
         restored.deserialize(data.data());
@@ -189,7 +249,7 @@ bool ARM32ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
 std::string ARM32ISAPlugin::dumpState() const { return state_.toString(); }
 
 bool ARM32ISAPlugin::hasFeature(const std::string& feature) const {
-    return feature == "A32" || feature == "ARM32-1" ||
+    return feature == "A32" || feature == "ARM32-1" || feature == "ARM32-2" ||
            feature == "ARMv7-A-data-processing-subset";
 }
 
@@ -240,6 +300,32 @@ bool ARM32ISAPlugin::decodeInstruction(uint32_t raw, uint32_t address,
     if (((raw >> 26) & 3U) != 0) {
         error = "instruction is outside A32 data-processing class";
         return false;
+    }
+
+    // Status-register encodings occupy the data-processing space. Decode
+    // them before ordinary data processing and reject invalid operands.
+    const bool mrs = (raw & 0x0FBF0FFFU) == 0x010F0000U;
+    const bool msrRegister = (raw & 0x0FB0FFF0U) == 0x0120F000U;
+    const bool msrImmediate = (raw & 0x0FB0F000U) == 0x0320F000U;
+    if (mrs || msrRegister || msrImmediate) {
+        decoded = DecodedInstruction{};
+        decoded.raw = raw;
+        decoded.address = address;
+        decoded.condition = condition;
+        decoded.operation = mrs ? Operation::MRS : Operation::MSR;
+        decoded.savedStatus = (raw & (1U << 22)) != 0;
+        decoded.rd = static_cast<uint8_t>((raw >> 12) & 15U);
+        decoded.rm = static_cast<uint8_t>(raw & 15U);
+        decoded.fieldMask = static_cast<uint8_t>((raw >> 16) & 15U);
+        decoded.immediateOperand = msrImmediate;
+        if ((mrs && decoded.rd == 15) ||
+            (!mrs && (decoded.fieldMask == 0 || (msrRegister && decoded.rm == 15)))) {
+            error = "unpredictable or unsupported status-register operand";
+            return false;
+        }
+        if (msrImmediate)
+            decoded.immediate = rotateRight(raw & 0xFFU, ((raw >> 8) & 15U) * 2U);
+        return true;
     }
 
     const uint8_t opcode = static_cast<uint8_t>((raw >> 21) & 0xFU);
@@ -312,6 +398,8 @@ const char* ARM32ISAPlugin::operationName(Operation operation) {
         case Operation::AND: return "AND";
         case Operation::ORR: return "ORR";
         case Operation::EOR: return "EOR";
+        case Operation::MRS: return "MRS";
+        case Operation::MSR: return "MSR";
     }
     return "?";
 }
@@ -323,6 +411,19 @@ std::string ARM32ISAPlugin::formatDisassembly(const DecodedInstruction& decoded)
     };
     std::ostringstream out;
     out << operationName(decoded.operation) << conditions[decoded.condition];
+    if (decoded.operation == Operation::MRS) {
+        out << " R" << unsigned(decoded.rd) << ", " << (decoded.savedStatus ? "SPSR" : "CPSR");
+        return out.str();
+    }
+    if (decoded.operation == Operation::MSR) {
+        out << " " << (decoded.savedStatus ? "SPSR" : "CPSR") << "_";
+        for (int bit = 3; bit >= 0; --bit)
+            if (decoded.fieldMask & (1U << bit)) out << "cxsf"[bit];
+        if (decoded.immediateOperand) out << ", #0x" << std::hex << decoded.immediate;
+        else out << ", R" << unsigned(decoded.rm);
+        return out.str();
+    }
+
     if (decoded.operation != Operation::CMP && decoded.setFlags) out << 'S';
     out << " R" << static_cast<unsigned>(decoded.rd);
     if (decoded.operation != Operation::MOV) {
@@ -437,6 +538,41 @@ ISAExecutionResult ARM32ISAPlugin::execute(IMemory&, const ISADecodeResult& deco
         return ISAExecutionResult::CONTINUE;
     }
 
+    if (decoded_.operation == Operation::MRS || decoded_.operation == Operation::MSR) {
+        // A missing SPSR or an invalid requested state is an explicit profile
+        // failure. No architectural state is changed on failure.
+        if (decoded_.savedStatus && !state_.hasSPSR()) return ISAExecutionResult::EXCEPTION;
+        if (decoded_.operation == Operation::MRS) {
+            state_.writeRegister(decoded_.rd, decoded_.savedStatus ? state_.getSPSR() : state_.getCPSR());
+        } else {
+            const uint32_t source = decoded_.immediateOperand ? decoded_.immediate :
+                state_.readRegister(decoded_.rm);
+            uint32_t bytes = 0;
+            for (unsigned i = 0; i < 4; ++i)
+                if (decoded_.fieldMask & (1U << i)) bytes |= 0xFFU << (8*i);
+            // MSR cannot change CPSR execution-state bits other than E.
+            // This profile fixes E to little endian and rejects a request
+            // to change it. SPSR writes must also describe supported A32.
+            if ((bytes & (1U << 9)) && (source & (1U << 9)))
+                return ISAExecutionResult::EXCEPTION;
+            if (decoded_.savedStatus &&
+                (source & bytes & ((1U << 24) | (3U << 25) | (63U << 10) | (1U << 5))))
+                return ISAExecutionResult::EXCEPTION;
+            uint32_t writable = 0xF80F0000U; // NZCVQ and GE
+            if (decoded_.savedStatus || state_.isPrivileged()) writable |= 0x1DFU; // AIF, M
+            const uint32_t mask = bytes & writable;
+            const uint32_t old = decoded_.savedStatus ? state_.getSPSR() : state_.getCPSR();
+            const uint32_t value = (old & ~mask) | (source & mask);
+            ARM32ISAState::Mode mode;
+            if (!ARM32ISAState::decodeMode(value & ARM32ISAState::kCpsrModeMask, mode))
+                return ISAExecutionResult::EXCEPTION;
+            if (decoded_.savedStatus) state_.setSPSR(value);
+            else state_.setCPSR(value);
+        }
+        advancePC(decoded_.address);
+        return ISAExecutionResult::CONTINUE;
+    }
+
     const uint32_t left = decoded_.operation == Operation::MOV ? 0 :
         readOperandRegister(state_, decoded_.rn, decoded_.address);
     const uint32_t right = decoded_.immediateOperand ? decoded_.immediate :
@@ -462,6 +598,7 @@ ISAExecutionResult ARM32ISAPlugin::execute(IMemory&, const ISADecodeResult& deco
         case Operation::AND: result = left & right; break;
         case Operation::ORR: result = left | right; break;
         case Operation::EOR: result = left ^ right; break;
+        case Operation::MRS: case Operation::MSR: return ISAExecutionResult::EXCEPTION;
     }
 
     if (decoded_.operation != Operation::CMP) {

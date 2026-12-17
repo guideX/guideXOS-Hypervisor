@@ -264,6 +264,7 @@ endif()
 # through VirtualMachine and the production CPU/ISA plugin path.
 add_executable(test_arm32_foundation
     tests/test_arm32_foundation.cpp
+    tests/test_arm32_banked.cpp
     ${ALL_SOURCES}
     ${HEADERS}
 )
@@ -713,6 +714,7 @@ endforeach()
 
 add_test(NAME BasicTests COMMAND ia64emu_tests)
 add_test(NAME ARM32FoundationTests COMMAND test_arm32_foundation)
+add_test(NAME ARM32BankedTests COMMAND test_arm32_foundation --banked)
 add_test(NAME ISAPluginTests COMMAND test_isa_plugin)
 add_test(NAME NewInstructionTests COMMAND test_new_instructions)
 add_test(NAME EfiMemoryMapTests COMMAND test_efi_memory_map)

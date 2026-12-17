@@ -9,7 +9,7 @@
 namespace ia64 {
 
 /**
- * Architectural state for the ARM32-1 A32 subset.
+ * Architectural state for the ARM32 A32 subset.
  *
  * R0-R14 are ordinary stored registers.  R15 stores the address of the
  * current instruction (the emulator's instruction address); A32 data
@@ -19,7 +19,7 @@ namespace ia64 {
 class ARM32ISAState final : public ISAState {
 public:
     static constexpr size_t kRegisterCount = 16;
-    static constexpr size_t kSerializedSize = 76;
+    static constexpr size_t kSerializedSize = 156;
     static constexpr uint32_t kCpsrN = 1U << 31;
     static constexpr uint32_t kCpsrZ = 1U << 30;
     static constexpr uint32_t kCpsrC = 1U << 29;
@@ -27,15 +27,26 @@ public:
     static constexpr uint32_t kCpsrT = 1U << 5;
     static constexpr uint32_t kCpsrModeMask = 0x1FU;
     static constexpr uint32_t kModeSupervisor = 0x13U;
+    static constexpr uint32_t kStatusMask = 0xF80F01DFU; // NZCVQ, GE, AIF, M
+    enum class Mode : uint32_t {
+        User = 0x10, Fiq = 0x11, Irq = 0x12, Supervisor = 0x13,
+        Abort = 0x17, Undefined = 0x1B, System = 0x1F
+    };
 
     ARM32ISAState();
 
     uint32_t readRegister(size_t index) const;
     void writeRegister(size_t index, uint32_t value);
-    uint32_t getPC() const { return registers_[15]; }
+    uint32_t getPC() const { return pc_; }
     void setPC(uint32_t value);
     uint32_t getCPSR() const { return cpsr_; }
     void setCPSR(uint32_t value);
+    static bool decodeMode(uint32_t bits, Mode& mode);
+    Mode getMode() const;
+    bool isPrivileged() const { return getMode() != Mode::User; }
+    bool hasSPSR() const;
+    uint32_t getSPSR() const;
+    void setSPSR(uint32_t value);
     bool flagN() const { return (cpsr_ & kCpsrN) != 0; }
     bool flagZ() const { return (cpsr_ & kCpsrZ) != 0; }
     bool flagC() const { return (cpsr_ & kCpsrC) != 0; }
@@ -51,11 +62,19 @@ public:
 private:
     static bool validCPSR(uint32_t value);
 
-    std::array<uint32_t, kRegisterCount> registers_{};
+    static size_t registerBank(Mode mode);
+    size_t spsrIndex() const;
+    std::array<uint32_t, 8> low_{};
+    std::array<uint32_t, 5> high_{};
+    std::array<uint32_t, 5> fiqHigh_{};
+    // User/System, FIQ, IRQ, SVC, ABT, UND.
+    std::array<std::array<uint32_t, 2>, 6> spLr_{};
+    std::array<uint32_t, 5> spsr_{};
+    uint32_t pc_ = 0;
     uint32_t cpsr_ = 0;
 };
 
-/** ARMv7-A A32 plugin for the intentionally small ARM32-1 instruction set. */
+/** ARMv7-A A32 plugin for the implemented instruction subset. */
 class ARM32ISAPlugin final : public IISA {
 public:
     ARM32ISAPlugin();
@@ -81,7 +100,7 @@ public:
     bool hasFeature(const std::string& feature) const override;
 
 private:
-    enum class Operation : uint8_t { MOV, ADD, SUB, CMP, AND, ORR, EOR };
+    enum class Operation : uint8_t { MOV, ADD, SUB, CMP, AND, ORR, EOR, MRS, MSR };
     struct DecodedInstruction {
         uint32_t raw = 0;
         uint32_t address = 0;
@@ -95,6 +114,8 @@ private:
         bool setFlags = false;
         bool immediateCarryValid = false;
         bool immediateCarry = false;
+        bool savedStatus = false;
+        uint8_t fieldMask = 0;
     };
     struct FetchResult {
         bool ok = false;

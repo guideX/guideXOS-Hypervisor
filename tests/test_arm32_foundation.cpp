@@ -166,17 +166,17 @@ void testStateAndSerialization() {
     checkThrows([&] { state.writeRegister(16, 0); }, "register index 16 is rejected");
     checkThrows([&] { state.setPC(2); }, "misaligned R15 write is rejected");
     checkThrows([&] { state.setCPSR(0x1F3U); }, "T32 CPSR selection is rejected");
-    checkThrows([&] { state.setCPSR(0x10U); }, "unimplemented processor mode selection is rejected");
+    checkThrows([&] { state.setCPSR(0x14U); }, "invalid processor mode selection is rejected");
 
     state.writeRegister(0, 0xAABBCCDDU);
     state.setCPSR(0xB00001D3U);
     std::vector<uint8_t> encoded(state.getStateSize());
     state.serialize(encoded.data());
-    check(encoded.size() == 76 && encoded[0] == 'G' && encoded[1] == 'X' &&
-              encoded[2] == 'A' && encoded[3] == 'R' && encoded[4] == 1,
-          "state serialization uses the documented GXAR version 1 header");
+    check(encoded.size() == 156 && encoded[0] == 'G' && encoded[1] == 'X' &&
+              encoded[2] == 'A' && encoded[3] == 'R' && encoded[4] == 2,
+          "state serialization uses the documented GXAR version 2 header");
     ia64::ARM32ISAPlugin restored;
-    check(restored.deserialize_state(encoded), "version 1 state deserializes");
+    check(restored.deserialize_state(encoded), "version 2 state deserializes");
     check(restored.serialize_state() == encoded, "state serialization round-trips exactly");
     auto* restoredState = dynamic_cast<ia64::ARM32ISAState*>(&restored.getState());
     check(restoredState != nullptr && restoredState->readRegister(0) == 0xAABBCCDDU &&
@@ -187,14 +187,14 @@ void testStateAndSerialization() {
     check(restored.deserialize_state(std::vector<uint8_t>(encoded.begin(), encoded.end() - 1)) == false,
           "truncated state is rejected");
     auto badVersion = encoded;
-    badVersion[4] = 2;
+    badVersion[4] = 3;
     check(!restored.deserialize_state(badVersion), "unsupported serialization version is rejected");
     auto badPc = encoded;
-    badPc[8 + 15 * 4] = 2;
+    badPc[128] = 2;
     check(!restored.deserialize_state(badPc), "malformed unaligned PC is rejected");
     auto badMode = encoded;
-    badMode[72] = 0x10;
-    badMode[73] = badMode[74] = badMode[75] = 0;
+    badMode[132] = 0x14;
+    badMode[133] = badMode[134] = badMode[135] = 0;
     check(!restored.deserialize_state(badMode), "serialized unsupported CPSR mode is rejected");
     const auto clone = state.clone();
     std::vector<uint8_t> clonedBytes(clone->getStateSize());
@@ -304,7 +304,14 @@ void testProductionExecutionAndContinuation(const std::vector<uint8_t>& fixture)
 
 } // namespace
 
-int main() {
+int runArm32BankedTests();
+int traceArm32BankedFixture();
+int traceArm32FoundationFixture();
+
+int main(int argc, char** argv) {
+    if (argc > 1 && std::string(argv[1]) == "--banked") return runArm32BankedTests();
+    if (argc > 1 && std::string(argv[1]) == "--trace-foundation") return traceArm32FoundationFixture();
+    if (argc > 1 && std::string(argv[1]) == "--trace") return traceArm32BankedFixture();
     std::cout << "ARM32-1 architectural foundation tests\n";
     const std::vector<uint8_t> fixture = loadFixture();
     check(fixture.size() == 84, "independently assembled A32 fixture is 21 instructions / 84 bytes");
