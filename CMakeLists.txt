@@ -519,6 +519,7 @@ endif()
 # AMD64-1 controlled 64-bit execution and production VM qualification.
 add_executable(test_amd64
     tests/test_amd64.cpp
+    tests/test_amd64_memory.cpp
     ${ALL_SOURCES}
     ${HEADERS}
 )
@@ -564,6 +565,37 @@ if(AMD64_NASM_EXECUTABLE)
         GUIDE_XOS_HAS_AMD64_NATIVE_REFERENCE=1
         GUIDE_XOS_AMD64_FIXTURE_PATH="${AMD64_FIXTURE_BIN_DEFINE}"
         GUIDE_XOS_AMD64_CHECKED_FIXTURE_PATH="${AMD64_CHECKED_FIXTURE_DEFINE}")
+    if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+        set(PHASE2_BIN ${AMD64_FIXTURE_DIR}/phase2_fixture.bin)
+        set(PHASE2_NATIVE ${AMD64_FIXTURE_DIR}/phase2_native.obj)
+        set(PHASE2_WRAPPER ${AMD64_FIXTURE_DIR}/phase2_wrapper.obj)
+        add_custom_command(
+            OUTPUT ${PHASE2_BIN} ${PHASE2_NATIVE} ${PHASE2_WRAPPER}
+            COMMAND ${AMD64_NASM_EXECUTABLE} -f bin -o ${PHASE2_BIN} amd64_phase2_bin.asm
+            COMMAND ${AMD64_NASM_EXECUTABLE} -f win64 -o ${PHASE2_NATIVE} amd64_phase2_native.asm
+            COMMAND ${AMD64_NASM_EXECUTABLE} -f win64 -o ${PHASE2_WRAPPER} amd64_phase2_wrapper.asm
+            DEPENDS tests/fixtures/amd64_phase2_bin.asm tests/fixtures/amd64_phase2_native.asm
+                    tests/fixtures/amd64_phase2_wrapper.asm tests/fixtures/amd64_phase2_body.inc
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests/fixtures VERBATIM)
+        add_custom_target(amd64_phase2_fixture DEPENDS ${PHASE2_BIN} ${PHASE2_NATIVE} ${PHASE2_WRAPPER})
+        add_dependencies(test_amd64 amd64_phase2_fixture)
+        target_sources(test_amd64 PRIVATE ${PHASE2_NATIVE} ${PHASE2_WRAPPER})
+        target_compile_definitions(test_amd64 PRIVATE GUIDE_XOS_AMD64_PHASE2_NATIVE=1
+            GUIDE_XOS_AMD64_PHASE2_BIN="${PHASE2_BIN}"
+            GUIDE_XOS_AMD64_PHASE2_CHECKED="${CMAKE_SOURCE_DIR}/tests/fixtures/amd64_phase2_fixture.bin")
+    endif()
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        set(ADDRESS_DIR ${AMD64_FIXTURE_DIR}/address)
+        add_custom_command(
+            OUTPUT ${ADDRESS_DIR}/address.bin ${ADDRESS_DIR}/address.tsv
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/fixtures/generate_amd64_address_fixture.py ${ADDRESS_DIR}
+            COMMAND ${AMD64_NASM_EXECUTABLE} -f bin -o ${ADDRESS_DIR}/address.bin ${ADDRESS_DIR}/address.asm
+            DEPENDS tests/fixtures/generate_amd64_address_fixture.py VERBATIM)
+        add_custom_target(amd64_address_fixture DEPENDS ${ADDRESS_DIR}/address.bin ${ADDRESS_DIR}/address.tsv)
+        add_dependencies(test_amd64 amd64_address_fixture)
+        target_compile_definitions(test_amd64 PRIVATE GUIDE_XOS_AMD64_ADDRESS_DIR="${ADDRESS_DIR}")
+    endif()
 else()
     target_compile_definitions(test_amd64 PRIVATE GUIDE_XOS_HAS_AMD64_NATIVE_REFERENCE=0)
     message(WARNING "NASM was not found; AMD64 independent reference qualification will be incomplete")

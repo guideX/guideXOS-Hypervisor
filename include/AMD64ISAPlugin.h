@@ -49,30 +49,44 @@ private:
     uint64_t rflags_ = kRflagsFixedOne;
 };
 
+struct AMD64MemoryOperand {
+    std::optional<uint8_t> base;
+    std::optional<uint8_t> index;
+    uint8_t scale = 1;
+    int64_t displacement = 0;
+    bool ripRelative = false;
+    uint8_t addressSize = 64;
+};
+
+struct AMD64Operand {
+    enum class Kind : uint8_t { Register, Immediate, Memory };
+    Kind kind = Kind::Register;
+    uint8_t reg = 0;
+    bool highByte = false;
+    uint8_t width = 0;
+    uint64_t immediate = 0;
+    AMD64MemoryOperand memory;
+};
+
 struct AMD64DecodedInstruction {
-    enum class Operation : uint8_t { NOP, MOV, ADD, SUB, XOR, CMP };
+    enum class Operation : uint8_t { NOP, MOV, ADD, SUB, XOR, CMP, LEA };
     Operation operation = Operation::NOP;
     uint8_t length = 0;
     uint8_t width = 0;
-    uint8_t destination = 0;
-    uint8_t source = 0;
-    bool destinationHighByte = false;
-    bool sourceHighByte = false;
-    bool hasImmediate = false;
-    uint64_t immediate = 0;
+    AMD64Operand destination;
+    AMD64Operand source;
     std::string disassembly;
 };
 
 /**
- * Bounded decoder and interpreter for the documented AMD64-1 integer subset.
- * It intentionally supports only register-direct ModR/M operands.
+ * Bounded decoder and interpreter for the documented flat AMD64 integer profile.
  */
 class AMD64ISAPlugin final : public IISA {
 public:
     AMD64ISAPlugin() = default;
 
     std::string getName() const override { return "AMD64"; }
-    std::string getVersion() const override { return "AMD64-1"; }
+    std::string getVersion() const override { return "AMD64-2"; }
     void reset() override;
     ISADecodeResult decode(IMemory& memory) override;
     size_t getInstructionLength(IMemory& memory, uint64_t address) override;

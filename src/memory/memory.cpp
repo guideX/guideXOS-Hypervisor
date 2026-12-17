@@ -167,80 +167,80 @@ void Memory::checkBounds(uint64_t address, size_t size) const {
     }
 }
 
-void Memory::mmuRead(uint64_t address, uint8_t* dest, size_t size) const {
-    // Check physical bounds first
-    checkBounds(address, size);
+namespace {
+struct MemorySpan {
+    uint64_t virtualAddress;
+    uint64_t physicalAddress;
+    size_t size;
+};
 
-    // If MMU is disabled, just do direct read
+std::vector<MemorySpan> checkedSpans(const MMU& mmu, uint64_t address, size_t size,
+                                     size_t physicalSize, MemoryAccessType access) {
+    std::vector<MemorySpan> spans;
+    const uint64_t pageSize = mmu.GetPageSize();
+    while (size != 0) {
+        const size_t count = static_cast<size_t>(std::min<uint64_t>(size, pageSize - (address % pageSize)));
+        mmu.CheckPermissionOrThrow(address, access);
+        const uint64_t physical = mmu.TranslateAddress(address);
+        if (physical >= physicalSize || count > physicalSize - physical)
+            throw std::out_of_range("Translated memory span exceeds physical bounds");
+        spans.push_back({address, physical, count});
+        size -= count;
+        if (size != 0) address += count;
+    }
+    return spans;
+}
+} // namespace
+
+void Memory::mmuRead(uint64_t address, uint8_t* dest, size_t size) const {
+    checkBounds(address, size);
     if (!mmu_->IsEnabled()) {
         std::memcpy(dest, &data_[address], size);
         return;
     }
-
     try {
-        // Check permission (throws PageFault with diagnostics if denied)
-        mmu_->CheckPermissionOrThrow(address, MemoryAccessType::READ);
-
-        // Translate address (throws PageFault with diagnostics if not mapped)
-        uint64_t physicalAddr = mmu_->TranslateAddress(address);
-
-        // Check translated physical bounds
-        checkBounds(physicalAddr, size);
-
-        // Invoke read hooks
-        // Note: We pass dest buffer so hooks can inspect/modify the read data
-        if (!mmu_->InvokeReadHooks(address, physicalAddr, size, dest)) {
-            std::ostringstream oss;
-            oss << "Memory read denied by hook at address 0x" << std::hex << address;
-            throw std::runtime_error(oss.str());
+        const auto spans = checkedSpans(*mmu_, address, size, data_.size(), MemoryAccessType::READ);
+        size_t offset = 0;
+        for (const auto& span : spans) {
+            if (!mmu_->InvokeReadHooks(span.virtualAddress, span.physicalAddress, span.size, dest + offset))
+                throw std::runtime_error("Memory read denied by hook");
+            offset += span.size;
         }
-
-        // Perform actual read from physical memory
-        std::memcpy(dest, &data_[physicalAddr], size);
+        offset = 0;
+        for (const auto& span : spans) {
+            std::memcpy(dest + offset, &data_[span.physicalAddress], span.size);
+            offset += span.size;
+        }
     } catch (const PageFault& fault) {
-        // Log the page fault with full diagnostics
         MMU::LogPageFault(fault);
-        // Re-throw for caller to handle
         throw;
     }
 }
 
 void Memory::mmuWrite(uint64_t address, const uint8_t* src, size_t size) {
-    // Check physical bounds first
     checkBounds(address, size);
-
-    // If MMU is disabled, just do direct write
     if (!mmu_->IsEnabled()) {
         std::memcpy(&data_[address], src, size);
         return;
     }
-
     try {
-        // Check permission (throws PageFault with diagnostics if denied)
-        mmu_->CheckPermissionOrThrow(address, MemoryAccessType::WRITE);
-
-        // Translate address (throws PageFault with diagnostics if not mapped)
-        uint64_t physicalAddr = mmu_->TranslateAddress(address);
-
-        // Check translated physical bounds
-        checkBounds(physicalAddr, size);
-
-        // Invoke write hooks
-        // Note: We need to cast away const to pass to hooks (hooks may inspect data)
-        // The hook signature uses non-const pointer to allow modifications
-        uint8_t* srcMutable = const_cast<uint8_t*>(src);
-        if (!mmu_->InvokeWriteHooks(address, physicalAddr, size, srcMutable)) {
-            std::ostringstream oss;
-            oss << "Memory write denied by hook at address 0x" << std::hex << address;
-            throw std::runtime_error(oss.str());
+        const auto spans = checkedSpans(*mmu_, address, size, data_.size(), MemoryAccessType::WRITE);
+        // Hooks may edit the bytes. Stage them so a rejected later span cannot
+        // leave an earlier ordinary-RAM span modified.
+        std::vector<uint8_t> staged(src, src + size);
+        size_t offset = 0;
+        for (const auto& span : spans) {
+            if (!mmu_->InvokeWriteHooks(span.virtualAddress, span.physicalAddress, span.size, staged.data() + offset))
+                throw std::runtime_error("Memory write denied by hook");
+            offset += span.size;
         }
-
-        // Perform actual write to physical memory
-        std::memcpy(&data_[physicalAddr], src, size);
+        offset = 0;
+        for (const auto& span : spans) {
+            std::memcpy(&data_[span.physicalAddress], staged.data() + offset, span.size);
+            offset += span.size;
+        }
     } catch (const PageFault& fault) {
-        // Log the page fault with full diagnostics
         MMU::LogPageFault(fault);
-        // Re-throw for caller to handle
         throw;
     }
 }

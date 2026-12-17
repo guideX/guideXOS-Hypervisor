@@ -15,6 +15,8 @@
 #include <utility>
 #include <vector>
 
+void runAMD64MemoryTests();
+
 #ifndef GUIDE_XOS_HAS_AMD64_NATIVE_REFERENCE
 #define GUIDE_XOS_HAS_AMD64_NATIVE_REFERENCE 0
 #endif
@@ -29,7 +31,10 @@ extern "C" void amd64_reference_run(uint64_t* result);
 
 namespace {
 
+size_t foundationChecks = 0;
+
 void require(bool condition, const std::string& message) {
+    ++foundationChecks;
     if (!condition) throw std::runtime_error(message);
 }
 
@@ -129,8 +134,8 @@ void testBoundedFetchAndDecode() {
         memory.loadBuffer(0, memoryBytes);
         ia64::AMD64ISAPlugin cpu;
         const auto decoded = cpu.decode(memory);
-        require(!decoded.valid && cpu.lastDiagnostic().find("memory addressing") != std::string::npos,
-                "non-register ModR/M form must be explicitly rejected");
+        require(decoded.valid && cpu.lastDecodedInstruction()->source.kind == ia64::AMD64Operand::Kind::Memory,
+                "memory ModR/M form must decode as a memory operand");
     }
     {
         const std::vector<uint8_t> memoryBytes = {0x0F};
@@ -369,7 +374,7 @@ void testProductionVMAndSnapshotContinuation() {
     std::streambuf* oldOutput = std::cout.rdbuf(diagnosticDump.rdbuf());
     context->cpu->dump();
     std::cout.rdbuf(oldOutput);
-    require(diagnosticDump.str().find("AMD64-1 controlled long-mode integer state") != std::string::npos &&
+    require(diagnosticDump.str().find("AMD64 controlled long-mode integer state") != std::string::npos &&
             diagnosticDump.str().find("RIP=") != std::string::npos &&
             diagnosticDump.str().find("RFLAGS=") != std::string::npos,
             "production CPU diagnostics do not expose AMD64 architectural state");
@@ -505,6 +510,13 @@ int main() {
         std::cerr << "[FAIL] unsupported instruction diagnostic: " << error.what() << '\n';
         return 1;
     }
-    std::cout << passed << " AMD64 qualification groups passed\n";
+    std::cout << passed << " AMD64 qualification groups passed, " << foundationChecks << " active checks\n";
+    try {
+        runAMD64MemoryTests();
+        std::cout << "[PASS] AMD64-2 memory qualification\n";
+    } catch (const std::exception& error) {
+        std::cerr << "[FAIL] AMD64-2 memory qualification: " << error.what() << '\n';
+        return 1;
+    }
     return 0;
 }

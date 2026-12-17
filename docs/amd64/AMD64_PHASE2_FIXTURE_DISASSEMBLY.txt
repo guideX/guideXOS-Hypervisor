@@ -1,0 +1,39 @@
+
+tests/fixtures/amd64_phase2_fixture.bin:     file format binary
+
+
+Disassembly of section .data:
+
+0000000000000000 <.data>:
+   0:	b8 00 00 00 00                               	mov    eax,0x0
+   5:	b9 01 00 00 00                               	mov    ecx,0x1
+   a:	ba 02 00 00 00                               	mov    edx,0x2
+   f:	bb 00 00 00 00                               	mov    ebx,0x0
+  14:	bd 05 00 00 00                               	mov    ebp,0x5
+  19:	be 06 00 00 00                               	mov    esi,0x6
+  1e:	41 b8 08 00 00 00                            	mov    r8d,0x8
+  24:	41 b9 09 00 00 00                            	mov    r9d,0x9
+  2a:	41 ba 0a 00 00 00                            	mov    r10d,0xa
+  30:	41 bb 0b 00 00 00                            	mov    r11d,0xb
+  36:	41 bc 0c 00 00 00                            	mov    r12d,0xc
+  3c:	41 bd 0d 00 00 00                            	mov    r13d,0xd
+  42:	41 be 0e 00 00 00                            	mov    r14d,0xe
+  48:	41 bf 0f 00 00 00                            	mov    r15d,0xf
+  4e:	4c 8b 15 43 00 00 00                         	mov    r10,QWORD PTR [rip+0x43]        # 0x98
+  55:	4c 8b 04 df                                  	mov    r8,QWORD PTR [rdi+rbx*8]
+  59:	4d 01 d0                                     	add    r8,r10
+  5c:	4c 89 44 df 40                               	mov    QWORD PTR [rdi+rbx*8+0x40],r8
+  61:	bb 01 00 00 00                               	mov    ebx,0x1
+  66:	4c 8b 0c df                                  	mov    r9,QWORD PTR [rdi+rbx*8]
+  6a:	4d 29 d1                                     	sub    r9,r10
+  6d:	4c 89 4c df 40                               	mov    QWORD PTR [rdi+rbx*8+0x40],r9
+  72:	bb 02 00 00 00                               	mov    ebx,0x2
+  77:	48 8b 04 df                                  	mov    rax,QWORD PTR [rdi+rbx*8]
+  7b:	4c 31 d0                                     	xor    rax,r10
+  7e:	48 89 44 df 40                               	mov    QWORD PTR [rdi+rbx*8+0x40],rax
+  83:	4c 01 57 40                                  	add    QWORD PTR [rdi+0x40],r10
+  87:	4c 29 57 48                                  	sub    QWORD PTR [rdi+0x48],r10
+  8b:	4c 31 57 50                                  	xor    QWORD PTR [rdi+0x50],r10
+  8f:	4c 8d 64 df 40                               	lea    r12,[rdi+rbx*8+0x40]
+  94:	48 39 d8                                     	cmp    rax,rbx
+  97:	c3                                           	ret

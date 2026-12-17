@@ -1,0 +1,34 @@
+Representative NASM/objdump address cases
+Register seeds: R[i] = 0x1020304050607080 + i * 0x111111111111111 (mod 2^64).
+PC is the record offset in address.bin. EA uses the full instruction length for RIP.
+
+record=0 pc=0x0 bytes=48 8d 00
+  lea    rax,[rax] | base=0 index=-1 scale=1 disp=0 rip=0 EA=0x1020304050607080
+record=1724 pc=0x6bc0 bytes=48 8d 04 24
+  lea    rax,[rsp] | base=4 index=-1 scale=1 disp=0 rip=0 EA=0x1464748494a4b4c4
+record=2155 pc=0x86b0 bytes=48 8d 45 00
+  lea    rax,[rbp+0x0] | base=5 index=-1 scale=1 disp=0 rip=0 EA=0x15758595a5b5c5d5
+record=5172 pc=0x14340 bytes=49 8d 04 24
+  lea    rax,[r12] | base=12 index=-1 scale=1 disp=0 rip=0 EA=0x1cecfd0d1d2d3d4c
+record=5603 pc=0x15e30 bytes=49 8d 45 00
+  lea    rax,[r13+0x0] | base=13 index=-1 scale=1 disp=0 rip=0 EA=0x1dfe0e1e2e3e4e5d
+record=174 pc=0xae0 bytes=4a 8d 44 e0 80
+  lea    rax,[rax+r12*8-0x80] | base=0 index=12 scale=8 disp=-128 rip=0 EA=0xf78818a939ca5a60
+record=5849 pc=0x16d90 bytes=4b 8d 84 bd 80 00 00 00
+  lea    rax,[r13+r15*4+0x80] | base=13 index=15 scale=4 disp=128 rip=0 EA=0x9e7ecf1f6fc010d9
+record=7131 pc=0x1bdb0 bytes=4a 8d 04 4d 7f ff ff ff
+  lea    rax,[r9*2-0x81] | base=-1 index=9 scale=2 disp=-129 rip=0 EA=0x337393b3d3f413b1
+record=7326 pc=0x1c9e0 bytes=48 8d 04 25 00 00 00 80
+  lea    rax,ds:0xffffffff80000000 | base=-1 index=-1 scale=1 disp=-2147483648 rip=0 EA=0xffffffff80000000
+record=7329 pc=0x1ca10 bytes=48 8d 05 ff ff ff 7f
+  lea    rax,[rip+0x7fffffff] | base=-1 index=-1 scale=1 disp=2147483647 rip=1 EA=0x000000008001ca16
+record=7327 pc=0x1c9f0 bytes=48 8d 05 00 00 00 80
+  lea    rax,[rip+0xffffffff80000000] | base=-1 index=-1 scale=1 disp=-2147483648 rip=1 EA=0xffffffff8001c9f7
+record=7830 pc=0x1e960 bytes=49 8d 05 00 00 00 00
+  lea    rax,[rip+0x0] | base=-1 index=-1 scale=1 disp=0 rip=1 EA=0x000000000001e967
+record=7831 pc=0x1e970 bytes=49 8d 04 25 00 00 00 00
+  lea    rax,ds:0x0 | base=-1 index=-1 scale=1 disp=0 rip=0 EA=0x0000000000000000
+record=7832 pc=0x1e980 bytes=4a 8d 04 60
+  lea    rax,[rax+r12*2] | base=0 index=12 scale=2 disp=0 rip=0 EA=0x49fa2a5a8abaeb18
+record=7833 pc=0x1e990 bytes=49 8d 45 00
+  lea    rax,[r13+0x0] | base=13 index=-1 scale=1 disp=0 rip=0 EA=0x1dfe0e1e2e3e4e5d

@@ -1,0 +1,10 @@
+
+tests/fixtures/amd64_phase2_rip.bin:     file format binary
+
+
+Disassembly of section .data:
+
+0000000000000000 <.data>:
+   0:	48 c7 05 0d 00 00 00 ff ff ff ff             	mov    QWORD PTR [rip+0xd],0xffffffffffffffff        # 0x18
+   b:	8b 05 07 00 00 00                            	mov    eax,DWORD PTR [rip+0x7]        # 0x18
+  11:	48 8d 1d 00 00 00 00                         	lea    rbx,[rip+0x0]        # 0x18

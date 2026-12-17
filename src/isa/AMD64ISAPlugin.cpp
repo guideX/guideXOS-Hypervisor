@@ -63,6 +63,93 @@ std::string formatImmediate(uint64_t value) {
     return output.str();
 }
 
+AMD64Operand regOperand(unsigned reg, unsigned width, bool high = false) {
+    AMD64Operand operand;
+    operand.reg = static_cast<uint8_t>(reg);
+    operand.width = static_cast<uint8_t>(width);
+    operand.highByte = high;
+    return operand;
+}
+
+AMD64Operand immediateOperand(uint64_t value, unsigned width) {
+    AMD64Operand operand;
+    operand.kind = AMD64Operand::Kind::Immediate;
+    operand.width = static_cast<uint8_t>(width);
+    operand.immediate = value;
+    return operand;
+}
+
+uint64_t effectiveAddress(const AMD64MemoryOperand& memory, const AMD64State& state,
+                          uint64_t nextRip) {
+    // Unsigned arithmetic implements the architectural modulo-2^64 sum.
+    uint64_t address = memory.ripRelative ? nextRip : 0;
+    if (memory.base) address += state.getRegister(*memory.base);
+    if (memory.index) address += state.getRegister(*memory.index) * memory.scale;
+    return address + static_cast<uint64_t>(memory.displacement);
+}
+
+std::string operandName(const AMD64Operand& operand) {
+    if (operand.kind == AMD64Operand::Kind::Register)
+        return registerName(operand.reg, operand.width, operand.highByte);
+    if (operand.kind == AMD64Operand::Kind::Immediate) return formatImmediate(operand.immediate);
+    const auto& m = operand.memory;
+    std::string name = "[";
+    if (m.ripRelative) name += "rip";
+    if (m.base) name += registerName(*m.base, 64);
+    if (m.index) {
+        if (name.size() > 1) name += "+";
+        name += registerName(*m.index, 64) + "*" + std::to_string(m.scale);
+    }
+    if (m.displacement != 0 || name.size() == 1) {
+        if (m.displacement < 0) name += "-" + formatImmediate(0ULL - static_cast<uint64_t>(m.displacement));
+        else {
+            if (name.size() > 1) name += "+";
+            name += formatImmediate(static_cast<uint64_t>(m.displacement));
+        }
+    }
+    return name + "]";
+}
+
+bool canonical48(uint64_t address) {
+    return address <= 0x00007FFFFFFFFFFFULL || address >= 0xFFFF800000000000ULL;
+}
+
+void validateLinearRange(uint64_t address, size_t size) {
+    if (size == 0 || address > std::numeric_limits<uint64_t>::max() - (size - 1) ||
+        !canonical48(address) || !canonical48(address + size - 1))
+        throw std::out_of_range("noncanonical or overflowing AMD64 linear address range");
+}
+
+uint64_t readOperand(const AMD64Operand& operand, const AMD64State& state,
+                     IMemory& memory, uint64_t nextRip) {
+    if (operand.kind == AMD64Operand::Kind::Immediate) return operand.immediate;
+    if (operand.kind == AMD64Operand::Kind::Register)
+        return state.readRegister(operand.reg, operand.width, operand.highByte);
+    const uint64_t address = effectiveAddress(operand.memory, state, nextRip);
+    const size_t size = operand.width / 8;
+    validateLinearRange(address, size);
+    uint8_t bytes[8]{};
+    memory.Read(address, bytes, size);
+    uint64_t value = 0;
+    for (size_t i = 0; i < size; ++i) value |= static_cast<uint64_t>(bytes[i]) << (8 * i);
+    return value;
+}
+
+void writeOperand(const AMD64Operand& operand, AMD64State& state, IMemory& memory,
+                  uint64_t nextRip, uint64_t value) {
+    if (operand.kind == AMD64Operand::Kind::Register) {
+        state.writeRegister(operand.reg, operand.width, value, operand.highByte);
+        return;
+    }
+    if (operand.kind != AMD64Operand::Kind::Memory) throw std::logic_error("invalid AMD64 destination");
+    const uint64_t address = effectiveAddress(operand.memory, state, nextRip);
+    const size_t size = operand.width / 8;
+    validateLinearRange(address, size);
+    uint8_t bytes[8]{};
+    for (size_t i = 0; i < size; ++i) bytes[i] = static_cast<uint8_t>(value >> (8 * i));
+    memory.Write(address, bytes, size);
+}
+
 void setFlag(uint64_t& flags, uint64_t bit, bool value) {
     if (value) flags |= bit;
     else flags &= ~bit;
@@ -224,7 +311,7 @@ void AMD64State::setRFLAGS(uint64_t value) {
 void AMD64ISAPlugin::reset() {
     state_.reset();
     decoded_.reset();
-    lastDiagnostic_ = "AMD64-1 state reset in explicitly configured 64-bit context";
+    lastDiagnostic_ = "AMD64 state reset in explicitly configured 64-bit context";
 }
 
 void AMD64ISAPlugin::setState(const ISAState& state) {
@@ -256,14 +343,14 @@ bool AMD64ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
 
 std::string AMD64ISAPlugin::dumpState() const {
     std::ostringstream output;
-    output << "AMD64-1 controlled long-mode integer state\n" << state_.toString()
+    output << "AMD64 controlled long-mode integer state\n" << state_.toString()
            << "\nLast execution diagnostic: " << lastDiagnostic_ << '\n';
     return output.str();
 }
 
 bool AMD64ISAPlugin::hasFeature(const std::string& feature) const {
     return feature == "amd64-64bit-register-state" ||
-           feature == "amd64-1-integer-subset";
+           feature == "amd64-1-integer-subset" || feature == "amd64-2-memory-operands";
 }
 
 ISADecodeResult AMD64ISAPlugin::decode(IMemory& memory) {
@@ -286,20 +373,22 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
     ISADecodeResult result;
     result.instructionAddress = address;
     AMD64DecodedInstruction instruction;
+    bool lengthExceeded = false;
 
     const auto fail = [&](const std::string& why) {
-        lastDiagnostic_ = "internal stop at 0x" + formatImmediate(address) + ": " + why +
+        const std::string reason = lengthExceeded ? "instruction exceeds the architectural 15-byte limit" : why;
+        lastDiagnostic_ = "internal stop at " + formatImmediate(address) + ": " + reason +
                           " (no architectural exception delivery performed)";
         result.valid = false;
         result.instructionLength = instruction.length;
-        result.disassembly = "<unsupported: " + why + ">";
+        result.disassembly = "<unsupported: " + reason + ">";
         result.internalData = nullptr;
         return result;
     };
     const auto readByte = [&](uint8_t& value) -> bool {
-        if (instruction.length >= 15) return false;
+        if (instruction.length >= 15) { lengthExceeded = true; return false; }
         const uint64_t offset = instruction.length;
-        if (address > std::numeric_limits<uint64_t>::max() - offset) return false;
+        if (address > std::numeric_limits<uint64_t>::max() - offset || !canonical48(address + offset)) return false;
         try {
             memory.Read(address + offset, &value, 1);
             ++instruction.length;
@@ -340,6 +429,11 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
             rexPresent = true;
             continue;
         }
+        if (byte == 0x67) return fail("address-size override is unsupported");
+        if (byte == 0xF0 || byte == 0xF2 || byte == 0xF3 ||
+            byte == 0x26 || byte == 0x2E || byte == 0x36 || byte == 0x3E ||
+            byte == 0x64 || byte == 0x65)
+            return fail("LOCK, REP and segment prefixes are unsupported");
         opcode = byte;
         break;
     }
@@ -365,17 +459,16 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
         const unsigned encodedReg = opcode & 0x7U;
         const unsigned reg = encodedReg + ((rexPresent && (rex & 0x01U) != 0) ? 8U : 0U);
         const unsigned immediateBytes = width / 8;
-        if (!readImmediate(immediateBytes, instruction.immediate)) {
+        uint64_t immediate = 0;
+        if (!readImmediate(immediateBytes, immediate)) {
             return fail("truncated MOV immediate or instruction fetch failed");
         }
         instruction.operation = AMD64DecodedInstruction::Operation::MOV;
         instruction.width = static_cast<uint8_t>(width);
-        instruction.destination = static_cast<uint8_t>(reg);
-        instruction.destinationHighByte = immediateByteMove && !rexPresent && encodedReg >= 4;
-        if (instruction.destinationHighByte) instruction.destination -= 4;
-        instruction.hasImmediate = true;
-        instruction.disassembly = "mov " + registerName(instruction.destination, width,
-            instruction.destinationHighByte) + ", " + formatImmediate(instruction.immediate);
+        const bool high = immediateByteMove && !rexPresent && encodedReg >= 4;
+        instruction.destination = regOperand(high ? reg - 4 : reg, width, high);
+        instruction.source = immediateOperand(immediate, width);
+        instruction.disassembly = "mov " + operandName(instruction.destination) + ", " + operandName(instruction.source);
         decoded_ = instruction;
         result.valid = true;
         result.instructionLength = instruction.length;
@@ -386,55 +479,99 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
 
     const bool byteMove = opcode == 0x88 || opcode == 0x8A;
     const bool wordMove = opcode == 0x89 || opcode == 0x8B;
+    const bool immediateStore = opcode == 0xC6 || opcode == 0xC7;
+    const bool lea = opcode == 0x8D;
     const bool arithmetic = opcode == 0x01 || opcode == 0x03 || opcode == 0x29 || opcode == 0x2B ||
                             opcode == 0x31 || opcode == 0x33 || opcode == 0x39 || opcode == 0x3B;
-    if (!byteMove && !wordMove && !arithmetic) return fail("unsupported opcode " + formatImmediate(opcode));
+    if (!byteMove && !wordMove && !immediateStore && !lea && !arithmetic)
+        return fail("unsupported opcode " + formatImmediate(opcode));
 
     uint8_t modrm = 0;
     if (!readByte(modrm)) return fail("truncated ModR/M byte or instruction fetch failed");
-    const unsigned mod = (modrm >> 6) & 3U;
-    if (mod != 3) return fail("memory addressing is outside the AMD64-1 register-direct profile");
-
-    const unsigned regCode = ((modrm >> 3) & 7U) + ((rexPresent && (rex & 0x04U) != 0) ? 8U : 0U);
-    const unsigned rmCode = (modrm & 7U) + ((rexPresent && (rex & 0x01U) != 0) ? 8U : 0U);
-    const bool regHighByte = byteMove && !rexPresent && ((modrm >> 3) & 7U) >= 4;
-    const bool rmHighByte = byteMove && !rexPresent && (modrm & 7U) >= 4;
-    const unsigned width = byteMove ? 8U :
-        ((rexPresent && (rex & 0x08U) != 0) ? 64U : (operandOverride ? 16U : 32U));
-
-    if (byteMove || wordMove) {
-        instruction.operation = AMD64DecodedInstruction::Operation::MOV;
-        instruction.width = static_cast<uint8_t>(width);
-        if (opcode == 0x88 || opcode == 0x89) {
-            instruction.destination = static_cast<uint8_t>(rmHighByte ? rmCode - 4U : rmCode);
-            instruction.source = static_cast<uint8_t>(regHighByte ? regCode - 4U : regCode);
-            instruction.destinationHighByte = rmHighByte;
-            instruction.sourceHighByte = regHighByte;
-        } else {
-            instruction.destination = static_cast<uint8_t>(regHighByte ? regCode - 4U : regCode);
-            instruction.source = static_cast<uint8_t>(rmHighByte ? rmCode - 4U : rmCode);
-            instruction.destinationHighByte = regHighByte;
-            instruction.sourceHighByte = rmHighByte;
-        }
-        instruction.disassembly = "mov " + registerName(instruction.destination, width, instruction.destinationHighByte) +
-                                  ", " + registerName(instruction.source, width, instruction.sourceHighByte);
+    const unsigned mod = modrm >> 6;
+    const unsigned regField = (modrm >> 3) & 7U;
+    const unsigned rmField = modrm & 7U;
+    if (lea && mod == 3) return fail("LEA requires a memory addressing operand");
+    if (immediateStore && regField != 0) return fail("unsupported MOV immediate opcode extension");
+    const unsigned width = (byteMove || opcode == 0xC6) ? 8U :
+        ((rexPresent && (rex & 8U)) ? 64U : (operandOverride ? 16U : 32U));
+    if ((arithmetic || lea) && width == 16)
+        return fail("16-bit arithmetic and LEA are outside the supported subset");
+    const unsigned regCode = regField + ((rexPresent && (rex & 4U)) ? 8U : 0U);
+    const unsigned rmCode = rmField + ((rexPresent && (rex & 1U)) ? 8U : 0U);
+    const bool regHigh = width == 8 && !rexPresent && regField >= 4;
+    AMD64Operand reg = regOperand(regHigh ? regCode - 4 : regCode, width, regHigh);
+    AMD64Operand rm;
+    if (mod == 3) {
+        const bool high = width == 8 && !rexPresent && rmField >= 4;
+        rm = regOperand(high ? rmCode - 4 : rmCode, width, high);
     } else {
-        if (width == 16) return fail("16-bit arithmetic and comparison are outside the AMD64-1 subset");
-        const bool rmDestination = opcode == 0x01 || opcode == 0x29 || opcode == 0x31 || opcode == 0x39;
-        if (opcode == 0x01 || opcode == 0x03) instruction.operation = AMD64DecodedInstruction::Operation::ADD;
-        else if (opcode == 0x29 || opcode == 0x2B) instruction.operation = AMD64DecodedInstruction::Operation::SUB;
-        else if (opcode == 0x31 || opcode == 0x33) instruction.operation = AMD64DecodedInstruction::Operation::XOR;
-        else instruction.operation = AMD64DecodedInstruction::Operation::CMP;
-        instruction.width = static_cast<uint8_t>(width);
-        instruction.destination = static_cast<uint8_t>(rmDestination ? rmCode : regCode);
-        instruction.source = static_cast<uint8_t>(rmDestination ? regCode : rmCode);
-        const char* mnemonic = instruction.operation == AMD64DecodedInstruction::Operation::ADD ? "add" :
-                               instruction.operation == AMD64DecodedInstruction::Operation::SUB ? "sub" :
-                               instruction.operation == AMD64DecodedInstruction::Operation::XOR ? "xor" : "cmp";
-        instruction.disassembly = std::string(mnemonic) + " " + registerName(instruction.destination, width) +
-                                  ", " + registerName(instruction.source, width);
+        rm.kind = AMD64Operand::Kind::Memory;
+        rm.width = static_cast<uint8_t>(width);
+        auto& m = rm.memory;
+        bool disp32 = mod == 2;
+        if (rmField == 4) {
+            uint8_t sib = 0;
+            if (!readByte(sib)) return fail("truncated SIB byte or instruction fetch failed");
+            m.scale = static_cast<uint8_t>(1U << (sib >> 6));
+            const unsigned index = (sib >> 3) & 7U;
+            const unsigned base = sib & 7U;
+            if (index != 4 || (rexPresent && (rex & 2U)))
+                m.index = static_cast<uint8_t>(index + ((rexPresent && (rex & 2U)) ? 8U : 0U));
+            if (mod == 0 && base == 5) disp32 = true;
+            else m.base = static_cast<uint8_t>(base + ((rexPresent && (rex & 1U)) ? 8U : 0U));
+        } else if (mod == 0 && rmField == 5) {
+            m.ripRelative = true;
+            disp32 = true;
+        } else {
+            m.base = static_cast<uint8_t>(rmCode);
+        }
+        if (mod == 1 || disp32) {
+            uint64_t raw = 0;
+            const unsigned bits = mod == 1 ? 8U : 32U;
+            if (!readImmediate(bits / 8, raw)) return fail("truncated displacement or instruction fetch failed");
+            m.displacement = (raw & (1ULL << (bits - 1)))
+                ? static_cast<int64_t>(raw) - static_cast<int64_t>(1ULL << bits)
+                : static_cast<int64_t>(raw);
+        }
     }
 
+    const char* mnemonic = "";
+    if (immediateStore) {
+        uint64_t value = 0;
+        const unsigned bytes = width == 64 ? 4 : width / 8;
+        if (!readImmediate(bytes, value)) return fail("truncated MOV immediate or instruction fetch failed");
+        if (width == 64 && (value & 0x80000000ULL)) value |= 0xFFFFFFFF00000000ULL;
+        instruction.operation = AMD64DecodedInstruction::Operation::MOV;
+        instruction.destination = rm;
+        instruction.source = immediateOperand(value, width);
+        mnemonic = "mov";
+    } else if (lea) {
+        instruction.operation = AMD64DecodedInstruction::Operation::LEA;
+        instruction.destination = reg;
+        instruction.source = rm;
+        mnemonic = "lea";
+    } else {
+        const bool rmDestination = opcode == 0x88 || opcode == 0x89 || opcode == 0x01 ||
+            opcode == 0x29 || opcode == 0x31 || opcode == 0x39;
+        instruction.destination = rmDestination ? rm : reg;
+        instruction.source = rmDestination ? reg : rm;
+        if (byteMove || wordMove) {
+            instruction.operation = AMD64DecodedInstruction::Operation::MOV;
+            mnemonic = "mov";
+        } else if (opcode == 0x01 || opcode == 0x03) {
+            instruction.operation = AMD64DecodedInstruction::Operation::ADD; mnemonic = "add";
+        } else if (opcode == 0x29 || opcode == 0x2B) {
+            instruction.operation = AMD64DecodedInstruction::Operation::SUB; mnemonic = "sub";
+        } else if (opcode == 0x31 || opcode == 0x33) {
+            instruction.operation = AMD64DecodedInstruction::Operation::XOR; mnemonic = "xor";
+        } else {
+            instruction.operation = AMD64DecodedInstruction::Operation::CMP; mnemonic = "cmp";
+        }
+    }
+    instruction.width = static_cast<uint8_t>(width);
+    instruction.disassembly = std::string(mnemonic) + " " + operandName(instruction.destination) +
+                              ", " + operandName(instruction.source);
     decoded_ = instruction;
     result.valid = true;
     result.instructionLength = instruction.length;
@@ -443,7 +580,7 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
     return result;
 }
 
-ISAExecutionResult AMD64ISAPlugin::execute(IMemory&,
+ISAExecutionResult AMD64ISAPlugin::execute(IMemory& memory,
                                            const ISADecodeResult& decodeResult) {
     if (!decodeResult.valid) {
         if (lastDiagnostic_.empty()) lastDiagnostic_ = decodeResult.disassembly;
@@ -458,30 +595,37 @@ ISAExecutionResult AMD64ISAPlugin::execute(IMemory&,
 
     const AMD64DecodedInstruction& instruction = *decoded_;
     const uint64_t oldRIP = state_.getRIP();
-    if (instruction.operation == AMD64DecodedInstruction::Operation::MOV) {
-        const uint64_t value = instruction.hasImmediate
-            ? instruction.immediate
-            : state_.readRegister(instruction.source, instruction.width, instruction.sourceHighByte);
-        state_.writeRegister(instruction.destination, instruction.width, value, instruction.destinationHighByte);
-    } else if (instruction.operation != AMD64DecodedInstruction::Operation::NOP) {
-        const uint64_t lhs = state_.readRegister(instruction.destination, instruction.width);
-        const uint64_t rhs = state_.readRegister(instruction.source, instruction.width);
-        const uint64_t mask = widthMask(instruction.width);
-        uint64_t result = 0;
-        switch (instruction.operation) {
-            case AMD64DecodedInstruction::Operation::ADD: result = (lhs + rhs) & mask; break;
-            case AMD64DecodedInstruction::Operation::SUB:
-            case AMD64DecodedInstruction::Operation::CMP: result = (lhs - rhs) & mask; break;
-            case AMD64DecodedInstruction::Operation::XOR: result = (lhs ^ rhs) & mask; break;
-            default: break;
+    const uint64_t nextRip = oldRIP + instruction.length;
+    try {
+        if (instruction.operation == AMD64DecodedInstruction::Operation::LEA) {
+            const uint64_t value = effectiveAddress(instruction.source.memory, state_, nextRip);
+            writeOperand(instruction.destination, state_, memory, nextRip, value);
+        } else if (instruction.operation == AMD64DecodedInstruction::Operation::MOV) {
+            const uint64_t value = readOperand(instruction.source, state_, memory, nextRip);
+            writeOperand(instruction.destination, state_, memory, nextRip, value);
+        } else if (instruction.operation != AMD64DecodedInstruction::Operation::NOP) {
+            const uint64_t lhs = readOperand(instruction.destination, state_, memory, nextRip);
+            const uint64_t rhs = readOperand(instruction.source, state_, memory, nextRip);
+            const uint64_t mask = widthMask(instruction.width);
+            uint64_t result = 0;
+            switch (instruction.operation) {
+                case AMD64DecodedInstruction::Operation::ADD: result = (lhs + rhs) & mask; break;
+                case AMD64DecodedInstruction::Operation::SUB:
+                case AMD64DecodedInstruction::Operation::CMP: result = (lhs - rhs) & mask; break;
+                case AMD64DecodedInstruction::Operation::XOR: result = (lhs ^ rhs) & mask; break;
+                default: break;
+            }
+            // The checked ordinary-RAM write completes before flags are changed.
+            if (instruction.operation != AMD64DecodedInstruction::Operation::CMP)
+                writeOperand(instruction.destination, state_, memory, nextRip, result);
+            updateArithmeticFlags(state_, instruction.operation, instruction.width, lhs, rhs, result);
         }
-        updateArithmeticFlags(state_, instruction.operation, instruction.width, lhs, rhs, result);
-        if (instruction.operation != AMD64DecodedInstruction::Operation::CMP) {
-            state_.writeRegister(instruction.destination, instruction.width, result);
-        }
+    } catch (const std::exception& error) {
+        lastDiagnostic_ = "internal stop at " + formatImmediate(oldRIP) +
+            ": memory access failed: " + error.what() + " (no architectural exception delivery performed)";
+        return ISAExecutionResult::EXCEPTION;
     }
-
-    state_.setRIP(oldRIP + instruction.length);
+    state_.setRIP(nextRip);
     lastDiagnostic_ = "executed at " + formatImmediate(oldRIP) + ": " + instruction.disassembly;
     return ISAExecutionResult::CONTINUE;
 }
