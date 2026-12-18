@@ -38,7 +38,7 @@ Cross-mode nesting uses separate SVC and UND banks. Same-mode entry overwrites t
 
 [Reference evidence](ARM32-3-reference-evidence.json) records the assembly paths, machine bytes, disassembly, tool versions, configuration, initial state and each observed boundary. LLVM independently assembles each checked fixture. QEMU runs virt-11.0 with cortex-a15 and 64 MiB, with the fixture loaded at address zero. The guest starts at 0x1000 with CPSR 0x1D3 and R6 0x10. Other visible registers start at zero. The first guest instruction selects User mode.
 
-SVC matches 8 steps, UDF 7, nested 13 and same-mode 3. Each boundary compares all 16 visible registers and CPSR. Guest MRS exposes saved status during the handlers. Inactive banks are observed when selected and are also checked directly in focused tests. The evidence labels exception entry and return separately from ordinary instructions.
+SVC matches 8 steps, UDF 7, nested 13 and same-mode 3. Each boundary compares all 16 visible registers and CPSR. An independently assembled MRS reads the active SPSR after each applicable boundary. The observer uses scratch RAM and restores R12 and PC before the next fixture step. Initial reset SPSR is excluded because its value is implementation-defined. Inactive banks are observed when selected and are also checked directly in focused tests. The evidence labels exception entry and return separately from ordinary instructions.
 
 The SVC fixture deliberately adds three to LR before returning to verify the ARM-state alignment rule against QEMU. The same-mode fixture stops after the second SVC, where the original SVC bank has been overwritten.
 

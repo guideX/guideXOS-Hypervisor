@@ -7,7 +7,13 @@
   "cpu": "cortex-a15",
   "memory": "64M; fixture loaded at 0",
   "initial": "CPSR=0x1d3, R6=0x10, PC=0x1000, other visible registers zero",
-  "comparison": "All visible registers and CPSR at each boundary. SPSRs observed through guest MRS; inactive banks are observed when selected.",
+  "observer": {
+    "source": "tests/fixtures/arm32/a32_spsr_observer.S",
+    "address": "0x41000000",
+    "machine_code_hex": "00 c0 4f e1",
+    "disassembly": "\nobserver.o:\tfile format elf32-littlearm\n\nDisassembly of section .text:\n\n00000000 <.text>:\n       0: e14fc000     \tmrs\tr12, spsr\n"
+  },
+  "comparison": "All visible registers and CPSR at each boundary. Current SPSR is read with an independently assembled MRS in scratch RAM after each boundary with an SPSR, except initial reset. PC and R12 are restored after observation. Inactive banks are observed when selected.",
   "fixtures": [
     {
       "source": "tests/fixtures/arm32/a32_svc_exception.S",
@@ -41,6 +47,7 @@
           "cpsr": "0x000001d3",
           "mode": "0x13",
           "vm_spsr": 467,
+          "reference_spsr": null,
           "observed_spsr": null
         },
         {
@@ -70,6 +77,7 @@
           "cpsr": "0x00000110",
           "mode": "0x10",
           "vm_spsr": null,
+          "reference_spsr": null,
           "observed_spsr": null
         },
         {
@@ -99,6 +107,7 @@
           "cpsr": "0x00000193",
           "mode": "0x13",
           "vm_spsr": 272,
+          "reference_spsr": 272,
           "observed_spsr": null
         },
         {
@@ -128,6 +137,7 @@
           "cpsr": "0x00000193",
           "mode": "0x13",
           "vm_spsr": 272,
+          "reference_spsr": 272,
           "observed_spsr": 272
         },
         {
@@ -157,6 +167,7 @@
           "cpsr": "0x00000193",
           "mode": "0x13",
           "vm_spsr": 272,
+          "reference_spsr": 272,
           "observed_spsr": null
         },
         {
@@ -186,6 +197,7 @@
           "cpsr": "0x00000193",
           "mode": "0x13",
           "vm_spsr": 272,
+          "reference_spsr": 272,
           "observed_spsr": null
         },
         {
@@ -215,6 +227,7 @@
           "cpsr": "0x00000110",
           "mode": "0x10",
           "vm_spsr": null,
+          "reference_spsr": null,
           "observed_spsr": null
         },
         {
@@ -244,6 +257,7 @@
           "cpsr": "0x00000110",
           "mode": "0x10",
           "vm_spsr": null,
+          "reference_spsr": null,
           "observed_spsr": null
         },
         {
@@ -273,6 +287,7 @@
           "cpsr": "0x00000110",
           "mode": "0x10",
           "vm_spsr": null,
+          "reference_spsr": null,
           "observed_spsr": null
         }
       ],
@@ -310,6 +325,7 @@
           "cpsr": "0x000001d3",
           "mode": "0x13",
           "vm_spsr": 467,
+          "reference_spsr": null,
           "observed_spsr": null
         },
         {
@@ -339,6 +355,7 @@
           "cpsr": "0x00000110",
           "mode": "0x10",
           "vm_spsr": null,
+          "reference_spsr": null,
           "observed_spsr": null
         },
         {
@@ -368,6 +385,7 @@
           "cpsr": "0x0000019b",
           "mode": "0x1b",
           "vm_spsr": 272,
+          "reference_spsr": 272,
           "observed_spsr": null
         },
         {
@@ -397,6 +415,7 @@
           "cpsr": "0x0000019b",
           "mode": "0x1b",
           "vm_spsr": 272,
+          "reference_spsr": 272,
           "observed_spsr": 272
         },
         {
@@ -426,6 +445,7 @@
           "cpsr": "0x0000019b",
           "mode": "0x1b",
           "vm_spsr": 272,
+          "reference_spsr": 272,
           "observed_spsr": null
         },
         {
@@ -455,6 +475,7 @@
           "cpsr": "0x00000110",
           "mode": "0x10",
           "vm_spsr": null,
+          "reference_spsr": null,
           "observed_spsr": null
         },
         {
@@ -484,6 +505,7 @@
           "cpsr": "0x00000110",
           "mode": "0x10",
           "vm_spsr": null,
+          "reference_spsr": null,
           "observed_spsr": null
         },
         {
@@ -513,6 +535,7 @@
           "cpsr": "0x00000110",
           "mode": "0x10",
           "vm_spsr": null,
+          "reference_spsr": null,
           "observed_spsr": null
         }
       ],
@@ -550,6 +573,7 @@
           "cpsr": "0x000001d3",
           "mode": "0x13",
           "vm_spsr": 467,
+          "reference_spsr": null,
           "observed_spsr": null
         },
         {
@@ -579,6 +603,7 @@
           "cpsr": "0x00000110",
           "mode": "0x10",
           "vm_spsr": null,
+          "reference_spsr": null,
           "observed_spsr": null
         },
         {
@@ -608,6 +633,7 @@
           "cpsr": "0x00000193",
           "mode": "0x13",
           "vm_spsr": 272,
+          "reference_spsr": 272,
           "observed_spsr": null
         },
         {
@@ -637,6 +663,7 @@
           "cpsr": "0x00000193",
           "mode": "0x13",
           "vm_spsr": 272,
+          "reference_spsr": 272,
           "observed_spsr": null
         },
         {
@@ -666,6 +693,7 @@
           "cpsr": "0x00000193",
           "mode": "0x13",
           "vm_spsr": 272,
+          "reference_spsr": 272,
           "observed_spsr": 272
         },
         {
@@ -695,6 +723,7 @@
           "cpsr": "0x00000193",
           "mode": "0x13",
           "vm_spsr": 272,
+          "reference_spsr": 272,
           "observed_spsr": null
         },
         {
@@ -724,6 +753,7 @@
           "cpsr": "0x60000193",
           "mode": "0x13",
           "vm_spsr": 272,
+          "reference_spsr": 272,
           "observed_spsr": null
         },
         {
@@ -753,6 +783,7 @@
           "cpsr": "0x6000019b",
           "mode": "0x1b",
           "vm_spsr": 1610613139,
+          "reference_spsr": 1610613139,
           "observed_spsr": null
         },
         {
@@ -782,6 +813,7 @@
           "cpsr": "0x6000019b",
           "mode": "0x1b",
           "vm_spsr": 1610613139,
+          "reference_spsr": 1610613139,
           "observed_spsr": 1610613139
         },
         {
@@ -811,6 +843,7 @@
           "cpsr": "0x60000193",
           "mode": "0x13",
           "vm_spsr": 272,
+          "reference_spsr": 272,
           "observed_spsr": null
         },
         {
@@ -840,6 +873,7 @@
           "cpsr": "0x60000193",
           "mode": "0x13",
           "vm_spsr": 272,
+          "reference_spsr": 272,
           "observed_spsr": null
         },
         {
@@ -869,6 +903,7 @@
           "cpsr": "0x00000110",
           "mode": "0x10",
           "vm_spsr": null,
+          "reference_spsr": null,
           "observed_spsr": null
         },
         {
@@ -898,6 +933,7 @@
           "cpsr": "0x00000110",
           "mode": "0x10",
           "vm_spsr": null,
+          "reference_spsr": null,
           "observed_spsr": null
         },
         {
@@ -927,6 +963,7 @@
           "cpsr": "0x00000110",
           "mode": "0x10",
           "vm_spsr": null,
+          "reference_spsr": null,
           "observed_spsr": null
         }
       ],
@@ -964,6 +1001,7 @@
           "cpsr": "0x000001d3",
           "mode": "0x13",
           "vm_spsr": 467,
+          "reference_spsr": null,
           "observed_spsr": null
         },
         {
@@ -993,6 +1031,7 @@
           "cpsr": "0x00000110",
           "mode": "0x10",
           "vm_spsr": null,
+          "reference_spsr": null,
           "observed_spsr": null
         },
         {
@@ -1022,6 +1061,7 @@
           "cpsr": "0x00000193",
           "mode": "0x13",
           "vm_spsr": 272,
+          "reference_spsr": 272,
           "observed_spsr": null
         },
         {
@@ -1051,6 +1091,7 @@
           "cpsr": "0x00000193",
           "mode": "0x13",
           "vm_spsr": 403,
+          "reference_spsr": 403,
           "observed_spsr": null
         }
       ],

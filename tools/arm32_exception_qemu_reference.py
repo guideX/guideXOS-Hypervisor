@@ -38,6 +38,7 @@ def run_fixture(name, args, temp):
     command = [args.qemu, "-M", "virt-11.0", "-cpu", "cortex-a15", "-m", "64M",
                "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "null",
                "-no-reboot", "-device", f"loader,file={raw},addr=0,force-raw=on",
+               "-device", f"loader,file={temp / 'observer.bin'},addr=0x41000000,force-raw=on",
                "-S", "-gdb", f"tcp:127.0.0.1:{port}"]
     proc = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -70,6 +71,23 @@ def run_fixture(name, args, temp):
             cpsr = rsp.read_register(regs["cpsr"])
             if actual != expected["registers"] or cpsr != expected["cpsr"]:
                 raise RuntimeError(f"{name} step {index}: QEMU {actual}, CPSR {cpsr:08x}; VM {expected}")
+            reference_spsr = None
+            if index and (cpsr & 31) in (0x11, 0x12, 0x13, 0x17, 0x1b):
+                # Execute an independently assembled MRS in scratch RAM. Restore
+                # the scratch register and PC before resuming the fixture.
+                rsp.write_register(regs["r15"], 0x41000000)
+                stop = rsp.request("s")
+                if not stop.startswith(("T", "S")):
+                    raise RuntimeError(f"{name} SPSR observation {index}: {stop}")
+                reference_spsr = rsp.read_register(regs["r12"])
+                rsp.write_register(regs["r12"], actual[12])
+                rsp.write_register(regs["r15"], actual[15])
+                if (rsp.read_register(regs["r12"]) != actual[12]
+                        or rsp.read_register(regs["r15"]) != actual[15]
+                        or rsp.read_register(regs["cpsr"]) != cpsr):
+                    raise RuntimeError(f"{name} SPSR observation changed fixture state at {index}")
+                if reference_spsr != expected["spsr"]:
+                    raise RuntimeError(f"{name} step {index}: SPSR {reference_spsr:08x}; VM {expected['spsr']}")
             word = int.from_bytes(code[previous_pc:previous_pc+4], "little") if previous_pc is not None else None
             event = "initial" if word is None else "instruction"
             if word is not None and actual[15] in (4, 8):
@@ -91,6 +109,7 @@ def run_fixture(name, args, temp):
                 "event": event, "exception_lr": actual[14] if event.endswith("_entry") else None,
                 "registers": [f"0x{x:08x}" for x in actual], "cpsr": f"0x{cpsr:08x}",
                 "mode": f"0x{cpsr & 31:02x}", "vm_spsr": expected["spsr"],
+                "reference_spsr": reference_spsr,
                 "observed_spsr": observed})
         return {"source": str(source.relative_to(ROOT)).replace("\\", "/"),
                 "machine_code_hex": code.hex(" "), "disassembly": disassembly,
@@ -114,15 +133,28 @@ def main():
     parser.add_argument("--output", type=pathlib.Path, default=ROOT / "docs/arm32/ARM32-3-reference-evidence.json")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="arm32-exception-", dir=ROOT / "build-arm32-debug") as tmp:
+        temp = pathlib.Path(tmp)
+        observer = ROOT / "tests/fixtures/arm32/a32_spsr_observer.S"
+        subprocess.run([args.llvm_bin / "clang.exe", "--target=armv7a-none-eabi",
+                        "-mcpu=cortex-a15", "-c", observer, "-o", temp / "observer.o"], check=True)
+        subprocess.run([args.llvm_bin / "llvm-objcopy.exe", "--dump-section",
+                        f".text={temp / 'observer.bin'}", temp / "observer.o"], check=True)
+        observer_bytes = (temp / "observer.bin").read_bytes().hex(" ")
+        observer_disassembly = subprocess.check_output(
+            [args.llvm_bin / "llvm-objdump.exe", "-d", "--triple=armv7a-none-eabi",
+             temp / "observer.o"], text=True).replace(str(temp / "observer.o"), "observer.o")
         names = ("svc", "udf", "nested", "same_mode")
-        fixtures = [run_fixture(name, args, pathlib.Path(tmp)) for name in names]
+        fixtures = [run_fixture(name, args, temp) for name in names]
     evidence = {"profile": "A32 little endian, low vectors, no security or virtualization extensions",
         "assembler": subprocess.check_output([args.llvm_bin / "clang.exe", "--version"], text=True).splitlines()[0],
         "disassembler": subprocess.check_output([args.llvm_bin / "llvm-objdump.exe", "--version"], text=True).splitlines()[1].strip(),
         "qemu": subprocess.check_output([args.qemu, "--version"], text=True).splitlines()[0],
         "machine": "virt-11.0", "cpu": "cortex-a15", "memory": "64M; fixture loaded at 0",
         "initial": "CPSR=0x1d3, R6=0x10, PC=0x1000, other visible registers zero",
-        "comparison": "All visible registers and CPSR at each boundary. SPSRs observed through guest MRS; inactive banks are observed when selected.",
+        "observer": {"source": "tests/fixtures/arm32/a32_spsr_observer.S",
+                     "address": "0x41000000", "machine_code_hex": observer_bytes,
+                     "disassembly": observer_disassembly},
+        "comparison": "All visible registers and CPSR at each boundary. Current SPSR is read with an independently assembled MRS in scratch RAM after each boundary with an SPSR, except initial reset. PC and R12 are restored after observation. Inactive banks are observed when selected.",
         "fixtures": fixtures}
     args.output.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
     print(", ".join(f"{n}: {f['steps_matched']} steps" for n, f in zip(names, fixtures)))
