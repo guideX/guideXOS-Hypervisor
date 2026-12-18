@@ -1,0 +1,88 @@
+loop
+0000000000000000 <.data>:
+   0:	31 c0                                           	xor    eax,eax
+   2:	b9 01 00 00 00                                  	mov    ecx,0x1
+   7:	01 c8                                           	add    eax,ecx
+   9:	83 c1 01                                        	add    ecx,0x1
+   c:	83 f9 65                                        	cmp    ecx,0x65
+   f:	75 f6                                           	jne    0x7
+  11:	48 89 07                                        	mov    QWORD PTR [rdi],rax
+  14:	c3                                              	ret
+
+stack
+0000000000000000 <.data>:
+   0:	55                                              	push   rbp
+   1:	48 89 e5                                        	mov    rbp,rsp
+   4:	48 83 ec 20                                     	sub    rsp,0x20
+   8:	48 c7 44 24 08 07 00 00 00                      	mov    QWORD PTR [rsp+0x8],0x7
+  11:	e8 0d 00 00 00                                  	call   0x23
+  16:	48 83 c4 20                                     	add    rsp,0x20
+  1a:	5d                                              	pop    rbp
+  1b:	48 83 f8 2a                                     	cmp    rax,0x2a
+  1f:	48 89 07                                        	mov    QWORD PTR [rdi],rax
+  22:	c3                                              	ret
+  23:	48 83 ec 10                                     	sub    rsp,0x10
+  27:	48 89 04 24                                     	mov    QWORD PTR [rsp],rax
+  2b:	e8 0a 00 00 00                                  	call   0x3a
+  30:	48 03 44 24 20                                  	add    rax,QWORD PTR [rsp+0x20]
+  35:	48 83 c4 10                                     	add    rsp,0x10
+  39:	c3                                              	ret
+  3a:	48 8b 44 24 08                                  	mov    rax,QWORD PTR [rsp+0x8]
+  3f:	48 83 c0 23                                     	add    rax,0x23
+  43:	c3                                              	ret
+
+multi
+0000000000000000 <.data>:
+   0:	48 c7 c0 ff ff ff ff                            	mov    rax,0xffffffffffffffff
+   7:	48 83 c0 01                                     	add    rax,0x1
+   b:	48 89 07                                        	mov    QWORD PTR [rdi],rax
+   e:	48 c7 c3 ff ff ff ff                            	mov    rbx,0xffffffffffffffff
+  15:	48 83 d3 00                                     	adc    rbx,0x0
+  19:	48 89 5f 08                                     	mov    QWORD PTR [rdi+0x8],rbx
+  1d:	b9 00 00 00 00                                  	mov    ecx,0x0
+  22:	48 83 d1 00                                     	adc    rcx,0x0
+  26:	48 89 4f 10                                     	mov    QWORD PTR [rdi+0x10],rcx
+  2a:	48 83 e8 01                                     	sub    rax,0x1
+  2e:	ba 00 00 00 00                                  	mov    edx,0x0
+  33:	48 83 da 00                                     	sbb    rdx,0x0
+  37:	48 89 57 18                                     	mov    QWORD PTR [rdi+0x18],rdx
+  3b:	41 b8 07 00 00 00                               	mov    r8d,0x7
+  41:	49 83 d8 00                                     	sbb    r8,0x0
+  45:	4c 89 47 20                                     	mov    QWORD PTR [rdi+0x20],r8
+  49:	c3                                              	ret
+
+memory
+0000000000000000 <.data>:
+   0:	48 c7 07 0f 00 00 00                            	mov    QWORD PTR [rdi],0xf
+   7:	48 83 07 05                                     	add    QWORD PTR [rdi],0x5
+   b:	48 83 0f 40                                     	or     QWORD PTR [rdi],0x40
+   f:	48 83 27 7f                                     	and    QWORD PTR [rdi],0x7f
+  13:	48 83 37 03                                     	xor    QWORD PTR [rdi],0x3
+  17:	48 83 2f 01                                     	sub    QWORD PTR [rdi],0x1
+  1b:	48 83 3f 56                                     	cmp    QWORD PTR [rdi],0x56
+  1f:	75 06                                           	jne    0x27
+  21:	b8 01 00 00 00                                  	mov    eax,0x1
+  26:	c3                                              	ret
+  27:	31 c0                                           	xor    eax,eax
+  29:	c3                                              	ret
+
+flags
+0000000000000000 <.data>:
+   0:	b8 ff ff ff 7f                                  	mov    eax,0x7fffffff
+   5:	83 c0 01                                        	add    eax,0x1
+   8:	71 23                                           	jno    0x2d
+   a:	79 21                                           	jns    0x2d
+   c:	b8 ff ff ff ff                                  	mov    eax,0xffffffff
+  11:	83 c0 01                                        	add    eax,0x1
+  14:	73 17                                           	jae    0x2d
+  16:	75 15                                           	jne    0x2d
+  18:	b8 00 00 00 80                                  	mov    eax,0x80000000
+  1d:	83 f8 01                                        	cmp    eax,0x1
+  20:	7d 0b                                           	jge    0x2d
+  22:	72 09                                           	jb     0x2d
+  24:	b8 01 00 00 00                                  	mov    eax,0x1
+  29:	48 89 07                                        	mov    QWORD PTR [rdi],rax
+  2c:	c3                                              	ret
+  2d:	31 c0                                           	xor    eax,eax
+  2f:	48 89 07                                        	mov    QWORD PTR [rdi],rax
+  32:	c3                                              	ret

@@ -521,6 +521,7 @@ add_executable(test_amd64
     tests/test_amd64.cpp
     tests/test_amd64_memory.cpp
     tests/test_amd64_control.cpp
+    tests/test_amd64_immediate.cpp
     ${ALL_SOURCES}
     ${HEADERS}
 )
@@ -581,6 +582,30 @@ if(AMD64_NASM_EXECUTABLE)
         add_custom_target(amd64_phase2_fixture DEPENDS ${PHASE2_BIN} ${PHASE2_NATIVE} ${PHASE2_WRAPPER})
         add_dependencies(test_amd64 amd64_phase2_fixture)
         target_sources(test_amd64 PRIVATE ${PHASE2_NATIVE} ${PHASE2_WRAPPER})
+        set(PHASE4_NATIVE ${AMD64_FIXTURE_DIR}/phase4_native.obj)
+        add_custom_command(OUTPUT ${PHASE4_NATIVE}
+            COMMAND ${AMD64_NASM_EXECUTABLE} -f win64 -o ${PHASE4_NATIVE}
+                ${CMAKE_SOURCE_DIR}/tests/fixtures/amd64_phase4_native.asm
+            DEPENDS tests/fixtures/amd64_phase4_native.asm VERBATIM)
+        add_custom_target(amd64_phase4_native DEPENDS ${PHASE4_NATIVE})
+        add_dependencies(test_amd64 amd64_phase4_native)
+        target_sources(test_amd64 PRIVATE ${PHASE4_NATIVE})
+        target_compile_definitions(test_amd64 PRIVATE GUIDE_XOS_AMD64_PHASE4_NATIVE=1)
+        foreach(workload loop stack multi memory flags)
+            set(source ${CMAKE_SOURCE_DIR}/tests/fixtures/amd64_phase4_${workload}.asm)
+            set(binary ${AMD64_FIXTURE_DIR}/phase4_${workload}.bin)
+            set(object ${AMD64_FIXTURE_DIR}/phase4_${workload}.obj)
+            add_custom_command(OUTPUT ${binary} ${object}
+                COMMAND ${AMD64_NASM_EXECUTABLE} -f bin -o ${binary} ${source}
+                COMMAND ${AMD64_NASM_EXECUTABLE} -f win64 -DAMD64_NATIVE=1 -o ${object} ${source}
+                DEPENDS ${source} VERBATIM)
+            list(APPEND PHASE4_OBJECTS ${object})
+            list(APPEND PHASE4_OUTPUTS ${binary} ${object})
+        endforeach()
+        add_custom_target(amd64_phase4_workloads DEPENDS ${PHASE4_OUTPUTS})
+        add_dependencies(test_amd64 amd64_phase4_workloads)
+        target_sources(test_amd64 PRIVATE ${PHASE4_OBJECTS})
+        target_compile_definitions(test_amd64 PRIVATE GUIDE_XOS_AMD64_PHASE4_DIR="${AMD64_FIXTURE_DIR}")
         set(PHASE3_OBJECTS)
         set(PHASE3_OUTPUTS)
         foreach(workload array nested recursive alias)

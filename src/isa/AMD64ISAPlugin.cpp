@@ -190,28 +190,25 @@ void setFlag(uint64_t& flags, uint64_t bit, bool value) {
 
 void updateArithmeticFlags(AMD64State& state,
                            AMD64DecodedInstruction::Operation operation,
-                           unsigned width,
-                           uint64_t lhs,
-                           uint64_t rhs,
-                           uint64_t result) {
+                           unsigned width, uint64_t lhs, uint64_t rhs,
+                           uint64_t result, bool carryIn) {
+    using Op = AMD64DecodedInstruction::Operation;
     const uint64_t mask = widthMask(width);
     const uint64_t sign = 1ULL << (width - 1);
     lhs &= mask;
     rhs &= mask;
     result &= mask;
     uint64_t flags = state.getRFLAGS();
-
-    if (operation == AMD64DecodedInstruction::Operation::XOR) {
-        setFlag(flags, 1ULL << 0, false); // CF = 0
-        setFlag(flags, 1ULL << 11, false); // OF = 0
-        // AF is architecturally undefined for XOR. Preserve it for stable
-        // deterministic execution; tests must exclude it from strict oracle checks.
+    const bool logical = operation == Op::OR || operation == Op::AND || operation == Op::XOR;
+    if (logical) {
+        setFlag(flags, 1ULL << 0, false);
+        setFlag(flags, 1ULL << 11, false);
+        // AF is undefined for logical operations. Preserve its previous value.
     } else {
-        const bool subtraction = operation == AMD64DecodedInstruction::Operation::SUB ||
-                                 operation == AMD64DecodedInstruction::Operation::CMP;
+        const bool subtraction = operation == Op::SUB || operation == Op::SBB || operation == Op::CMP;
         const bool carryOrBorrow = subtraction
-            ? lhs < rhs
-            : (width == 64 ? result < lhs : (lhs + rhs) > mask);
+            ? (lhs < rhs || (carryIn && lhs == rhs))
+            : (result < lhs || (carryIn && result == lhs));
         const bool auxiliaryCarry = ((lhs ^ rhs ^ result) & 0x10ULL) != 0;
         const bool overflow = subtraction
             ? (((lhs ^ rhs) & (lhs ^ result) & sign) != 0)
@@ -220,7 +217,6 @@ void updateArithmeticFlags(AMD64State& state,
         setFlag(flags, 1ULL << 4, auxiliaryCarry);
         setFlag(flags, 1ULL << 11, overflow);
     }
-
     setFlag(flags, 1ULL << 2, evenParity(static_cast<uint8_t>(result)));
     setFlag(flags, 1ULL << 6, result == 0);
     setFlag(flags, 1ULL << 7, (result & sign) != 0);
@@ -382,7 +378,7 @@ std::string AMD64ISAPlugin::dumpState() const {
 }
 
 bool AMD64ISAPlugin::hasFeature(const std::string& feature) const {
-    return feature == "amd64-3-control-flow-stack" || feature == "amd64-64bit-register-state" ||
+    return feature == "amd64-4-immediate-integer" || feature == "amd64-3-control-flow-stack" || feature == "amd64-64bit-register-state" ||
            feature == "amd64-1-integer-subset" || feature == "amd64-2-memory-operands";
 }
 
@@ -620,6 +616,44 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
         return result;
     }
 
+    // Group 1 and accumulator-immediate forms share the same operation order.
+    using Op = AMD64DecodedInstruction::Operation;
+    static constexpr Op groupOps[] = {Op::ADD, Op::OR, Op::ADC, Op::SBB,
+                                      Op::AND, Op::SUB, Op::XOR, Op::CMP};
+    static constexpr const char* groupNames[] = {"add", "or", "adc", "sbb", "and", "sub", "xor", "cmp"};
+    const bool groupImmediate = opcode == 0x80 || opcode == 0x81 || opcode == 0x83;
+    const bool accumulatorImmediate = opcode <= 0x3D && ((opcode & 7U) == 4 || (opcode & 7U) == 5);
+    if (groupImmediate || accumulatorImmediate) {
+        const bool byte = opcode == 0x80 || (accumulatorImmediate && (opcode & 7U) == 4);
+        const unsigned width = byte ? 8U : (rexPresent && (rex & 8U)) ? 64U : operandOverride ? 16U : 32U;
+        unsigned group = 0;
+        if (groupImmediate) {
+            uint8_t modrm = 0;
+            if (!readByte(modrm)) return fail("truncated ModR/M byte or instruction fetch failed");
+            group = (modrm >> 3) & 7U;
+            if (!decodeRm(modrm, width, instruction.destination)) return fail(rmError);
+        } else {
+            group = opcode >> 3;
+            instruction.destination = regOperand(0, width);
+        }
+        const unsigned immediateBits = opcode == 0x83 ? 8U : width == 64 ? 32U : width;
+        uint64_t value = 0;
+        if (!readImmediate(immediateBits / 8, value)) return fail("truncated arithmetic immediate or instruction fetch failed");
+        if ((opcode == 0x83 || width == 64) && (value & (1ULL << (immediateBits - 1))))
+            value |= ~0ULL << immediateBits;
+        instruction.operation = groupOps[group];
+        instruction.width = static_cast<uint8_t>(width);
+        instruction.source = immediateOperand(value, width);
+        instruction.disassembly = std::string(groupNames[group]) + " " + operandName(instruction.destination) +
+                                  ", " + operandName(instruction.source);
+        decoded_ = instruction;
+        result.valid = true;
+        result.instructionLength = instruction.length;
+        result.disassembly = instruction.disassembly;
+        result.internalData = &*decoded_;
+        return result;
+    }
+
     const bool immediateByteMove = opcode >= 0xB0 && opcode <= 0xB7;
     const bool immediateMove = opcode >= 0xB8 && opcode <= 0xBF;
     if (immediateByteMove || immediateMove) {
@@ -786,18 +820,25 @@ ISAExecutionResult AMD64ISAPlugin::execute(IMemory& memory,
             const uint64_t lhs = readOperand(instruction.destination, state_, memory, nextRip);
             const uint64_t rhs = readOperand(instruction.source, state_, memory, nextRip);
             const uint64_t mask = widthMask(instruction.width);
+            const bool carryIn = (instruction.operation == Op::ADC || instruction.operation == Op::SBB) &&
+                                 (state_.getRFLAGS() & 1ULL);
             uint64_t result = 0;
             switch (instruction.operation) {
-                case AMD64DecodedInstruction::Operation::ADD: result = (lhs + rhs) & mask; break;
-                case AMD64DecodedInstruction::Operation::SUB:
-                case AMD64DecodedInstruction::Operation::CMP: result = (lhs - rhs) & mask; break;
-                case AMD64DecodedInstruction::Operation::XOR: result = (lhs ^ rhs) & mask; break;
-                default: break;
+                case Op::ADD: result = lhs + rhs; break;
+                case Op::ADC: result = lhs + rhs + static_cast<uint64_t>(carryIn); break;
+                case Op::SUB:
+                case Op::CMP: result = lhs - rhs; break;
+                case Op::SBB: result = lhs - rhs - static_cast<uint64_t>(carryIn); break;
+                case Op::OR: result = lhs | rhs; break;
+                case Op::AND: result = lhs & rhs; break;
+                case Op::XOR: result = lhs ^ rhs; break;
+                default: throw std::logic_error("unsupported arithmetic operation");
             }
+            result &= mask;
             // The checked ordinary-RAM write completes before flags are changed.
-            if (instruction.operation != AMD64DecodedInstruction::Operation::CMP)
+            if (instruction.operation != Op::CMP)
                 writeOperand(instruction.destination, state_, memory, nextRip, result);
-            updateArithmeticFlags(state_, instruction.operation, instruction.width, lhs, rhs, result);
+            updateArithmeticFlags(state_, instruction.operation, instruction.width, lhs, rhs, result, carryIn);
         }
     } catch (const std::exception& error) {
         lastDiagnostic_ = "internal stop at " + formatImmediate(oldRIP)

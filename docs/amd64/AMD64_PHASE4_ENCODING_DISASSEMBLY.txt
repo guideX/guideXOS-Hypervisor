@@ -1,0 +1,264 @@
+0000  04 81                                           add al,0x81
+0002  41 80 c1 81                                     add r9b,0x81
+0006  43 80 44 8c 10 81                               add BYTE PTR [r12+r9*4+0x10],0x81
+000c  80 05 39 00 00 00 81                            add BYTE PTR [rip+0x39],0x81        # 0x4c
+0013  66 05 34 12                                     add ax,0x1234
+0017  66 41 81 c1 34 12                               add r9w,0x1234
+001d  66 41 83 c1 80                                  add r9w,0xff80
+0022  66 43 81 44 8c 10 34 12                         add WORD PTR [r12+r9*4+0x10],0x1234
+002a  66 43 83 44 8c 10 80                            add WORD PTR [r12+r9*4+0x10],0xff80
+0031  66 81 05 37 00 00 00 34 12                      add WORD PTR [rip+0x37],0x1234        # 0x71
+003a  66 83 05 38 00 00 00 80                         add WORD PTR [rip+0x38],0xff80        # 0x7a
+0042  05 78 56 34 12                                  add eax,0x12345678
+0047  41 81 c1 78 56 34 12                            add r9d,0x12345678
+004e  41 83 c1 80                                     add r9d,0xffffff80
+0052  43 81 44 8c 10 78 56 34 12                      add DWORD PTR [r12+r9*4+0x10],0x12345678
+005b  43 83 44 8c 10 80                               add DWORD PTR [r12+r9*4+0x10],0xffffff80
+0061  81 05 36 00 00 00 78 56 34 12                   add DWORD PTR [rip+0x36],0x12345678        # 0xa1
+006b  83 05 39 00 00 00 80                            add DWORD PTR [rip+0x39],0xffffff80        # 0xab
+0072  48 05 78 56 34 12                               add rax,0x12345678
+0078  49 81 c1 78 56 34 12                            add r9,0x12345678
+007f  49 83 c1 80                                     add r9,0xffffffffffffff80
+0083  4b 81 44 8c 10 78 56 34 12                      add QWORD PTR [r12+r9*4+0x10],0x12345678
+008c  4b 83 44 8c 10 80                               add QWORD PTR [r12+r9*4+0x10],0xffffffffffffff80
+0092  48 81 05 35 00 00 00 78 56 34 12                add QWORD PTR [rip+0x35],0x12345678        # 0xd2
+009d  48 83 05 38 00 00 00 80                         add QWORD PTR [rip+0x38],0xffffffffffffff80        # 0xdd
+00a5  80 c4 01                                        add ah,0x1
+00a8  80 c5 01                                        add ch,0x1
+00ab  80 c6 01                                        add dh,0x1
+00ae  80 c7 01                                        add bh,0x1
+00b1  40 80 c4 01                                     add spl,0x1
+00b5  40 80 c5 01                                     add bpl,0x1
+00b9  40 80 c6 01                                     add sil,0x1
+00bd  40 80 c7 01                                     add dil,0x1
+00c1  0c 81                                           or al,0x81
+00c3  41 80 c9 81                                     or r9b,0x81
+00c7  43 80 4c 8c 10 81                               or BYTE PTR [r12+r9*4+0x10],0x81
+00cd  80 0d 39 00 00 00 81                            or BYTE PTR [rip+0x39],0x81        # 0x10d
+00d4  66 0d 34 12                                     or ax,0x1234
+00d8  66 41 81 c9 34 12                               or r9w,0x1234
+00de  66 41 83 c9 80                                  or r9w,0xff80
+00e3  66 43 81 4c 8c 10 34 12                         or WORD PTR [r12+r9*4+0x10],0x1234
+00eb  66 43 83 4c 8c 10 80                            or WORD PTR [r12+r9*4+0x10],0xff80
+00f2  66 81 0d 37 00 00 00 34 12                      or WORD PTR [rip+0x37],0x1234        # 0x132
+00fb  66 83 0d 38 00 00 00 80                         or WORD PTR [rip+0x38],0xff80        # 0x13b
+0103  0d 78 56 34 12                                  or eax,0x12345678
+0108  41 81 c9 78 56 34 12                            or r9d,0x12345678
+010f  41 83 c9 80                                     or r9d,0xffffff80
+0113  43 81 4c 8c 10 78 56 34 12                      or DWORD PTR [r12+r9*4+0x10],0x12345678
+011c  43 83 4c 8c 10 80                               or DWORD PTR [r12+r9*4+0x10],0xffffff80
+0122  81 0d 36 00 00 00 78 56 34 12                   or DWORD PTR [rip+0x36],0x12345678        # 0x162
+012c  83 0d 39 00 00 00 80                            or DWORD PTR [rip+0x39],0xffffff80        # 0x16c
+0133  48 0d 78 56 34 12                               or rax,0x12345678
+0139  49 81 c9 78 56 34 12                            or r9,0x12345678
+0140  49 83 c9 80                                     or r9,0xffffffffffffff80
+0144  4b 81 4c 8c 10 78 56 34 12                      or QWORD PTR [r12+r9*4+0x10],0x12345678
+014d  4b 83 4c 8c 10 80                               or QWORD PTR [r12+r9*4+0x10],0xffffffffffffff80
+0153  48 81 0d 35 00 00 00 78 56 34 12                or QWORD PTR [rip+0x35],0x12345678        # 0x193
+015e  48 83 0d 38 00 00 00 80                         or QWORD PTR [rip+0x38],0xffffffffffffff80        # 0x19e
+0166  80 cc 01                                        or ah,0x1
+0169  80 cd 01                                        or ch,0x1
+016c  80 ce 01                                        or dh,0x1
+016f  80 cf 01                                        or bh,0x1
+0172  40 80 cc 01                                     or spl,0x1
+0176  40 80 cd 01                                     or bpl,0x1
+017a  40 80 ce 01                                     or sil,0x1
+017e  40 80 cf 01                                     or dil,0x1
+0182  14 81                                           adc al,0x81
+0184  41 80 d1 81                                     adc r9b,0x81
+0188  43 80 54 8c 10 81                               adc BYTE PTR [r12+r9*4+0x10],0x81
+018e  80 15 39 00 00 00 81                            adc BYTE PTR [rip+0x39],0x81        # 0x1ce
+0195  66 15 34 12                                     adc ax,0x1234
+0199  66 41 81 d1 34 12                               adc r9w,0x1234
+019f  66 41 83 d1 80                                  adc r9w,0xff80
+01a4  66 43 81 54 8c 10 34 12                         adc WORD PTR [r12+r9*4+0x10],0x1234
+01ac  66 43 83 54 8c 10 80                            adc WORD PTR [r12+r9*4+0x10],0xff80
+01b3  66 81 15 37 00 00 00 34 12                      adc WORD PTR [rip+0x37],0x1234        # 0x1f3
+01bc  66 83 15 38 00 00 00 80                         adc WORD PTR [rip+0x38],0xff80        # 0x1fc
+01c4  15 78 56 34 12                                  adc eax,0x12345678
+01c9  41 81 d1 78 56 34 12                            adc r9d,0x12345678
+01d0  41 83 d1 80                                     adc r9d,0xffffff80
+01d4  43 81 54 8c 10 78 56 34 12                      adc DWORD PTR [r12+r9*4+0x10],0x12345678
+01dd  43 83 54 8c 10 80                               adc DWORD PTR [r12+r9*4+0x10],0xffffff80
+01e3  81 15 36 00 00 00 78 56 34 12                   adc DWORD PTR [rip+0x36],0x12345678        # 0x223
+01ed  83 15 39 00 00 00 80                            adc DWORD PTR [rip+0x39],0xffffff80        # 0x22d
+01f4  48 15 78 56 34 12                               adc rax,0x12345678
+01fa  49 81 d1 78 56 34 12                            adc r9,0x12345678
+0201  49 83 d1 80                                     adc r9,0xffffffffffffff80
+0205  4b 81 54 8c 10 78 56 34 12                      adc QWORD PTR [r12+r9*4+0x10],0x12345678
+020e  4b 83 54 8c 10 80                               adc QWORD PTR [r12+r9*4+0x10],0xffffffffffffff80
+0214  48 81 15 35 00 00 00 78 56 34 12                adc QWORD PTR [rip+0x35],0x12345678        # 0x254
+021f  48 83 15 38 00 00 00 80                         adc QWORD PTR [rip+0x38],0xffffffffffffff80        # 0x25f
+0227  80 d4 01                                        adc ah,0x1
+022a  80 d5 01                                        adc ch,0x1
+022d  80 d6 01                                        adc dh,0x1
+0230  80 d7 01                                        adc bh,0x1
+0233  40 80 d4 01                                     adc spl,0x1
+0237  40 80 d5 01                                     adc bpl,0x1
+023b  40 80 d6 01                                     adc sil,0x1
+023f  40 80 d7 01                                     adc dil,0x1
+0243  1c 81                                           sbb al,0x81
+0245  41 80 d9 81                                     sbb r9b,0x81
+0249  43 80 5c 8c 10 81                               sbb BYTE PTR [r12+r9*4+0x10],0x81
+024f  80 1d 39 00 00 00 81                            sbb BYTE PTR [rip+0x39],0x81        # 0x28f
+0256  66 1d 34 12                                     sbb ax,0x1234
+025a  66 41 81 d9 34 12                               sbb r9w,0x1234
+0260  66 41 83 d9 80                                  sbb r9w,0xff80
+0265  66 43 81 5c 8c 10 34 12                         sbb WORD PTR [r12+r9*4+0x10],0x1234
+026d  66 43 83 5c 8c 10 80                            sbb WORD PTR [r12+r9*4+0x10],0xff80
+0274  66 81 1d 37 00 00 00 34 12                      sbb WORD PTR [rip+0x37],0x1234        # 0x2b4
+027d  66 83 1d 38 00 00 00 80                         sbb WORD PTR [rip+0x38],0xff80        # 0x2bd
+0285  1d 78 56 34 12                                  sbb eax,0x12345678
+028a  41 81 d9 78 56 34 12                            sbb r9d,0x12345678
+0291  41 83 d9 80                                     sbb r9d,0xffffff80
+0295  43 81 5c 8c 10 78 56 34 12                      sbb DWORD PTR [r12+r9*4+0x10],0x12345678
+029e  43 83 5c 8c 10 80                               sbb DWORD PTR [r12+r9*4+0x10],0xffffff80
+02a4  81 1d 36 00 00 00 78 56 34 12                   sbb DWORD PTR [rip+0x36],0x12345678        # 0x2e4
+02ae  83 1d 39 00 00 00 80                            sbb DWORD PTR [rip+0x39],0xffffff80        # 0x2ee
+02b5  48 1d 78 56 34 12                               sbb rax,0x12345678
+02bb  49 81 d9 78 56 34 12                            sbb r9,0x12345678
+02c2  49 83 d9 80                                     sbb r9,0xffffffffffffff80
+02c6  4b 81 5c 8c 10 78 56 34 12                      sbb QWORD PTR [r12+r9*4+0x10],0x12345678
+02cf  4b 83 5c 8c 10 80                               sbb QWORD PTR [r12+r9*4+0x10],0xffffffffffffff80
+02d5  48 81 1d 35 00 00 00 78 56 34 12                sbb QWORD PTR [rip+0x35],0x12345678        # 0x315
+02e0  48 83 1d 38 00 00 00 80                         sbb QWORD PTR [rip+0x38],0xffffffffffffff80        # 0x320
+02e8  80 dc 01                                        sbb ah,0x1
+02eb  80 dd 01                                        sbb ch,0x1
+02ee  80 de 01                                        sbb dh,0x1
+02f1  80 df 01                                        sbb bh,0x1
+02f4  40 80 dc 01                                     sbb spl,0x1
+02f8  40 80 dd 01                                     sbb bpl,0x1
+02fc  40 80 de 01                                     sbb sil,0x1
+0300  40 80 df 01                                     sbb dil,0x1
+0304  24 81                                           and al,0x81
+0306  41 80 e1 81                                     and r9b,0x81
+030a  43 80 64 8c 10 81                               and BYTE PTR [r12+r9*4+0x10],0x81
+0310  80 25 39 00 00 00 81                            and BYTE PTR [rip+0x39],0x81        # 0x350
+0317  66 25 34 12                                     and ax,0x1234
+031b  66 41 81 e1 34 12                               and r9w,0x1234
+0321  66 41 83 e1 80                                  and r9w,0xff80
+0326  66 43 81 64 8c 10 34 12                         and WORD PTR [r12+r9*4+0x10],0x1234
+032e  66 43 83 64 8c 10 80                            and WORD PTR [r12+r9*4+0x10],0xff80
+0335  66 81 25 37 00 00 00 34 12                      and WORD PTR [rip+0x37],0x1234        # 0x375
+033e  66 83 25 38 00 00 00 80                         and WORD PTR [rip+0x38],0xff80        # 0x37e
+0346  25 78 56 34 12                                  and eax,0x12345678
+034b  41 81 e1 78 56 34 12                            and r9d,0x12345678
+0352  41 83 e1 80                                     and r9d,0xffffff80
+0356  43 81 64 8c 10 78 56 34 12                      and DWORD PTR [r12+r9*4+0x10],0x12345678
+035f  43 83 64 8c 10 80                               and DWORD PTR [r12+r9*4+0x10],0xffffff80
+0365  81 25 36 00 00 00 78 56 34 12                   and DWORD PTR [rip+0x36],0x12345678        # 0x3a5
+036f  83 25 39 00 00 00 80                            and DWORD PTR [rip+0x39],0xffffff80        # 0x3af
+0376  48 25 78 56 34 12                               and rax,0x12345678
+037c  49 81 e1 78 56 34 12                            and r9,0x12345678
+0383  49 83 e1 80                                     and r9,0xffffffffffffff80
+0387  4b 81 64 8c 10 78 56 34 12                      and QWORD PTR [r12+r9*4+0x10],0x12345678
+0390  4b 83 64 8c 10 80                               and QWORD PTR [r12+r9*4+0x10],0xffffffffffffff80
+0396  48 81 25 35 00 00 00 78 56 34 12                and QWORD PTR [rip+0x35],0x12345678        # 0x3d6
+03a1  48 83 25 38 00 00 00 80                         and QWORD PTR [rip+0x38],0xffffffffffffff80        # 0x3e1
+03a9  80 e4 01                                        and ah,0x1
+03ac  80 e5 01                                        and ch,0x1
+03af  80 e6 01                                        and dh,0x1
+03b2  80 e7 01                                        and bh,0x1
+03b5  40 80 e4 01                                     and spl,0x1
+03b9  40 80 e5 01                                     and bpl,0x1
+03bd  40 80 e6 01                                     and sil,0x1
+03c1  40 80 e7 01                                     and dil,0x1
+03c5  2c 81                                           sub al,0x81
+03c7  41 80 e9 81                                     sub r9b,0x81
+03cb  43 80 6c 8c 10 81                               sub BYTE PTR [r12+r9*4+0x10],0x81
+03d1  80 2d 39 00 00 00 81                            sub BYTE PTR [rip+0x39],0x81        # 0x411
+03d8  66 2d 34 12                                     sub ax,0x1234
+03dc  66 41 81 e9 34 12                               sub r9w,0x1234
+03e2  66 41 83 e9 80                                  sub r9w,0xff80
+03e7  66 43 81 6c 8c 10 34 12                         sub WORD PTR [r12+r9*4+0x10],0x1234
+03ef  66 43 83 6c 8c 10 80                            sub WORD PTR [r12+r9*4+0x10],0xff80
+03f6  66 81 2d 37 00 00 00 34 12                      sub WORD PTR [rip+0x37],0x1234        # 0x436
+03ff  66 83 2d 38 00 00 00 80                         sub WORD PTR [rip+0x38],0xff80        # 0x43f
+0407  2d 78 56 34 12                                  sub eax,0x12345678
+040c  41 81 e9 78 56 34 12                            sub r9d,0x12345678
+0413  41 83 e9 80                                     sub r9d,0xffffff80
+0417  43 81 6c 8c 10 78 56 34 12                      sub DWORD PTR [r12+r9*4+0x10],0x12345678
+0420  43 83 6c 8c 10 80                               sub DWORD PTR [r12+r9*4+0x10],0xffffff80
+0426  81 2d 36 00 00 00 78 56 34 12                   sub DWORD PTR [rip+0x36],0x12345678        # 0x466
+0430  83 2d 39 00 00 00 80                            sub DWORD PTR [rip+0x39],0xffffff80        # 0x470
+0437  48 2d 78 56 34 12                               sub rax,0x12345678
+043d  49 81 e9 78 56 34 12                            sub r9,0x12345678
+0444  49 83 e9 80                                     sub r9,0xffffffffffffff80
+0448  4b 81 6c 8c 10 78 56 34 12                      sub QWORD PTR [r12+r9*4+0x10],0x12345678
+0451  4b 83 6c 8c 10 80                               sub QWORD PTR [r12+r9*4+0x10],0xffffffffffffff80
+0457  48 81 2d 35 00 00 00 78 56 34 12                sub QWORD PTR [rip+0x35],0x12345678        # 0x497
+0462  48 83 2d 38 00 00 00 80                         sub QWORD PTR [rip+0x38],0xffffffffffffff80        # 0x4a2
+046a  80 ec 01                                        sub ah,0x1
+046d  80 ed 01                                        sub ch,0x1
+0470  80 ee 01                                        sub dh,0x1
+0473  80 ef 01                                        sub bh,0x1
+0476  40 80 ec 01                                     sub spl,0x1
+047a  40 80 ed 01                                     sub bpl,0x1
+047e  40 80 ee 01                                     sub sil,0x1
+0482  40 80 ef 01                                     sub dil,0x1
+0486  34 81                                           xor al,0x81
+0488  41 80 f1 81                                     xor r9b,0x81
+048c  43 80 74 8c 10 81                               xor BYTE PTR [r12+r9*4+0x10],0x81
+0492  80 35 39 00 00 00 81                            xor BYTE PTR [rip+0x39],0x81        # 0x4d2
+0499  66 35 34 12                                     xor ax,0x1234
+049d  66 41 81 f1 34 12                               xor r9w,0x1234
+04a3  66 41 83 f1 80                                  xor r9w,0xff80
+04a8  66 43 81 74 8c 10 34 12                         xor WORD PTR [r12+r9*4+0x10],0x1234
+04b0  66 43 83 74 8c 10 80                            xor WORD PTR [r12+r9*4+0x10],0xff80
+04b7  66 81 35 37 00 00 00 34 12                      xor WORD PTR [rip+0x37],0x1234        # 0x4f7
+04c0  66 83 35 38 00 00 00 80                         xor WORD PTR [rip+0x38],0xff80        # 0x500
+04c8  35 78 56 34 12                                  xor eax,0x12345678
+04cd  41 81 f1 78 56 34 12                            xor r9d,0x12345678
+04d4  41 83 f1 80                                     xor r9d,0xffffff80
+04d8  43 81 74 8c 10 78 56 34 12                      xor DWORD PTR [r12+r9*4+0x10],0x12345678
+04e1  43 83 74 8c 10 80                               xor DWORD PTR [r12+r9*4+0x10],0xffffff80
+04e7  81 35 36 00 00 00 78 56 34 12                   xor DWORD PTR [rip+0x36],0x12345678        # 0x527
+04f1  83 35 39 00 00 00 80                            xor DWORD PTR [rip+0x39],0xffffff80        # 0x531
+04f8  48 35 78 56 34 12                               xor rax,0x12345678
+04fe  49 81 f1 78 56 34 12                            xor r9,0x12345678
+0505  49 83 f1 80                                     xor r9,0xffffffffffffff80
+0509  4b 81 74 8c 10 78 56 34 12                      xor QWORD PTR [r12+r9*4+0x10],0x12345678
+0512  4b 83 74 8c 10 80                               xor QWORD PTR [r12+r9*4+0x10],0xffffffffffffff80
+0518  48 81 35 35 00 00 00 78 56 34 12                xor QWORD PTR [rip+0x35],0x12345678        # 0x558
+0523  48 83 35 38 00 00 00 80                         xor QWORD PTR [rip+0x38],0xffffffffffffff80        # 0x563
+052b  80 f4 01                                        xor ah,0x1
+052e  80 f5 01                                        xor ch,0x1
+0531  80 f6 01                                        xor dh,0x1
+0534  80 f7 01                                        xor bh,0x1
+0537  40 80 f4 01                                     xor spl,0x1
+053b  40 80 f5 01                                     xor bpl,0x1
+053f  40 80 f6 01                                     xor sil,0x1
+0543  40 80 f7 01                                     xor dil,0x1
+0547  3c 81                                           cmp al,0x81
+0549  41 80 f9 81                                     cmp r9b,0x81
+054d  43 80 7c 8c 10 81                               cmp BYTE PTR [r12+r9*4+0x10],0x81
+0553  80 3d 39 00 00 00 81                            cmp BYTE PTR [rip+0x39],0x81        # 0x593
+055a  66 3d 34 12                                     cmp ax,0x1234
+055e  66 41 81 f9 34 12                               cmp r9w,0x1234
+0564  66 41 83 f9 80                                  cmp r9w,0xff80
+0569  66 43 81 7c 8c 10 34 12                         cmp WORD PTR [r12+r9*4+0x10],0x1234
+0571  66 43 83 7c 8c 10 80                            cmp WORD PTR [r12+r9*4+0x10],0xff80
+0578  66 81 3d 37 00 00 00 34 12                      cmp WORD PTR [rip+0x37],0x1234        # 0x5b8
+0581  66 83 3d 38 00 00 00 80                         cmp WORD PTR [rip+0x38],0xff80        # 0x5c1
+0589  3d 78 56 34 12                                  cmp eax,0x12345678
+058e  41 81 f9 78 56 34 12                            cmp r9d,0x12345678
+0595  41 83 f9 80                                     cmp r9d,0xffffff80
+0599  43 81 7c 8c 10 78 56 34 12                      cmp DWORD PTR [r12+r9*4+0x10],0x12345678
+05a2  43 83 7c 8c 10 80                               cmp DWORD PTR [r12+r9*4+0x10],0xffffff80
+05a8  81 3d 36 00 00 00 78 56 34 12                   cmp DWORD PTR [rip+0x36],0x12345678        # 0x5e8
+05b2  83 3d 39 00 00 00 80                            cmp DWORD PTR [rip+0x39],0xffffff80        # 0x5f2
+05b9  48 3d 78 56 34 12                               cmp rax,0x12345678
+05bf  49 81 f9 78 56 34 12                            cmp r9,0x12345678
+05c6  49 83 f9 80                                     cmp r9,0xffffffffffffff80
+05ca  4b 81 7c 8c 10 78 56 34 12                      cmp QWORD PTR [r12+r9*4+0x10],0x12345678
+05d3  4b 83 7c 8c 10 80                               cmp QWORD PTR [r12+r9*4+0x10],0xffffffffffffff80
+05d9  48 81 3d 35 00 00 00 78 56 34 12                cmp QWORD PTR [rip+0x35],0x12345678        # 0x619
+05e4  48 83 3d 38 00 00 00 80                         cmp QWORD PTR [rip+0x38],0xffffffffffffff80        # 0x624
+05ec  80 fc 01                                        cmp ah,0x1
+05ef  80 fd 01                                        cmp ch,0x1
+05f2  80 fe 01                                        cmp dh,0x1
+05f5  80 ff 01                                        cmp bh,0x1
+05f8  40 80 fc 01                                     cmp spl,0x1
+05fc  40 80 fd 01                                     cmp bpl,0x1
+0600  40 80 fe 01                                     cmp sil,0x1
+0604  40 80 ff 01                                     cmp dil,0x1

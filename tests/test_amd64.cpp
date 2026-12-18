@@ -482,6 +482,7 @@ void testIndependentNativeReference() {
 } // namespace
 
 void runAMD64ControlTests();
+void runAMD64ImmediateTests();
 
 int main() {
     const std::array<std::pair<const char*, void (*)()>, 7> tests = {{
@@ -525,6 +526,13 @@ int main() {
         std::cout << "[PASS] AMD64-3 control qualification\n";
     } catch (const std::exception& error) {
         std::cerr << "[FAIL] AMD64-3 control qualification: " << error.what() << '\n';
+        return 1;
+    }
+    try {
+        runAMD64ImmediateTests();
+        std::cout << "[PASS] AMD64-4 immediate qualification\n";
+    } catch (const std::exception& error) {
+        std::cerr << "[FAIL] AMD64-4 immediate qualification: " << error.what() << '\n';
         return 1;
     }
     return 0;
