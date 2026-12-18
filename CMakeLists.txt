@@ -1555,7 +1555,7 @@ add_test(NAME RiscVLinuxTtyRobustnessFixtureContractTests
 # RISCV-32 connects the accepted canonical TTY path to repeated authentic
 # Linux clone/execve/wait4 lifecycles using a separate two-ELF initramfs.
 set(RISCV_LINUX_COMMAND_INPUT_DIR
-    "${GUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT}/inputs"
+    "E:/CodexArtifacts/guideXOS_Hypervisor/phase-riscv32-artifacts/inputs"
     CACHE PATH "Path to the reproducibly generated RISCV-32 command fixture")
 add_executable(test_riscv_linux_command_launcher
     tests/test_riscv_linux_process_lifecycle.cpp
@@ -1589,6 +1589,40 @@ add_executable(test_riscv_linux_command_launcher_observer
     tests/test_riscv_linux_command_launcher_observer.cpp)
 add_test(NAME RiscVLinuxCommandLauncherObserverTests
          COMMAND test_riscv_linux_command_launcher_observer)
+
+# RISCV-33 uses independent per-configuration inputs and evidence.
+set(RISCV_LINUX_FILESYSTEM_INPUT_DIR
+    "${GUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT}/inputs"
+    CACHE PATH "Path to RISCV-33 per-configuration filesystem fixtures")
+add_executable(test_riscv_linux_filesystem_console
+    tests/test_riscv_linux_process_lifecycle.cpp
+    src/riscv/riscv_initramfs_contract.cpp
+    ${RISCV_LINUX_TEST_SOURCES})
+target_compile_definitions(test_riscv_linux_filesystem_console
+    PRIVATE RISCV33_FILESYSTEM_CONSOLE=1 RISCV_LINUX_STARTUP_CONTINUATION=1
+            RISCV_LINUX_CONSOLE_CONTINUATION=1)
+target_link_libraries(test_riscv_linux_filesystem_console PRIVATE bcrypt)
+add_test(NAME RiscVLinuxFilesystemConsoleTests
+         COMMAND test_riscv_linux_filesystem_console
+                 ${RISCV_OPENSBI_FW_BIN_COPY}
+                 ${RISCV_OPENSBI_FW_ELF_COPY}
+                 ${RISCV_LINUX_IMAGE_PATH}
+                 ${RISCV_LINUX_MANIFEST_COPY}
+                 ${RISCV_LINUX_CONFIG_PATH}
+                 ${RISCV_LINUX_VMLINUX_PATH}
+                 ${RISCV_LINUX_FILESYSTEM_INPUT_DIR}/$<CONFIG>/initramfs.cpio
+                 ${RISCV_LINUX_FILESYSTEM_INPUT_DIR}/$<CONFIG>/init.elf
+                 ${RISCV_LINUX_FILESYSTEM_INPUT_DIR}/$<CONFIG>/platform-initramfs.dtb
+                 "${GUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT}/RISCV33/$<CONFIG>")
+add_test(NAME RiscVLinuxFilesystemFixtureContractTests
+         COMMAND Python3::Interpreter -B
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/riscv_linux_filesystem_console/test_fixture_contract.py
+                 ${RISCV_LINUX_FILESYSTEM_INPUT_DIR}/$<CONFIG>
+                 "${GUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT}/temporary/fixture-contract-$<CONFIG>")
+add_executable(test_riscv_linux_filesystem_observer
+    tests/test_riscv_linux_filesystem_observer.cpp)
+add_test(NAME RiscVLinuxFilesystemObserverTests
+         COMMAND test_riscv_linux_filesystem_observer)
 
 foreach(riscv18_target IN ITEMS test_riscv_linux_image_loader
                                 test_riscv_linux_image_entry

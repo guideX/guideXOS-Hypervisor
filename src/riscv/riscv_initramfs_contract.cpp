@@ -327,6 +327,14 @@ bool ValidateRequiredEntries(const ParsedArchive& parsed, std::string& detail) {
     static constexpr std::array<std::string_view, 8> execveNames{
         ".", "bin", "dev", "dev/console", "dev/ttyS0", "init",
         "bin/child", "TRAILER!!!"};
+    static constexpr std::array<std::string_view, 11> filesystemNames{
+        ".", "bin", "dev", "dev/console", "dev/ttyS0", "etc", "init",
+        "bin/child", "etc/motd", "etc/empty", "TRAILER!!!"};
+    const bool filesystemLayout = parsed.entries.size() == filesystemNames.size() &&
+        std::equal(filesystemNames.begin(), filesystemNames.end(), parsed.entries.begin(),
+            [](std::string_view name, const RiscvNewcEntry& entry) {
+                return name == entry.name;
+            });
     const bool processLayout = parsed.entries.size() == processNames.size() &&
         std::equal(processNames.begin(), processNames.end(), parsed.entries.begin(),
             [](std::string_view name, const RiscvNewcEntry& entry) {
@@ -337,7 +345,7 @@ bool ValidateRequiredEntries(const ParsedArchive& parsed, std::string& detail) {
             [](std::string_view name, const RiscvNewcEntry& entry) {
                 return name == entry.name;
             });
-    if (!processLayout && !execveLayout) {
+    if (!processLayout && !execveLayout && !filesystemLayout) {
         detail = "initramfs paths must match the accepted minimal process or two-executable layout";
         return false;
     }
@@ -349,10 +357,10 @@ bool ValidateRequiredEntries(const ParsedArchive& parsed, std::string& detail) {
         }
     }
     const auto& root = parsed.entries[0];
-    const size_t devIndex = execveLayout ? 2U : 1U;
+    const size_t devIndex = (execveLayout || filesystemLayout) ? 2U : 1U;
     const size_t consoleIndex = devIndex + 1U;
     const size_t serialIndex = devIndex + 2U;
-    const size_t initIndex = devIndex + 3U;
+    const size_t initIndex = devIndex + (filesystemLayout ? 4U : 3U);
     const size_t childIndex = initIndex + 1U;
     const size_t trailerIndex = parsed.entries.size() - 1U;
     const auto& dev = parsed.entries[devIndex];
@@ -374,13 +382,27 @@ bool ValidateRequiredEntries(const ParsedArchive& parsed, std::string& detail) {
         detail = "initramfs file type, mode, link count, or console/serial device metadata is invalid";
         return false;
     }
-    if (execveLayout) {
+    if (execveLayout || filesystemLayout) {
         const auto& bin = parsed.entries[1];
         const auto& child = parsed.entries[childIndex];
         if (bin.mode != (kModeDirectory | 0755U) || bin.links != 2 || !bin.data.empty() ||
             child.mode != (kModeRegular | 0755U) || child.links != 1 ||
             child.data.empty() || child.rdevMajor != 0 || child.rdevMinor != 0) {
             detail = "two-executable initramfs requires /bin and executable static /bin/child";
+            return false;
+        }
+    }
+    if (filesystemLayout) {
+        const auto& etc = parsed.entries[5];
+        const auto& motd = parsed.entries[8];
+        const auto& empty = parsed.entries[9];
+        if (etc.mode != (kModeDirectory | 0755U) || etc.links != 2 ||
+            !etc.data.empty() || etc.rdevMajor || etc.rdevMinor ||
+            motd.mode != (kModeRegular | 0644U) || motd.links != 1 ||
+            motd.data.empty() || motd.data.size() > 56 || motd.rdevMajor || motd.rdevMinor ||
+            empty.mode != (kModeRegular | 0644U) || empty.links != 1 ||
+            !empty.data.empty() || empty.rdevMajor || empty.rdevMinor) {
+            detail = "filesystem fixture has invalid /etc or file metadata";
             return false;
         }
     }

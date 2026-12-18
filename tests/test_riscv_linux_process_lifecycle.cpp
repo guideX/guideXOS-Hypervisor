@@ -1,3 +1,8 @@
+// RISCV-33 shares the qualified launcher observer and adds filesystem evidence.
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+#define RISCV32_COMMAND_LAUNCHER 1
+#include "riscv_linux_filesystem_observer.h"
+#endif
 #define main riscvPhase25ImageEntryMain
 #include "test_riscv_linux_image_entry.cpp"
 #undef main
@@ -18,14 +23,38 @@ namespace {
 
 constexpr uint64_t kInitramfsAddress = 0x81400000ULL;
 #if defined(RISCV32_COMMAND_LAUNCHER)
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+constexpr uint64_t kRetirementCeiling = 130000000ULL;
+#else
 constexpr uint64_t kRetirementCeiling = 125000000ULL;
+#endif
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
 constexpr uint64_t kStepCeiling = 140000000ULL;
+#else
+constexpr uint64_t kStepCeiling = 140000000ULL;
+#endif
 constexpr uint64_t kChildExitCode = 42;
 constexpr uint64_t kSecondChildExitCode = 42;
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+constexpr char kPhaseName[] = "RISCV-33";
+#else
 constexpr char kPhaseName[] = "RISCV-32";
+#endif
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+constexpr char kArtifactPrefix[] = "riscv33-";
+#else
 constexpr char kArtifactPrefix[] = "riscv32-";
+#endif
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+constexpr char kParentMarker[] = "guideXOS RISCV-33: launcher ready\n";
+#else
 constexpr char kParentMarker[] = "guideXOS RISCV-32: launcher ready\n";
+#endif
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+constexpr char kPreExecMarker[] = "guideXOS RISCV-33: child before exec\n";
+#else
 constexpr char kPreExecMarker[] = "guideXOS RISCV-32: child before exec\n";
+#endif
 constexpr char kExecMarker[] = "guideXOS RISCV-29: first child ELF executed\n";
 constexpr char kParentSuccessMarker[] = "child exited: 42\n";
 constexpr char kExecPath[] = "/bin/child";
@@ -349,6 +378,40 @@ struct CommandRxEvent {
     uint64_t receiveMmioSequence = 0;
 };
 
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+constexpr size_t kCommandReads = 10;
+constexpr size_t kCommandBytes = 130;
+std::vector<CommandInputPlan> MakeCommandInputPlan() {
+    return {
+        {"help", "help\n", 0, SIZE_MAX},
+        {"partial-run", "run\n", 1, 3},
+        {"ls", "ls /bin\n", 2, SIZE_MAX},
+        {"partial-cat", "cat /etc/motd\n", 3, 3},
+        {"unknown", "unknown\n", 4, SIZE_MAX},
+        {"second-run", "run\n", 5, SIZE_MAX},
+        {"reopen-cat", "cat /etc/motd\n", 6, SIZE_MAX},
+        {"overlong", std::string("run") + std::string(61, 'x') + "run\n", 7, SIZE_MAX},
+        {"quit", "quit\n", 9, SIZE_MAX},
+    };
+}
+std::vector<CommandReadExpectation> MakeCommandReadExpectations() {
+    const std::string overlong = std::string("run") + std::string(61, 'x') + "run\n";
+    return {
+        {"help", "help\n", "help\nls /bin\ncat /etc/motd\nrun\nquit\n", "riscv32_command_ping", 0, 0},
+        {"partial-run", "run\n", "child exited: 42\n", "riscv32_command_run", 1, 1},
+        {"ls", "ls /bin\n", "child\n", "riscv33_command_ls", 0, 2},
+        {"partial-cat", "cat /etc/motd\n", "guideXOS RISC-V Linux filesystem ready\n", "riscv33_command_cat", 0, 3},
+        {"unknown", "unknown\n", "unknown command\n", "riscv32_command_unknown", 0, 4},
+        {"second-run", "run\n", "child exited: 42\n", "riscv32_command_run", 2, 5},
+        {"reopen-cat", "cat /etc/motd\n", "guideXOS RISC-V Linux filesystem ready\n", "riscv33_command_cat", 0, 6},
+        {"overlong-prefix", overlong.substr(0, 64), "", "", 0, 7},
+        {"overlong-suffix", overlong.substr(64), "unknown command\n", "riscv32_command_unknown", 0, 7},
+        {"quit", "quit\n", "quit acknowledged\n", "riscv32_command_quit", 0, 8},
+    };
+}
+#else
+constexpr size_t kCommandReads = 7;
+constexpr size_t kCommandBytes = 97;
 std::vector<CommandInputPlan> MakeCommandInputPlan() {
     return {
         {"ping", "ping\n", 0, SIZE_MAX},
@@ -374,6 +437,7 @@ std::vector<CommandReadExpectation> MakeCommandReadExpectations() {
         {"quit", "quit\n", "quit acknowledged\n", "riscv32_command_quit", 0, 5},
     };
 }
+#endif
 #endif
 
 struct PrehistoryEvent {
@@ -1216,6 +1280,9 @@ std::string RunProcessLifecycle(int argc, char** argv) {
     const uint64_t noChildWaitEcallPc = userSymbols.at("riscv32_nochild_wait_ecall");
     const uint64_t readEcallPc = userSymbols.at("riscv32_read_ecall");
     const uint64_t readResumePc = userSymbols.at("riscv32_read_resume");
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+    const uint64_t fileSentinelVa = userSymbols.at("file_buffer_sentinel");
+#endif
     const uint64_t readBufferVa = userSymbols.at("command_buffer");
     const uint64_t readBufferSentinelVa = userSymbols.at("command_buffer_sentinel");
 #elif defined(RISCV29_REPEAT)
@@ -1284,6 +1351,15 @@ std::string RunProcessLifecycle(int argc, char** argv) {
 #if defined(RISCV32_COMMAND_LAUNCHER)
     const std::vector<CommandInputPlan> r32InputPlan = MakeCommandInputPlan();
     std::vector<CommandReadExpectation> r32ReadEvents = MakeCommandReadExpectations();
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+    const auto expectedMotdEntry = std::find_if(archivePlan.plan.entries.begin(),
+        archivePlan.plan.entries.end(), [](const RiscvNewcEntry& e) { return e.name == "etc/motd"; });
+    if (expectedMotdEntry != archivePlan.plan.entries.end()) {
+        const std::string content(expectedMotdEntry->data.begin(), expectedMotdEntry->data.end());
+        r32ReadEvents[3].expectedResponse = content;
+        r32ReadEvents[6].expectedResponse = content;
+    }
+#endif
     std::vector<CommandRxEvent> r32RxEvents;
     size_t r32ReadCallsStarted = 0;
     size_t r32ReadCallsReturned = 0;
@@ -1311,6 +1387,11 @@ std::string RunProcessLifecycle(int argc, char** argv) {
     bool r32CurrentReadDispatchObserved = false;
     bool r32CurrentNttyReadObserved = false;
     bool r32CurrentScheduleObserved = false;
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+    bool r33PartialCatWait = false;
+    bool r33PartialCatSafe = false;
+    std::vector<riscv33_test::FsEvent> fsEvents;
+#endif
     bool r32PartialPrefixWaitObserved = false;
     bool r32PartialPrefixUnprocessed = false;
     bool r32NoChildBeforeCompleteRun = true;
@@ -2138,7 +2219,12 @@ std::string RunProcessLifecycle(int argc, char** argv) {
             const bool released = plan.releaseAfterReadReturns <= r32ReadCallsReturned;
             const bool waitingForPartialLf = plan.pauseAfterBytes != SIZE_MAX &&
                 r32BatchByteIndex >= plan.pauseAfterBytes &&
-                !r32PartialPrefixWaitObserved;
+                !
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+                (r32NextInputBatch == 3 ? r33PartialCatWait : r32PartialPrefixWaitObserved);
+#else
+                r32PartialPrefixWaitObserved;
+#endif
             if (correctReadActive && released && !waitingForPartialLf &&
                 r32BatchByteIndex < plan.bytes.size() && r32RxEvents.size() < 256) {
                 CommandRxEvent event;
@@ -2342,6 +2428,34 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                     call.returnValue = cpu.readGR(10);
                     call.returnedTaskPointer = returningTask;
                     call.returnedToUser = true;
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+                    if (returningTask == parentTaskPointer &&
+                        (call.number == 56 || call.number == 57 || call.number == 61 ||
+                         (call.number == 63 && call.ecallPc != readEcallPc))) {
+                        riscv33_test::FsEvent event;
+                        event.number = call.number;
+                        event.pc = call.ecallPc;
+                        event.retired = retired;
+                        event.command = r32ReadCallsReturned == 0 ? SIZE_MAX : r32ReadCallsReturned - 1;
+                        event.args = call.args;
+                        event.result = static_cast<int64_t>(call.returnValue);
+                        event.path = call.path;
+                        if ((call.number == 61 || call.number == 63) && event.result > 0 &&
+                            static_cast<uint64_t>(event.result) <= call.args[2] && event.result <= 256) {
+                            std::vector<uint8_t> bytes;
+                            event.readable = ReadUserBytes(cpu, call.args[1],
+                                static_cast<size_t>(event.result), bytes);
+                            if (event.readable) event.bytes.assign(bytes.begin(), bytes.end());
+                        }
+                        if (call.number == 63) {
+                            std::vector<uint8_t> sentinel;
+                            event.sentinelOk = ReadUserBytes(cpu, fileSentinelVa, 16, sentinel) &&
+                                std::all_of(sentinel.begin(), sentinel.end(),
+                                            [](uint8_t byte) { return byte == 0; });
+                        }
+                        if (fsEvents.size() < 128) fsEvents.push_back(std::move(event));
+                    }
+#endif
 #if defined(RISCV32_COMMAND_LAUNCHER)
                     if (call.number == 260 && call.taskPointer == parentTaskPointer &&
                         call.args[0] > 0 && call.returnValue == call.args[0] &&
@@ -2400,7 +2514,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                     }
 #endif
 #if defined(RISCV32_COMMAND_LAUNCHER)
-                    if (call.number == 63 && returningTask == parentTaskPointer &&
+                    if (call.number == 63 && call.ecallPc == readEcallPc && returningTask == parentTaskPointer &&
                         r32ActiveReadEvent < r32ReadEvents.size()) {
                         auto& readEvent = r32ReadEvents[r32ActiveReadEvent];
                         readEvent.returnPc = call.returnPc;
@@ -2474,7 +2588,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                 if (call.number == 64) call.outputBytes = call.args[2];
                 const size_t index = syscalls.size();
 #if defined(RISCV32_COMMAND_LAUNCHER)
-                if (call.number == 63 && taskPointer == parentTaskPointer &&
+                if (call.number == 63 && step.pc == readEcallPc && taskPointer == parentTaskPointer &&
                     r32ReadCallsStarted < r32ReadEvents.size()) {
                     r32ActiveReadEvent = r32ReadCallsStarted++;
                     auto& readEvent = r32ReadEvents[r32ActiveReadEvent];
@@ -2609,6 +2723,14 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                 readEvent.wfiObserved = true;
                 r32WaitingForRead = true;
                 const auto& plan = r32InputPlan[readEvent.inputBatch];
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+                if (readEvent.inputBatch == 3 && plan.pauseAfterBytes == 3 &&
+                    r32BatchByteIndex == 3 && r32InFlightRxEvent == SIZE_MAX &&
+                    !readEvent.parserObserved && r32ReadCallsReturned == 3) {
+                    r33PartialCatWait = true;
+                    r33PartialCatSafe = r32CloneCallCount == 1;
+                }
+#endif
                 if (readEvent.inputBatch == 1 && plan.pauseAfterBytes == 3 &&
                     r32BatchByteIndex == 3 && r32InFlightRxEvent == SIZE_MAX &&
                     !readEvent.parserObserved && r32ReadCallsReturned == 1) {
@@ -2787,6 +2909,23 @@ std::string RunProcessLifecycle(int argc, char** argv) {
             frontierPrivilege = cpu.privilege();
             break;
         }
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+        // Independent limits keep a stalled observer or guest from consuming
+        // the entire retirement and evidence budget.
+        if (retiredByPrivilege[0] > 100000 || retiredByPrivilege[1] > 125000000 ||
+            retiredByPrivilege[2] > 8000000 || supervisorHandlerInstructions > 30000000 ||
+            r32SchedulerEntries > 100000 || r32TimerInterrupts > 10000 ||
+            r32SupervisorExternalIrqs > 10000 ||
+            accounting.counters().machineTimerInterrupts > 10000 ||
+            r32RxEvents.size() >= 256 || console.size() > 32768 ||
+            syscalls.size() >= 4096 || fsEvents.size() >= 128 || r32PlicEvents > 4096) {
+            frontier = "filesystem_harness_safety_boundary";
+            frontierDetail = "a privilege, interrupt, scheduler, or evidence budget was exceeded";
+            frontierPc = cpu.getPC();
+            frontierPrivilege = cpu.privilege();
+            break;
+        }
+#endif
 
         if (lifecycleEvidenceChanged) {
         lifecycleEvidenceChanged = false;
@@ -2885,16 +3024,16 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                 r32PartialPrefixUnprocessed && r32FirstStatusBranchObserved &&
                 r32SecondStatusBranchObserved && secondStatusReady &&
                 secondChildExited && noChildChecks == 2;
-            const bool commandInputValid = r32ReadCallsStarted == 7 &&
-                r32ReadCallsReturned == 7 && r32ReadEcallCount == 7 &&
-                returnedReadsValid && consumedRx && r32RxAccepted == 97 &&
+            const bool commandInputValid = r32ReadCallsStarted == kCommandReads &&
+                r32ReadCallsReturned == kCommandReads && r32ReadEcallCount == kCommandReads &&
+                returnedReadsValid && consumedRx && r32RxAccepted == kCommandBytes &&
                 r32RxRejected == 0 && r32RxRegisterReads >= r32RxAccepted &&
                 r32PlicClaims > 0 && r32PlicClaims == r32PlicCompletions &&
                 r32SupervisorExternalIrqs > 0 && r32TimerInterrupts > 0 &&
                 r32SchedulerEntries > 0 && r32PlicEvents <= 4096;
-            const bool guestTranscriptComplete = r32ReadCallsStarted == 7 &&
-                r32ReadCallsReturned == 7 && r32RxEvents.size() == 97 &&
-                r32RxAccepted == 97 && r32RxRejected == 0 && consumedRx &&
+            const bool guestTranscriptComplete = r32ReadCallsStarted == kCommandReads &&
+                r32ReadCallsReturned == kCommandReads && r32RxEvents.size() == kCommandBytes &&
+                r32RxAccepted == kCommandBytes && r32RxRejected == 0 && consumedRx &&
                 r32CloneCallCount == 2 && secondStatusReady && secondChildExited &&
                 r32QuitAcknowledged && r32ParentAliveAfterQuit &&
                 hasReturned(124, 1, 0);
@@ -3884,7 +4023,16 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                 call.userBuffer == kParentSuccessMarker && call.returnedToUser &&
                 call.outputObserved && call.uartProvenanceValid;
         });
-    const bool readEventsValid = r32ReadEvents.size() == 7 &&
+    const bool readEventsValid =
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+        r32ReadEvents.size() == kCommandReads &&
+        r32ReadEvents[0].parserObserved && r32ReadEvents[1].parserObserved &&
+        r32ReadEvents[2].parserObserved && r32ReadEvents[3].parserObserved &&
+        r32ReadEvents[4].parserObserved && r32ReadEvents[5].parserObserved &&
+        r32ReadEvents[6].parserObserved && !r32ReadEvents[7].parserObserved &&
+        r32ReadEvents[8].parserObserved && r32ReadEvents[9].parserObserved &&
+#else
+        r32ReadEvents.size() == 7 &&
         r32ReadEvents[0].parserObserved && r32ReadEvents[1].parserObserved &&
         r32ReadEvents[2].parserObserved && !r32ReadEvents[3].parserObserved &&
         r32ReadEvents[4].parserObserved && r32ReadEvents[5].parserObserved &&
@@ -3894,6 +4042,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         r32ReadEvents[3].cloneSyscallIndex == UINT64_MAX &&
         r32ReadEvents[4].cloneSyscallIndex == UINT64_MAX &&
         r32ReadEvents[6].cloneSyscallIndex == UINT64_MAX &&
+#endif
         std::all_of(r32ReadEvents.begin(), r32ReadEvents.end(),
             [](const CommandReadExpectation& event) {
                 return event.bufferExact && event.sentinelUnchanged &&
@@ -3925,7 +4074,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                 call.outputObserved && call.uartProvenanceValid &&
                 statusValidatedBeforeWrite;
         });
-    const bool consumedRx = r32RxEvents.size() == 97 &&
+    const bool consumedRx = r32RxEvents.size() == kCommandBytes &&
         std::all_of(r32RxEvents.begin(), r32RxEvents.end(),
             [](const CommandRxEvent& event) {
                 return event.accepted && event.receiverConsumed &&
@@ -3937,9 +4086,9 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                 call.args[0] == UINT64_MAX && call.args[2] == 1 &&
                 call.returnedToUser && call.returnValue == UINT64_MAX - 9U;
         });
-    const bool serialControlValid = r32ReadCallsStarted == 7 &&
-        r32ReadCallsReturned == 7 && r32ReadEcallCount == 7 && consumedRx &&
-        r32RxAccepted == 97 && r32RxRejected == 0 && r32RxRegisterReads >= 97 &&
+    const bool serialControlValid = r32ReadCallsStarted == kCommandReads &&
+        r32ReadCallsReturned == kCommandReads && r32ReadEcallCount == kCommandReads && consumedRx &&
+        r32RxAccepted == kCommandBytes && r32RxRejected == 0 && r32RxRegisterReads >= kCommandBytes &&
         r32PlicClaims > 0 && r32PlicClaims == r32PlicCompletions &&
         r32SupervisorExternalIrqs > 0 && r32TimerInterrupts > 0 &&
         r32SchedulerEntries > 0 && r32NttyReceiveCalls > 0 &&
@@ -3983,7 +4132,19 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         secondChildFinalEvidence.userInstructionsAfterExit == 0 &&
         r32QuitAcknowledged && r32ParentAliveAfterQuit && observerEventCapsValid;
 #endif
-    const bool fullProof = frontier == "process_lifecycle_complete" &&
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+    const auto motdEntry = std::find_if(archivePlan.plan.entries.begin(),
+        archivePlan.plan.entries.end(), [](const RiscvNewcEntry& e) { return e.name == "etc/motd"; });
+    const std::string expectedMotd = motdEntry == archivePlan.plan.entries.end() ? "" :
+        std::string(motdEntry->data.begin(), motdEntry->data.end());
+    const bool filesystemProof = riscv33_test::ValidateFilesystem(fsEvents, expectedMotd) &&
+        r33PartialCatWait && r33PartialCatSafe;
+#endif
+    const bool fullProof =
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+        filesystemProof &&
+#endif
+        frontier == "process_lifecycle_complete" &&
         firmwareRun.handoff && initramfsUnpacked && linuxInitrdReservationObserved &&
         parentFirstInstructionValid && cloneArgsValid && taskIdentitiesValid &&
         taskRetirementValid && cloneKernelPathValid && cowValueSemantics &&
@@ -4676,6 +4837,10 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         << ",\n  \"syscallLifetimeCeiling\":" << kSyscallLifetimeCeiling
         << ",\n  \"fullProof\":" << (fullProof ? "true" : "false") << "\n}\n";
     WriteText(ArtifactPath(artifactDir, "linux-run-summary.json"), summary.str());
+#if defined(RISCV33_FILESYSTEM_CONSOLE)
+    WriteText(ArtifactPath(artifactDir, "filesystem-evidence.json"),
+              riscv33_test::FilesystemJson(fsEvents, filesystemProof));
+#endif
 
 #if defined(RISCV28_EXECVE) || defined(RISCV29_REPEAT) || defined(RISCV32_COMMAND_LAUNCHER)
     const TaskEvidence* postExecEvidence = tasks.contains(childTaskPointer)
