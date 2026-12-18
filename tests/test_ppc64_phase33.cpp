@@ -1378,6 +1378,21 @@ struct AuthenticReplay {
     std::vector<std::array<uint64_t, 32>> phase54MullwPrecedingGprs;
     std::vector<std::string> phase54MullwFollowingInstructions;
     std::vector<PPC64RegisterView> phase54MullwFollowingStates;
+    bool phase55MfcrFetched = false;
+    bool phase55MfcrRetired = false;
+    uint64_t phase55MfcrTotalBefore = 0;
+    uint64_t phase55CyclesBefore = 0, phase55CyclesAfter = 0;
+    uint64_t phase55TimeBefore = 0, phase55TimeAfter = 0;
+    uint64_t phase55RamBefore = 0, phase55RamAfter = 0;
+    uint16_t phase55LPID = 0;
+    uint32_t phase55Word = 0;
+    bool phase55EntrySeen = false;
+    PPC64RegisterView phase55Entry{};
+    std::vector<std::string> phase55StopPreceding;
+    PPC64RegisterView phase55Before{}, phase55After{};
+    PPC64VirtualInterruptSnapshot phase55InterruptBefore{}, phase55InterruptAfter{};
+    std::vector<std::string> phase55Preceding, phase55Following;
+    std::vector<PPC64RegisterView> phase55FollowingStates;
     std::string extshDecode;
     std::string extshTraceLine;
     std::vector<std::string> extshPrecedingInstructions;
@@ -1416,7 +1431,8 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
                                  bool retireMMCR2 = false,
                                  bool retireSRADI = false,
                                  bool retireExtsh = false,
-                                 uint64_t phase51ExtraContinuationBudget = 0) {
+                                 uint64_t phase51ExtraContinuationBudget = 0,
+                                 bool retireMfcr = false) {
     AuthenticReplay result;
     VirtualMachine vm(static_cast<size_t>(kLinuxRamSize), 1, "PPC64",
                       platformConfig());
@@ -1608,6 +1624,7 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
                                                kLinuxBudget};
     std::deque<std::string> lastInstructions;
     std::deque<std::array<uint64_t, 32>> lastGprs;
+    std::deque<std::pair<uint32_t, uint32_t>> lastConditions;
     bool stopped = false;
     std::vector<uint64_t> activeStageBudgets(stageBudgets.begin(),
                                              stageBudgets.end());
@@ -2536,6 +2553,49 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
                 result.phase53DivwInterruptBefore =
                     vm.getPPC64InterruptSnapshot();
             }
+            if (retireMfcr && !result.phase55MfcrFetched &&
+                before.nip == 0xC000000000721C58ULL) {
+                result.phase55EntrySeen = true;
+                result.phase55Entry = before;
+            }
+            if (following.kind == DecodedKind::MFCR &&
+                before.nip == 0xC000000000721C68ULL &&
+                !result.phase55MfcrFetched) {
+                if (!retireMfcr) {
+                    // Preserve the accepted Phase 54 boundary for historical tests.
+                    result.stopClass = "continuation-budget";
+                    result.stopNip = before.nip;
+                    result.stopWord = following.raw;
+                    result.stopDisassembly = next.disassembly;
+                    result.stopLPID = cpu->getActiveLPID();
+                    const auto tr = PPC64PartitionMMU::translateGuestReal(
+                        vm.getMemory(), *partition, before.nip & kGuestRealMask,
+                        PPC64TranslationAccess::FETCH);
+                    result.stopFetchTranslated = tr.success;
+                    result.stopFetchExecuteAllowed = tr.executeAllowed;
+                    result.stopBackingAddress = tr.hostBackingAddress;
+                    stopped = true;
+                    break;
+                }
+                result.phase55MfcrFetched = true;
+                result.phase55Word = following.raw;
+                result.phase55Before = before;
+                result.phase55MfcrTotalBefore = result.prefixRetired + result.continuationRetired;
+                result.phase55LPID = cpu->getActiveLPID();
+                result.phase55CyclesBefore = vm.getCyclesExecuted();
+                result.phase55TimeBefore = vm.getPPC64Timebase();
+                result.phase55RamBefore = fingerprintRam(*memory);
+                result.phase55InterruptBefore = vm.getPPC64InterruptSnapshot();
+                for (size_t i = 0; i < lastInstructions.size(); ++i) {
+                    std::ostringstream context;
+                    context << lastInstructions[i] << " CR_before=" << wordHex(lastConditions[i].first)
+                        << " XER_before=" << wordHex(lastConditions[i].second) << " GPR_before=";
+                    for (unsigned r = 0; r < 32; ++r)
+                        context << "r" << r << "=" << hex(lastGprs[i][r])
+                            << (r == 31 ? "" : ",");
+                    result.phase55Preceding.push_back(context.str());
+                }
+            }
             const bool phase54MullwInstruction =
                 before.nip == 0xC000000001F21F98ULL &&
                 following.kind == DecodedKind::MULLW &&
@@ -2582,6 +2642,28 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
             }
             const bool retired = vm.step();
             const PPC64RegisterView after = vm.getPPC64RegisterView();
+            if (result.phase55MfcrFetched && !result.phase55MfcrRetired &&
+                before.nip == 0xC000000000721C68ULL) {
+                result.phase55After = after;
+                result.phase55MfcrRetired = retired && after.nip == before.nip + 4U;
+                result.phase55CyclesAfter = vm.getCyclesExecuted();
+                result.phase55TimeAfter = vm.getPPC64Timebase();
+                result.phase55RamAfter = fingerprintRam(*memory);
+                result.phase55InterruptAfter = vm.getPPC64InterruptSnapshot();
+            } else if (result.phase55MfcrRetired && result.phase55Following.size() < 32U) {
+                std::ostringstream context;
+                context << "nip=" << hex(before.nip) << " raw=" << wordHex(following.raw)
+                    << " instruction=" << next.disassembly << " next=" << hex(after.nip)
+                    << " CR_before=0x" << std::hex << before.cr << " CR_after=0x"
+                    << after.cr << " XER_before=0x" << before.xer << " XER_after=0x"
+                    << after.xer << std::dec << " R11_before=" << hex(before.gpr[11])
+                    << " R11_after=" << hex(after.gpr[11]) << " GPR_before=";
+                for (unsigned reg = 0; reg < 32U; ++reg)
+                    context << "r" << reg << "=" << hex(before.gpr[reg])
+                        << (reg == 31U ? "" : ",");
+                result.phase55Following.push_back(context.str());
+                result.phase55FollowingStates.push_back(before);
+            }
             if (result.phase54MullwRetired &&
                 result.phase54MullwFollowingInstructions.size() < 16U) {
                 std::ostringstream context;
@@ -3223,6 +3305,8 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
             }
             if (lastInstructions.size() == 64U) lastInstructions.pop_front();
             if (lastGprs.size() == 64U) lastGprs.pop_front();
+            if (lastConditions.size() == 64U) lastConditions.pop_front();
+            lastConditions.emplace_back(before.cr, before.xer);
             lastInstructions.push_back(line.str());
             std::array<uint64_t, 32> gprSnapshot{};
             std::copy_n(before.gpr, gprSnapshot.size(), gprSnapshot.begin());
@@ -3237,6 +3321,17 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
               << hex(cpu->getNIP()) << " retired="
               << result.continuationRetired << " sprg1="
               << hex(cpu->getSPRG1()) << "\n";
+    }
+    if (retireMfcr) {
+        for (size_t i = 0; i < lastInstructions.size(); ++i) {
+            std::ostringstream context;
+            context << lastInstructions[i] << " CR_before=" << wordHex(lastConditions[i].first)
+                << " XER_before=" << wordHex(lastConditions[i].second) << " GPR_before=";
+            for (unsigned r = 0; r < 32; ++r)
+                context << "r" << r << "=" << hex(lastGprs[i][r])
+                    << (r == 31 ? "" : ",");
+            result.phase55StopPreceding.push_back(context.str());
+        }
     }
     result.final = vm.getPPC64RegisterView();
     result.finalInterrupts = vm.getPPC64InterruptSnapshot();

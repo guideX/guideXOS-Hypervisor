@@ -1058,6 +1058,10 @@ bool PPC64ISAPlugin::isUnimplementedValid(const DecodedInstruction& instr) {
     uint32_t word = instr.raw;
     uint8_t opcode = static_cast<uint8_t>((word >> 26) & 0x3F);
     uint16_t combined = static_cast<uint16_t>((word >> 1) & 0x3FFU);
+    if (opcode == OPCODE_XO && combined == XO_MFCR) {
+        // MFOCRF is a valid, deliberately unimplemented XFX form.
+        return ((word >> 20) & 1U) != 0U;
+    }
     if (opcode == OPCODE_XO && combined == XO_MTOCRF) {
         // MTCRF (L=0) is a valid instruction outside this phase's scope. Keep
         // it terminal as an unimplemented valid form, while malformed XFX
@@ -1837,6 +1841,15 @@ DecodedInstruction PPC64ISAPlugin::decodeWord(uint32_t word) {
                     (((word >> 1) & 1U) << 5U));
                 instr.oe = false;
                 instr.supported = true;
+            } else if (combined == XO_MFCR) {
+                // XFX bit 11 distinguishes MFCR from MFOCRF. The slash
+                // fields are nonoperands and are ignored by this profile.
+                instr.l = ((word >> 20) & 1U) != 0U;
+                instr.fxm = static_cast<uint8_t>((word >> 12) & 0xFFU);
+                instr.kind = instr.l ? DecodedKind::UNSUPPORTED : DecodedKind::MFCR;
+                instr.supported = !instr.l;
+                instr.oe = false;
+                instr.rc = false;
             } else if (combined == XO_MTOCRF) {
                 // XFX bit 11 is reserved; bit 20 is L. L=0 is MTCRF and is
                 // deliberately left unsupported, while L=1 is the distinct
@@ -2248,6 +2261,9 @@ std::string PPC64ISAPlugin::disassembleDecoded(const DecodedInstruction& instr, 
             out << "subfic r" << static_cast<int>(instr.rt)
                 << ",r" << static_cast<int>(instr.ra)
                 << "," << instr.simm;
+            break;
+        case DecodedKind::MFCR:
+            out << "mfcr r" << static_cast<unsigned>(instr.rt);
             break;
         case DecodedKind::MTOCRF:
             out << "mtocrf 0x" << std::hex << std::setw(2)
@@ -4161,6 +4177,12 @@ ISAExecutionResult PPC64ISAPlugin::executeDecoded(IMemory& memory,
             state_.gpr[instr.rt] = result;
             setXERCA(state_, is64BitMode ? carry64 : carry32);
             setXERCA32(state_, carry32);
+            state_.nip = cia + INSN_WIDTH;
+            return ISAExecutionResult::CONTINUE;
+        }
+        case DecodedKind::MFCR: {
+            // CR is already packed in architectural field order.
+            state_.gpr[instr.rt] = static_cast<uint64_t>(state_.cr);
             state_.nip = cia + INSN_WIDTH;
             return ISAExecutionResult::CONTINUE;
         }

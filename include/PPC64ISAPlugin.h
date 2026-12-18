@@ -339,6 +339,7 @@ constexpr uint16_t XO_SRADI = 413; // XS-form arithmetic shift right doubleword 
 // X-form/XFX 10-bit combined extended opcode ((word >> 1) & 0x3FF).
 constexpr uint16_t XO_MFSPR = 339;
 constexpr uint16_t XO_MTSPR = 467;
+constexpr uint16_t XO_MFCR = 19;
 constexpr uint16_t XO_MTOCRF = 144;
 constexpr uint16_t XO_BCLR = 16;
 constexpr uint16_t XO_BCCTR = 528;
@@ -541,6 +542,7 @@ enum class DecodedKind {
     BC,         // bc/bca/bcl/bcla (B-form, opcode 16)
     BCLR,       // bclr/bclrl (XL-form, opcode 19, XO 16; target LR & ~3)
     BCCTR,      // bcctr/bcctrl (XL-form, opcode 19, XO 528; target CTR & ~3)
+    MFCR,       // mfcr (XFX-form, opcode 31, bit 11 = 0, XO 19)
     MTOCRF,     // mtocrf (XFX-form, opcode 31, L=1, XO 144)
     MFSPR,      // mfspr (XFX-form, XO 339; bounded SPR set incl. read-only PVR)
     MTSPR,      // mtspr (XFX-form, XO 467; bounded SPR set incl. PVR no-op)

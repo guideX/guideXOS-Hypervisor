@@ -1766,6 +1766,23 @@ endif()
 add_test(NAME PPC64Phase54Tests COMMAND test_ppc64_phase54)
 set_tests_properties(PPC64Phase54Tests PROPERTIES TIMEOUT 3600)
 
+
+# MFCR XFX transfer and authenticated Linux continuation.
+add_executable(test_ppc64_phase55 tests/test_ppc64_phase55.cpp
+    ${ALL_SOURCES} ${HEADERS})
+if(WIN32)
+    target_link_libraries(test_ppc64_phase55 PRIVATE ws2_32)
+endif()
+target_compile_definitions(test_ppc64_phase55 PRIVATE
+    PPC64_PHASE33_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+if(MSVC)
+    target_compile_options(test_ppc64_phase55 PRIVATE /W4)
+else()
+    target_compile_options(test_ppc64_phase55 PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME PPC64Phase55Tests COMMAND test_ppc64_phase55)
+set_tests_properties(PPC64Phase55Tests PROPERTIES TIMEOUT 3600)
+
 # Hosted PPC64 console demonstration; consumes real stdio through the bridge.
 add_executable(ppc64_console_demo
     tools/ppc64_console_demo.cpp
