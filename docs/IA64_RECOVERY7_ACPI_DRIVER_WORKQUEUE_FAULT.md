@@ -103,15 +103,15 @@ The fixed replay's guest printk ring shows:
 
 The separately printed `ACPI: bus type pci registered` is the PCI bus, not proof that `acpi_bus_type`'s private registration pointer was initialized.
 
-The `acpi_bus_type` object is at `0xa000000100c6ce30`. At the terminal memory sample its source-visible `p` field at `+0x68` is zero. Since its `bus_register` path was not reached, this field remained at static-zero initialization; there is no evidence it was cleared by registration cleanup or corrupted by the earlier Oops. An exhaustive write trace was not captured.
+The `acpi_bus_type` object is at `0xa000000100c6ce30`. Its compiled private field at +0x78 is zero in the terminal sample; the qword at +0x68 is also zero. The observed initialization path never reaches bus registration. An exhaustive write trace was not captured.
 
 ### Exact later BUG path
 
 `acpi_pci_root_init` entered at `0xa000000100a3f3d0` (cycle `0x31e61900`). It calls `driver_register` at `0xa000000100580ea0` (entry cycle `0x31e61918`) with `drv=0xa000000100c6d300`; `drv+0x08` contains `0xa000000100c6ce30`, the `acpi_bus_type` address. The compiled guard site is `driver_register+0x70`, IP `0xa000000100580f10`, observed at cycle `0x31e68996`. Guest printk identifies `/drivers/base/driver.c:227`, where matching v3.2 source says `BUG_ON(!drv->bus->p)`.
 
-The raw guard sequence already qualified in RECOVERY20 loads the qword at `drv->bus+120` (`+0x78`), compares it with zero, and branches around the BUG only when it is nonzero. The sampled qword is zero; the guard falls through to the authentic `break.m 0`. Linux correctly handles the guest BUG and panics with `Attempted to kill init!`; the emulator reports zero failed steps.
+The raw guard sequence qualified in RECOVERY7 loads the qword at `drv->bus+120` (`+0x78`), compares it with zero, and branches around the BUG only when it is nonzero. The sampled qword is zero; the guard falls through to the authentic `break.m 0`. Linux correctly handles the guest BUG and panics with `Attempted to kill init!`; the emulator reports zero failed steps.
 
-**Layout caveat:** the matching source header lays out `struct bus_type.p` at offset 104 (`+0x68`), while the authentic binary guard reads offset 120 (`+0x78`). Both qwords in the bus sample are zero, and source control flow proves the source `p` was never initialized. However, the +120 binary field-to-C-field mapping is not reconciled. The proven machine invariant is that the binary's `bus+0x78` guard qword must be nonzero; the source's intended invariant is `drv->bus->p != NULL`. RECOVERY8 should resolve the Debian build/layout discrepancy before claiming those are the same field.
+**Compiled field provenance:** fresh disassembly of the authenticated kernel shows `__bus_register` at `0xa00000010057e440` computing `r10 = r32 + 120` at `0xa00000010057e480`, then storing the allocated pointer from `r8` through `r10` at `0xa00000010057e4d0`. The preceding call resolves to `kmem_cache_alloc` at `0xa0000001001dc270`. The code also stores the bus backpointer in the allocation. The driver guard loads the bus from `drv+8`, then loads and tests `bus+120` at `0xa000000100580eb0`–`0xa000000100580ed0`. This identifies the compiled private-pointer field at +0x78. The upstream v3.2.78 header places `p` at +0x68, so its layout cannot be applied directly to this Debian binary. The precise source-build layout difference remains unverified.
 
 The second fixed replay's raw printk excerpt is preserved as `evidence/r7-confirmation-printk-excerpt.txt`; driver and bus memory samples are `r7-confirmation-acpi-root-driver.bin` and `r7-confirmation-acpi-bus.bin`.
 
@@ -127,7 +127,7 @@ R6's terminal printk reported `AE_BAD_ADDRESS`; the corrected R7 guest ring repo
 
 The two post-fix independent processes restored the same checkpoint and ran the same bounded 65M budget. They recorded matching event histories and the same terminal milestones. In both, the prior `strncpy_from_user` / devtmpfs path succeeds, the early workqueue Oops does not recur, and the later ACPI BUG remains. The guest printk ring, rather than EFI console telemetry, proves Linux's messages. The fixed replay event summary is in `evidence/r7-fixed-milestone-timeline.txt`.
 
-The six pre-SMP initcalls each returned zero: `migration_init`, `spawn_ksoftirqd`, `init_workqueues`, `cpu_stop_init`, `rcu_scheduler_really_started`, and `relay_init`. Across the replay, including those six, the fixed run recorded 59 dynamic `do_one_initcall` returns: 57 zero results and two `-ENODEV` results. `net_ns_init` entered and returned zero; `default_bdi_init` entered at `0x31c73893` and its descriptor returned zero at `0x31cf74f3`; `acpi_init` returned `-ENODEV` at `0x31e5d8ad`. One additional `-ENODEV` descriptor (`0xa0000001009f80c0`) is not symbol-resolved in this report. `acpi_pci_root_init` reached the BUG and did not return.
+The six pre-SMP initcalls each returned zero: `migration_init`, `spawn_ksoftirqd`, `init_workqueues`, `cpu_stop_init`, `rcu_scheduler_really_started`, and `relay_init`. Across the replay, including those six, the fixed run recorded 59 dynamic `do_one_initcall` returns: 57 zero results and two `-ENODEV` results. `net_ns_init` entered and returned zero; `default_bdi_init` entered at `0x31c73893` and its descriptor returned zero at `0x31cf74f3`; `acpi_init` returned `-ENODEV` at `0x31e5d8ad`. The other `-ENODEV` descriptor (`0xa0000001009f80c0`) resolves to `dmi_id_init` at `0xa000000100a4f510` by reading its function entry from the authenticated kernel segment and matching System.map. `acpi_pci_root_init` reached the BUG and did not return.
 
 At the 65M endpoint the host runner reported `RUNNING` / `panic=no` for its host-side state, while its guest panic detector had seen Linux's `Attempted to kill init!`. Timer telemetry recorded 80 compare events, 80 interrupt entries, and 81 returns; no pending interrupt remained in the capture. The highest guest milestone is the `acpi_pci_root_init` driver registration BUG. `init_post`, userspace entry, and a new checkpoint were not observed. The accepted RECOVERY5 eight-copy task-integrity qualification remains valid; R7 did not naturally interrupt a task copy, so interrupted-copy qualification remains open.
 
@@ -143,7 +143,7 @@ $identity = 'R16-q6-ISO-sha256=6B4096B2D41BE1AB60391AB3178BBE8C28CBBED7859175B4A
 $env:GUIDEXOS_EFI_DIAG_ELILO_ADDRESS_COMPAT = '1'
 $header = Get-Content (Join-Path $root 'evidence\r7-fixed-65m.events.txt') -TotalCount 2 | Select-Object -Last 1
 $ips = ($header -replace '^# probe_ips=', '').TrimEnd(',').Split(',')
-$probeArgs = @(foreach ($ip in $ips) { '--probe-ip'; $ip })
+$probeArgs = @(foreach ($ip in $ips) { '--probe-ip-all'; $ip })
 $out = Join-Path $root ('repro-' + [guid]::NewGuid().ToString('N'))
 $replayArgs = @($cp, '--memory-mib', '512', '--checkpoint-read', $cp,
   '--guest-identity', $identity, '--post-checkpoint-cycles', '65000000',
@@ -189,14 +189,14 @@ It remains unchanged. The production fix and focused regression are committed lo
 1. **What was the exact first NULL workqueue-related fault?** Linux task `kdevtmpfs[10]` (`0xe000000008f28000`) faulted at `__queue_work+0x1`, executing `ld8 r14=[r33]` with `r33=0`; `IFA=0`, `ISR=0x400000000`. `queue_work_on()` had CPU 0, `wq=NULL`, and the valid static `net_cleanup_work` pointer.
 2. **Which guest pointer or architectural value first became incorrect?** The first wrong value was stale predicate `p8=1` after a false-q `.unc` compare in `__strncpy_from_user`; expected p8=0. The later `netns_wq=NULL` was legitimate before its initcall, not corrupted.
 3. **Was the early Oops causally related to the later ACPI BUG?** No. The correction removes the failed mount/exit/Oops path; two fixed replays still reach the same ACPI BUG.
-4. **What exact `driver_register` invariant failed?** The binary guard reads `*(u64 *)(drv->bus+0x78)` and requires it nonzero; it was zero, so the guard reached `break.m 0`. Matching source line 227 intends `BUG_ON(!drv->bus->p)`. The +120-to-source-field mapping remains unresolved against source offset +104.
+4. **What exact `driver_register` invariant failed?** The binary guard reads `*(u64 *)(drv->bus+0x78)` and requires it nonzero; it was zero, so the guard reached `break.m 0`. Matching source line 227 intends `BUG_ON(!drv->bus->p)`. The compiled `__bus_register` store confirms the private field at +0x78. The upstream header differs at +0x68.
 5. **Was the ACPI bus registered successfully?** No. `acpi_scan_init` / `bus_register(&acpi_bus_type)` was not entered.
-6. **If its private pointer was NULL, was it never initialized, cleared by an error path, or corrupted?** Source-visible `acpi_bus_type.p` at +0x68 remained static zero because ACPI setup failed before `acpi_scan_init`; it was never initialized, not cleared by bus-registration cleanup. No corruption was observed. The compiled +0x78 guard location is also zero, but its C field mapping is open.
+6. **If its private pointer was NULL, was it never initialized, cleared by an error path, or corrupted?** The compiled `acpi_bus_type.p` at +0x78 was zero. ACPI setup failed before `acpi_scan_init`, so the observed path never initialized it. No bus-registration cleanup or corruption was observed.
 7. **Did recovered R29 firmware contribute to either failure?** It did not cause the workqueue Oops. It did contribute to the separate ACPI initialization failure: the valid table chain has zero PM fixed-register addresses/lengths, and ACPICA rejects them with `AE_SUPPORT`.
 8. **Were the RECOVERY6 PSR read and `xchg8` corrections requalified?** Their normal-path regressions passed in `NewInstructionTests` within the selected assertion-enabled matrix. The single-vCPU fixture does not qualify all alignment, NaT, fault, or concurrent ordering cases.
 9. **Was a new emulator defect independently proven?** Yes. The snapshot skip omitted `.unc` predicate-output clearing. The authentic failing slot, stale p8 state, architecture-defined expected state, and red/green regression agree.
 10. **Did a justified correction allow the authentic guest to pass either failure?** It passed the earlier mount/devtmpfs operation: printk says `devtmpfs: initialized`; `net_ns_init` returns zero; the old Oops does not recur. It did not pass the later ACPI BUG.
-11. **Which initcalls actually returned?** All six named pre-SMP calls returned 0. Across 59 dynamic returns, 57 returned 0 and two returned `-ENODEV`; these include `net_ns_init` 0, `default_bdi_init` 0, and `acpi_init` -19. The second -19 descriptor is unresolved. `acpi_pci_root_init` did not return before the BUG.
+11. **Which initcalls actually returned?** All six named pre-SMP calls returned 0. Across 59 dynamic returns, 57 returned 0 and two returned `-ENODEV`; these include `net_ns_init` 0, `default_bdi_init` 0, and `acpi_init` -19. The second -19 is `dmi_id_init`. `acpi_pci_root_init` did not return before the BUG.
 12. **Was `default_bdi_init` reached and completed?** Yes; entry at `0x31c73893`, return value 0 at `0x31cf74f3`.
 13. **Was ACPI initialization completed?** No. Fixed-event setup failed with `AE_SUPPORT`; `acpi_init` returned `-ENODEV`; `acpi_scan_init` and ACPI bus registration did not run.
 14. **Did the guest reach userspace?** No. It panicked during the PID 1 ACPI PCI-root driver registration path; `init_post` was not observed.
@@ -213,3 +213,44 @@ Model and advertise a coherent ACPI fixed-event/timer register set (or define a 
 - [Linux v3.2 ACPI scan path](https://github.com/torvalds/linux/blob/v3.2/drivers/acpi/scan.c)
 - [ACPI Specification 3.0a](https://uefi.org/sites/default/files/resources/ACPI_3_Errata_B.pdf)
 - [Intel Itanium Architecture Software Developer's Manual, Volume 3](https://www.intel.com/content/dam/www/public/us/en/documents/manuals/itanium-architecture-vol-3-manual.pdf)
+
+## 11. Independent closeout verification
+
+The checkout already contained the RECOVERY7 implementation and report at
+`c636daa0ca75553df381589bfad6ea3c45782467` when this verification began.
+The expected RECOVERY6 commit `7e1c8fd8319107ecf32a8b3243518b3f4f9f1195`
+and implementation `e80a1e58ebf3e2d0021ecd40cf3407ac6b9e813a` are ancestors.
+The existing fix is `d4d9b9173ef9b0429dc5727a682528edcb43ea56`.
+The live GitHub branch was independently read at
+`7533d6de00a28fbd5624e01cda1d530f3def6e29`, matching the local tracking
+ref. At verification start the checkout was four commits ahead and zero
+behind, with a clean worktree. No push was made.
+
+The R5, R6 and R7 manifests were rehashed in full with zero mismatches,
+respectively 688 files / 2,868,342,106 bytes, 111 files / 2,218,990,762
+bytes, and 82 files / 167,393,370 bytes. The R4 checkpoint, matching
+System.map and R7 runner and ISA-test executable hashes were rechecked.
+The standalone ISO and compressed payloads were not rehashed in this
+verification. Their accepted identities come from the checkpoint and prior
+qualification records.
+
+Two fresh strict restores ran 65,000,000 steps each with one vCPU and
+512 MiB. Both detected the guest panic and produced event logs with SHA-256
+`97E344193DD53013E55E6A3511503D697BCF977B7BF24A4C61F90DE7EC33D5F7`,
+identical to the original fixed replays. Each logged 59 dynamic initcall
+returns. The corrected replay example uses `--probe-ip-all` to populate
+the event-log probe list. The initial verification attempt used
+`--probe-ip`, which produced console probes but omitted the event probes;
+its second run was stopped. The two successful runs used the corrected flags.
+
+The assertion-enabled validation was rerun with 16 passing invocations,
+zero failures and zero skips in the selected matrix. The three historical
+linker targets remain unrun. No production code changed during this
+verification. The source-layout difference described above remains open.
+
+The supplementary manifest `IA64_RECOVERY7_SUPPLEMENT_SHA256SUMS.txt`
+under the external RECOVERY7 directory covers 41 new verification files,
+including the disassemblies, test logs and replay outputs. All entries
+were rehashed successfully. Manifest SHA-256
+`8FABD91853A87798CDB69BEA1659FFCCD4598F014A13558AE90AFFC550C6D4DD`.
+The original RECOVERY6 and RECOVERY7 manifests remain unchanged.
