@@ -1,5 +1,14 @@
 # LOONGARCH LA64 coverage matrix
 
+## LOONGARCH-5 comparisons and scaled arithmetic
+
+The qualified application-level subset contains 70 architectural instructions.
+The ten additions are SLT, SLTU, SLTI, SLTUI, ADDU16I.D, ALSL.W, ALSL.WU,
+ALSL.D, MASKEQZ and MASKNEZ. Both relocated workloads retire 217 instructions
+and produce checksum `0x5a00`. All 674 QEMU boundaries match per configuration.
+The [LOONGARCH-5 report](phase-loongarch-5-report.md) records the encodings,
+checkpoint results and regression qualifications.
+
 ## LOONGARCH-4 integer operations
 
 The application-level subset now contains 60 architectural instructions. The

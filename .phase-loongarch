@@ -1,5 +1,5 @@
 project=guideXOS_Hypervisor
 architecture=LOONGARCH64
-last_completed=LOONGARCH-4
-next_expected=LOONGARCH-5
-primary_outcome=LOONGARCH-4-ACCEPTED
+last_completed=LOONGARCH-5
+next_expected=LOONGARCH-6
+primary_outcome=LOONGARCH-5-ACCEPTED
