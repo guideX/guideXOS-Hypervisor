@@ -10,7 +10,7 @@ The controlled 64-bit execution profile now supports scalar memory operands thro
 
 The starting revision was `d0a8f124adf3bf0d216f1d8212dcf5f9752a6fcd` on `AMD64`, with a clean working tree and one commit ahead of cached `origin/AMD64`. The configured fetch and push remote is `git@github.com:guideX/guideXOS-Hypervisor.git`. The shared `.phase` and other architecture markers remain unchanged.
 
-The ending implementation revision is `5d9836bf0dada6ff17f5b5c14d39adb82306210d`. The following closure commit contains this report and the AMD64 phase marker. Its SHA is available in the Git history and the closure response.
+The ending implementation revision is `5d9836bf0dada6ff17f5b5c14d39adb82306210d`. The following closure commit contains this report and the AMD64 phase marker. A subsequent documentation commit records the successful SSH push. The final SHA is available in the Git history and the closure response.
 
 Builds used the existing Ninja directories `build-amd64-debug` and `build-amd64-release`. Debug used `-g`. Release used `-O3` without `NDEBUG`. Tools were CMake 4.3.1, GNU C++ 15.2.0 for MinGW-w64 x86_64, NASM 2.16.03, GNU objdump 2.46.0.20260210, and Python 3.12.10.
 
@@ -127,6 +127,6 @@ The flat profile excludes address-size overrides, segment overrides, LOCK, REP, 
 
 ## Repository synchronization
 
-The configured SSH remote is `git@github.com:guideX/guideXOS-Hypervisor.git` and the upstream is `origin/AMD64`. OpenSSH fetch and push dry-run returned `Permission denied (publickey)` and exit 128. A process-local TortoiseGitPlink batch fetch also failed to read the remote. No Pageant process was running. No keys, global SSH configuration, remote URLs, or history were changed.
+The configured SSH remote is `git@github.com:guideX/guideXOS-Hypervisor.git` and the upstream is `origin/AMD64`. Initial OpenSSH fetch and push dry-run attempts returned `Permission denied (publickey)` and exit 128. An initial TortoiseGitPlink batch fetch also failed. A subsequent normal push through TortoiseGitPlink succeeded, and `git ls-remote` confirmed the remote branch at the closure revision. No keys, global SSH configuration, remote URLs, or history were changed.
 
-The remote tracking reference could not be refreshed. The local implementation and closure commits are preserved on `AMD64`. Divergence is measured against the cached tracking reference. The configured remote identity is known from Git configuration, while the current remote tip remains unverified.
+The successful push refreshed `origin/AMD64`. The remote identity and branch tip were verified with `git ls-remote` over TortoiseGitPlink. The documentation update is also pushed through the same SSH workflow.
