@@ -20,7 +20,7 @@ Reset starts in SVC with CPSR 0x000001D3 and PC zero, preserving ARM32-1. The em
 | Undefined | 0x1B | UND | UND |
 | System | 0x1F | User/System | None |
 
-User is unprivileged. System is privileged and shares the User register bank. R0-R7 are shared, R8-R12 have separate FIQ and non-FIQ banks, and R13-R14 use the six banks shown above. PC is shared and stores the current instruction address. Supported data-processing reads of R15 return that address plus 8. Writes to PC through data processing remain unsupported.
+User is unprivileged. System is privileged and shares the User register bank. R0-R7 are shared, R8-R12 have separate FIQ and non-FIQ banks, and R13-R14 use the six banks shown above. PC is shared and stores the current instruction address. Supported data-processing reads of R15 return that address plus 8. The supported PC write is the bounded MOVS PC, LR exception return.
 
 Mode decoding is centralized. Monitor and Hyp are deferred with the Security and Virtualization Extensions. Changing mode only changes CPSR.M and the visible register selection. It does not save CPSR, alter PC, or perform exception entry.
 
@@ -34,7 +34,17 @@ The architecture permits E writes through MSR in any mode. This emulator rejects
 
 SPSR access from User or System, PC operands and zero MSR field masks have architecturally unpredictable or other encoding-specific behavior. The emulator rejects these cases explicitly. It also rejects unsupported encodings and invalid mode requests without changing architectural state. A failed condition on a supported instruction advances PC by four without applying the operation. Condition 0xF remains outside the supported conditional instruction subset.
 
-No exception entry, exception return, vector dispatch, interrupt delivery, SVC execution, CP15, MMU, Thumb execution, general load/store or Linux boot is implemented.
+## Synchronous exceptions
+
+A32 SVC and the permanently undefined UDF encoding enter Supervisor and Undefined mode respectively. The original CPSR is saved in the destination SPSR, and the next instruction address is written to the destination LR. Entry sets CPSR.I, selects the destination mode and dispatches to the low vector at 0x08 or 0x04. The profile fixes ARM instruction state and little-endian execution. Other modeled CPSR fields and unrelated banks are preserved.
+
+The VM fetches instructions at the vector normally. A failed fetch reports a fetch error without recursively delivering an exception. Unsupported instructions remain emulator errors. The exact MOVS PC, LR form restores CPSR from the current SPSR and branches to the saved LR with bits [1:0] cleared for ARM state. User and System modes lack an SPSR and reject this operation. Unsupported status states are rejected before restoration.
+
+Exception entry overwrites the destination bank's LR and SPSR, including on same-mode entry. Guest software must save them explicitly when nesting into the same mode. There is no hidden exception stack.
+
+The vector base is fixed at zero, with high vectors disabled, SCTLR.TE and SCTLR.EE effectively zero, and no programmable VBAR. CP15, high vectors, Security and Virtualization Extensions, IRQ/FIQ, abort delivery, MMU, Thumb execution, general load/store and branch families, and Linux boot remain outside the profile.
+
+The [Arm ARM DDI 0406C.d](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e) defines SVC in A8.8.229, UDF in A8.8.248, exception entry in B1.9, MOV in A8.8.105 and exception return in B9.3.20. BranchWritePC is defined in A2. The fixed configuration selects the non-Hyp, non-Monitor paths.
 
 ## Serialization
 

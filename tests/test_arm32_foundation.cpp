@@ -307,8 +307,13 @@ void testProductionExecutionAndContinuation(const std::vector<uint8_t>& fixture)
 int runArm32BankedTests();
 int traceArm32BankedFixture();
 int traceArm32FoundationFixture();
+int runArm32ExceptionTests();
+int traceArm32ExceptionFixture(const std::string& name);
 
 int main(int argc, char** argv) {
+    if (argc > 1 && std::string(argv[1]) == "--exceptions") return runArm32ExceptionTests();
+    if (argc > 2 && std::string(argv[1]) == "--trace-exception")
+        return traceArm32ExceptionFixture(argv[2]);
     if (argc > 1 && std::string(argv[1]) == "--banked") return runArm32BankedTests();
     if (argc > 1 && std::string(argv[1]) == "--trace-foundation") return traceArm32FoundationFixture();
     if (argc > 1 && std::string(argv[1]) == "--trace") return traceArm32BankedFixture();

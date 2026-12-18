@@ -196,7 +196,7 @@ std::string ARM32ISAState::toString() const {
 ARM32ISAPlugin::ARM32ISAPlugin() = default;
 
 std::string ARM32ISAPlugin::getName() const { return "ARM32"; }
-std::string ARM32ISAPlugin::getVersion() const { return "ARMv7-A A32 banked subset 2"; }
+std::string ARM32ISAPlugin::getVersion() const { return "ARMv7-A A32 exception subset 3"; }
 
 void ARM32ISAPlugin::reset() {
     state_.reset();
@@ -249,7 +249,7 @@ bool ARM32ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
 std::string ARM32ISAPlugin::dumpState() const { return state_.toString(); }
 
 bool ARM32ISAPlugin::hasFeature(const std::string& feature) const {
-    return feature == "A32" || feature == "ARM32-1" || feature == "ARM32-2" ||
+    return feature == "A32" || feature == "ARM32-1" || feature == "ARM32-2" || feature == "ARM32-3" ||
            feature == "ARMv7-A-data-processing-subset";
 }
 
@@ -294,8 +294,27 @@ bool ARM32ISAPlugin::decodeInstruction(uint32_t raw, uint32_t address,
                                        std::string& error) {
     const uint8_t condition = static_cast<uint8_t>(raw >> 28);
     if (condition == 0xFU) {
-        error = "condition 0xF is unsupported in ARM32-1";
+        error = "unconditional encoding space is unsupported";
         return false;
+    }
+    // A32 SVC A1, UDF A1 and the bounded MOVS PC, LR return form.
+    if ((raw & 0x0F000000U) == 0x0F000000U ||
+        (raw & 0x0FF000F0U) == 0x07F000F0U ||
+        (raw & 0x0FFFFFFFU) == 0x01B0F00EU) {
+        decoded = DecodedInstruction{};
+        decoded.raw = raw;
+        decoded.address = address;
+        decoded.condition = condition;
+        if ((raw & 0x0F000000U) == 0x0F000000U) {
+            decoded.operation = Operation::SVC;
+            decoded.immediate = raw & 0xFFFFFFU;
+        } else if ((raw & 0x0FF000F0U) == 0x07F000F0U) {
+            decoded.operation = Operation::UDF;
+            decoded.immediate = ((raw >> 4) & 0xFFF0U) | (raw & 15U);
+        } else {
+            decoded.operation = Operation::ExceptionReturn;
+        }
+        return true;
     }
     if (((raw >> 26) & 3U) != 0) {
         error = "instruction is outside A32 data-processing class";
@@ -400,6 +419,9 @@ const char* ARM32ISAPlugin::operationName(Operation operation) {
         case Operation::EOR: return "EOR";
         case Operation::MRS: return "MRS";
         case Operation::MSR: return "MSR";
+        case Operation::SVC: return "SVC";
+        case Operation::UDF: return "UDF";
+        case Operation::ExceptionReturn: return "MOVS";
     }
     return "?";
 }
@@ -411,6 +433,11 @@ std::string ARM32ISAPlugin::formatDisassembly(const DecodedInstruction& decoded)
     };
     std::ostringstream out;
     out << operationName(decoded.operation) << conditions[decoded.condition];
+    if (decoded.operation == Operation::SVC || decoded.operation == Operation::UDF) {
+        out << " #0x" << std::hex << decoded.immediate;
+        return out.str();
+    }
+    if (decoded.operation == Operation::ExceptionReturn) return out.str() + " PC, LR";
     if (decoded.operation == Operation::MRS) {
         out << " R" << unsigned(decoded.rd) << ", " << (decoded.savedStatus ? "SPSR" : "CPSR");
         return out.str();
@@ -526,6 +553,37 @@ void ARM32ISAPlugin::advancePC(uint32_t instructionAddress) {
     state_.setPC(instructionAddress + 4U);
 }
 
+void ARM32ISAPlugin::enterException(ExceptionClass exception, uint32_t instructionAddress) {
+    using Mode = ARM32ISAState::Mode;
+    struct Entry { Mode mode; uint32_t vectorOffset; };
+    // Fixed low vectors, A32 and little endian. A future vector controller can
+    // supply the base and execution-state configuration here.
+    static constexpr Entry entries[] = {{Mode::Supervisor, 0x08U}, {Mode::Undefined, 0x04U}};
+    const Entry entry = entries[static_cast<unsigned>(exception)];
+    const uint32_t saved = state_.getCPSR();
+    const uint32_t returnAddress = instructionAddress + 4U;
+    const uint32_t next = (saved & ~ARM32ISAState::kCpsrModeMask) |
+                          static_cast<uint32_t>(entry.mode) | (1U << 7);
+    state_.setCPSR(next);
+    state_.setSPSR(saved);
+    state_.writeRegister(14, returnAddress);
+    state_.setPC(entry.vectorOffset);
+}
+
+bool ARM32ISAPlugin::returnFromException() {
+    if (!state_.hasSPSR()) return false;
+    // Read both operands from the exception bank before changing mode.
+    const uint32_t saved = state_.getSPSR();
+    const uint32_t target = state_.readRegister(14);
+    ARM32ISAState::Mode mode;
+    if ((saved & ~ARM32ISAState::kStatusMask) != 0 ||
+        !ARM32ISAState::decodeMode(saved & ARM32ISAState::kCpsrModeMask, mode)) return false;
+    state_.setCPSR(saved);
+    // ARMv7 BranchWritePC in ARM state clears address bits [1:0].
+    state_.setPC(target & ~3U);
+    return true;
+}
+
 ISAExecutionResult ARM32ISAPlugin::execute(IMemory&, const ISADecodeResult& decodeResult) {
     if (!decodeResult.valid || decodeResult.internalData != &decoded_ || !decodedValid_ ||
         decodeResult.instructionLength != 4 || decodeResult.instructionAddress != state_.getPC() ||
@@ -537,6 +595,14 @@ ISAExecutionResult ARM32ISAPlugin::execute(IMemory&, const ISADecodeResult& deco
         advancePC(decoded_.address);
         return ISAExecutionResult::CONTINUE;
     }
+
+    if (decoded_.operation == Operation::SVC || decoded_.operation == Operation::UDF) {
+        enterException(decoded_.operation == Operation::SVC ? ExceptionClass::SupervisorCall :
+                       ExceptionClass::UndefinedInstruction, decoded_.address);
+        return ISAExecutionResult::CONTINUE;
+    }
+    if (decoded_.operation == Operation::ExceptionReturn)
+        return returnFromException() ? ISAExecutionResult::CONTINUE : ISAExecutionResult::EXCEPTION;
 
     if (decoded_.operation == Operation::MRS || decoded_.operation == Operation::MSR) {
         // A missing SPSR or an invalid requested state is an explicit profile
@@ -598,7 +664,8 @@ ISAExecutionResult ARM32ISAPlugin::execute(IMemory&, const ISADecodeResult& deco
         case Operation::AND: result = left & right; break;
         case Operation::ORR: result = left | right; break;
         case Operation::EOR: result = left ^ right; break;
-        case Operation::MRS: case Operation::MSR: return ISAExecutionResult::EXCEPTION;
+        case Operation::MRS: case Operation::MSR: case Operation::SVC:
+        case Operation::UDF: case Operation::ExceptionReturn: return ISAExecutionResult::EXCEPTION;
     }
 
     if (decoded_.operation != Operation::CMP) {

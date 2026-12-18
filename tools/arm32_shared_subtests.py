@@ -24,9 +24,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--build", type=pathlib.Path, required=True)
     parser.add_argument("--compiler", default="C:/mingw64/bin/g++.exe")
+    parser.add_argument("--baseline", default=BASELINE)
+    parser.add_argument("--work-name", default="arm32-2-shared-comparison")
     args = parser.parse_args()
     build = args.build.resolve()
-    work = build / "arm32-2-shared-comparison"
+    work = build / args.work_name
     work.mkdir(exist_ok=True)
     old = work / "baseline"
     old.mkdir(exist_ok=True)
@@ -35,7 +37,7 @@ def main():
         ("src/isa/ARM32ISAPlugin.cpp", "ARM32ISAPlugin.cpp"),
         ("src/isa/ISAPluginRegistry.cpp", "ISAPluginRegistry.cpp"),
     ]:
-        (old / dest).write_bytes(subprocess.check_output(["git", "show", f"{BASELINE}:{source}"], cwd=ROOT))
+        (old / dest).write_bytes(subprocess.check_output(["git", "show", f"{args.baseline}:{source}"], cwd=ROOT))
     source = (ROOT / "tests/test_isa_plugin.cpp").read_text(encoding="utf-8-sig")
     start = source.index("        testISAStateSerialization();", source.index("int main("))
     names = re.findall(r"^\s*(test\w+)\(\);", source[start:], re.MULTILINE)
@@ -77,7 +79,7 @@ def main():
             row[label] = {"exit": result.returncode, "assertions": errors}
         results.append(row)
     differences = [r for r in results if r["baseline"] != r["candidate"]]
-    report = {"baseline": BASELINE, "subtests": len(results), "differences": differences, "results": results}
+    report = {"baseline": args.baseline, "subtests": len(results), "differences": differences, "results": results}
     (work / "results.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"{len(results)} independently executed subtests, {len(differences)} baseline differences")
     return bool(differences)

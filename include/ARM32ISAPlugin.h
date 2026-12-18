@@ -14,7 +14,7 @@ namespace ia64 {
  * R0-R14 are ordinary stored registers.  R15 stores the address of the
  * current instruction (the emulator's instruction address); A32 data
  * processing reads of R15 use instruction_address + 8 as required by ARMv7-A.
- * Writes to R15 through the supported data-processing subset are rejected.
+ * R15 writes are restricted to the MOVS PC, LR exception-return form.
  */
 class ARM32ISAState final : public ISAState {
 public:
@@ -100,7 +100,7 @@ public:
     bool hasFeature(const std::string& feature) const override;
 
 private:
-    enum class Operation : uint8_t { MOV, ADD, SUB, CMP, AND, ORR, EOR, MRS, MSR };
+    enum class Operation : uint8_t { MOV, ADD, SUB, CMP, AND, ORR, EOR, MRS, MSR, SVC, UDF, ExceptionReturn };
     struct DecodedInstruction {
         uint32_t raw = 0;
         uint32_t address = 0;
@@ -136,6 +136,9 @@ private:
     void updateArithmeticFlags(uint32_t left, uint32_t right, uint32_t result,
                                bool subtraction, bool carry);
     void advancePC(uint32_t instructionAddress);
+    enum class ExceptionClass { SupervisorCall, UndefinedInstruction };
+    void enterException(ExceptionClass exception, uint32_t instructionAddress);
+    bool returnFromException();
 
     ARM32ISAState state_;
     DecodedInstruction decoded_;
