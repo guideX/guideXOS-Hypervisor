@@ -110,7 +110,7 @@ public:
     ~IA32ISAPlugin() override = default;
 
     std::string getName() const override { return "IA-32"; }
-    std::string getVersion() const override { return "X86-1"; }
+    std::string getVersion() const override { return "X86-2"; }
     void reset() override;
     ISADecodeResult decode(IMemory& memory) override;
     size_t getInstructionLength(IMemory& memory, uint64_t address) override;
@@ -140,7 +140,8 @@ private:
         NONE,
         NOP,
         MOV_IMMEDIATE,
-        MOV_REGISTER
+        MOV_REGISTER,
+        ADD, ADC, SUB, SBB, CMP, AND, OR, XOR, TEST, INC, DEC, NEG, NOT
     };
 
     struct DecodedInstruction {

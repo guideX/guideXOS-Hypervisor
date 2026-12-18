@@ -1,0 +1,12 @@
+00001000  B8AA55AA55        mov eax,0x55aa55aa
+00001005  BB55AA55AA        mov ebx,0xaa55aa55
+0000100A  21D8              and eax,ebx
+0000100C  09D8              or eax,ebx
+0000100E  6631D8            xor ax,bx
+00001011  84F8              test al,bh
+00001013  6639D8            cmp ax,bx
+00001016  240F              and al,0xf
+00001018  660D0080          or ax,0x8000
+0000101C  83F0FF            xor eax,byte -0x1
+0000101F  A900000080        test eax,0x80000000
+00001024  39C0              cmp eax,eax

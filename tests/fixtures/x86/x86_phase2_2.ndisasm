@@ -1,0 +1,13 @@
+00001000  B800000000        mov eax,0x0
+00001005  BB00000000        mov ebx,0x0
+0000100A  B901000000        mov ecx,0x1
+0000100F  29C8              sub eax,ecx
+00001011  83DB00            sbb ebx,byte +0x0
+00001014  83D900            sbb ecx,byte +0x0
+00001017  39D8              cmp eax,ebx
+00001019  66B80000          mov ax,0x0
+0000101D  6683E801          sub ax,byte +0x1
+00001021  6683D900          sbb cx,byte +0x0
+00001025  B000              mov al,0x0
+00001027  2C01              sub al,0x1
+00001029  80DD00            sbb ch,0x0

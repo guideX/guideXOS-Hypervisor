@@ -376,6 +376,7 @@ add_executable(test_ia32_execution
 )
 
 target_compile_definitions(test_ia32_execution PRIVATE
+    GUIDEXOS_IA32_PHASE2_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/x86\"
     GUIDEXOS_IA32_FIXTURE_BINARY=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/x86/x86_phase1.bin\"
     GUIDEXOS_IA32_REFERENCE_TRACE=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/x86/x86_phase1_reference.tsv\"
 )

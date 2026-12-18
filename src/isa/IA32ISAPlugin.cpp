@@ -1,6 +1,7 @@
 #include "IA32ISAPlugin.h"
 #include "ISAPluginRegistry.h"
 #include <algorithm>
+#include <bit>
 #include <iomanip>
 #include <limits>
 #include <sstream>
@@ -52,14 +53,61 @@ bool isRecognizedPrefix(uint8_t byte) {
 
 bool isSupportedOpcode(uint8_t opcode) {
     return opcode == 0x90 || (opcode >= 0xB0 && opcode <= 0xBF) ||
-           opcode == 0x88 || opcode == 0x89 || opcode == 0x8A || opcode == 0x8B;
+           (opcode >= 0x88 && opcode <= 0x8B) ||
+           (opcode < 0x40 && (opcode & 7U) <= 5) ||
+           (opcode >= 0x40 && opcode <= 0x4F) ||
+           opcode == 0x80 || opcode == 0x81 || opcode == 0x83 ||
+           opcode == 0x84 || opcode == 0x85 || opcode == 0xA8 || opcode == 0xA9 ||
+           opcode == 0xF6 || opcode == 0xF7 || opcode == 0xFE || opcode == 0xFF;
+}
+
+bool isArithmeticOpcode(uint8_t opcode) {
+    return (opcode < 0x40 && (opcode & 7U) <= 5) ||
+           (opcode >= 0x40 && opcode <= 0x4F) || opcode == 0x80 || opcode == 0x81 ||
+           opcode == 0x83 || opcode == 0x84 || opcode == 0x85 ||
+           opcode == 0xA8 || opcode == 0xA9 || opcode == 0xF6 || opcode == 0xF7 ||
+           opcode == 0xFE || opcode == 0xFF;
+}
+
+constexpr uint32_t kCF = 1U << 0, kPF = 1U << 2, kAF = 1U << 4;
+constexpr uint32_t kZF = 1U << 6, kSF = 1U << 7, kOF = 1U << 11;
+constexpr uint32_t kArithmeticFlags = kCF | kPF | kAF | kZF | kSF | kOF;
+
+uint32_t resultFlags(uint32_t result, unsigned width) {
+    uint32_t flags = 0;
+    if (result == 0) flags |= kZF;
+    if (result & (uint32_t{1} << (width - 1))) flags |= kSF;
+    if ((std::popcount(result & 0xFFU) & 1) == 0) flags |= kPF;
+    return flags;
+}
+
+struct ArithmeticResult {
+    uint32_t value;
+    uint32_t flags;
+};
+
+ArithmeticResult arithmetic(uint32_t a, uint32_t b, unsigned carry,
+                            unsigned width, bool subtract) {
+    const uint64_t modulus = uint64_t{1} << width;
+    const uint64_t mask = modulus - 1;
+    const uint64_t left = a & mask, right = b & mask;
+    const uint64_t operand = right + carry;
+    const uint64_t wide = subtract ? left + modulus - operand : left + operand;
+    const uint32_t value = static_cast<uint32_t>(wide & mask);
+    const uint32_t sign = uint32_t{1} << (width - 1);
+    uint32_t flags = resultFlags(value, width);
+    if (subtract ? left < operand : wide >= modulus) flags |= kCF;
+    if ((a ^ b ^ value) & 0x10U) flags |= kAF;
+    if ((subtract ? (a ^ b) & (a ^ value) : ~(a ^ b) & (a ^ value)) & sign)
+        flags |= kOF;
+    return {value, flags};
 }
 
 bool isKnownUnimplementedOpcode(uint8_t opcode) {
     // These encodings are unambiguously defined in legacy IA-32 mode. They are
     // deliberately identified as valid and unsupported instead of being
     // mistaken for NOPs or being labelled invalid.
-    return (opcode >= 0x40 && opcode <= 0x5F) ||
+    return (opcode >= 0x50 && opcode <= 0x5F) ||
            (opcode >= 0xA0 && opcode <= 0xAF) ||
            (opcode >= 0xD8 && opcode <= 0xDF) ||
            opcode == 0x0F || opcode == 0x68 || opcode == 0x6A ||
@@ -415,6 +463,7 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
     bool repeatedOperandPrefix = false;
     bool unsupportedPrefix = false;
     bool lockPrefix = false;
+    bool otherUnsupportedPrefix = false;
     uint8_t opcode = 0;
     while (true) {
         if (!fetchNext()) {
@@ -429,10 +478,12 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
         } else {
             unsupportedPrefix = true;
             lockPrefix = lockPrefix || opcode == 0xF0;
+            otherUnsupportedPrefix |= opcode != 0xF0;
         }
     }
 
-    if (lockPrefix && isSupportedOpcode(opcode)) {
+    if (lockPrefix && (opcode == 0x90 || (opcode >= 0x88 && opcode <= 0x8B) ||
+                       (opcode >= 0xB0 && opcode <= 0xBF))) {
         fail(IA32DecodeStatus::INVALID_ENCODING,
              "LOCK prefix is not valid with this NOP or register MOV encoding");
         return result;
@@ -467,7 +518,7 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
         return result;
     }
 
-    if (unsupportedPrefix) {
+    if (unsupportedPrefix && !(lockPrefix && !otherUnsupportedPrefix && isArithmeticOpcode(opcode))) {
         fail(IA32DecodeStatus::UNSUPPORTED_PREFIX,
              "legacy prefix is recognized but not implemented by X86-1");
         return result;
@@ -475,6 +526,144 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
 
     DecodedInstruction instruction;
     instruction.instructionPointer = instructionPointer;
+    if (isArithmeticOpcode(opcode)) {
+        static constexpr Operation group1[] = {
+            Operation::ADD, Operation::OR, Operation::ADC, Operation::SBB,
+            Operation::AND, Operation::SUB, Operation::XOR, Operation::CMP};
+        const unsigned wideWidth = operand16 ? 16U : 32U;
+        size_t immediateBytes = 0;
+        bool hasModRM = false;
+        bool reverse = false;
+        instruction.width = static_cast<uint8_t>(wideWidth);
+        if (opcode < 0x40) {
+            const unsigned form = opcode & 7U;
+            instruction.operation = group1[opcode >> 3U];
+            instruction.width = static_cast<uint8_t>((form & 1U) ? wideWidth : 8U);
+            hasModRM = form < 4;
+            reverse = form == 2 || form == 3;
+            if (!hasModRM) {
+                instruction.destination = 0;
+                immediateBytes = instruction.width / 8U;
+            }
+        } else if (opcode >= 0x40 && opcode <= 0x4F) {
+            instruction.operation = opcode < 0x48 ? Operation::INC : Operation::DEC;
+            instruction.destination = opcode & 7U;
+        } else if (opcode == 0xA8 || opcode == 0xA9) {
+            instruction.operation = Operation::TEST;
+            instruction.width = static_cast<uint8_t>(opcode == 0xA8 ? 8U : wideWidth);
+            immediateBytes = instruction.width / 8U;
+        } else {
+            hasModRM = true;
+            if (opcode == 0x80 || opcode == 0x84 || opcode == 0xF6 || opcode == 0xFE)
+                instruction.width = 8;
+            if (opcode == 0x84 || opcode == 0x85) instruction.operation = Operation::TEST;
+        }
+
+        bool memoryOperand = false;
+        bool unimplementedExtension = false;
+        if (hasModRM) {
+            if (!fetchNext()) { fail(fetchFailure, fetchMessage); return result; }
+            const uint8_t modrm = bytes.back();
+            const uint8_t mod = modrm >> 6U, reg = (modrm >> 3U) & 7U, rm = modrm & 7U;
+            memoryOperand = mod != 3;
+            instruction.destination = reverse ? reg : rm;
+            instruction.source = reverse ? rm : reg;
+            if (opcode == 0x80 || opcode == 0x81 || opcode == 0x83) {
+                instruction.operation = group1[reg];
+                immediateBytes = opcode == 0x81 ? instruction.width / 8U : 1U;
+            } else if (opcode == 0xF6 || opcode == 0xF7) {
+                if (reg == 0) {
+                    instruction.operation = Operation::TEST;
+                    immediateBytes = instruction.width / 8U;
+                } else if (reg == 2) instruction.operation = Operation::NOT;
+                else if (reg == 3) instruction.operation = Operation::NEG;
+                else if (reg == 1) {
+                    fail(IA32DecodeStatus::INVALID_ENCODING, "reserved Group 3 extension");
+                    return result;
+                } else {
+                    unimplementedExtension = true;
+                }
+            } else if (opcode == 0xFE || opcode == 0xFF) {
+                if (reg <= 1) instruction.operation = reg == 0 ? Operation::INC : Operation::DEC;
+                else if (opcode == 0xFE || reg == 7 || (mod == 3 && (reg == 3 || reg == 5))) {
+                    fail(IA32DecodeStatus::INVALID_ENCODING, "invalid Group 4 or Group 5 extension");
+                    return result;
+                } else {
+                    unimplementedExtension = true;
+                }
+            }
+            if (memoryOperand) {
+                size_t displacementBytes = mod == 1 ? 1U : mod == 2 ? 4U : 0U;
+                if (rm == 4) {
+                    if (!fetchNext()) { fail(fetchFailure, fetchMessage); return result; }
+                    if (mod == 0 && (bytes.back() & 7U) == 5) displacementBytes = 4;
+                } else if (mod == 0 && rm == 5) displacementBytes = 4;
+                for (size_t i = 0; i < displacementBytes; ++i) {
+                    if (!fetchNext()) { fail(fetchFailure, fetchMessage); return result; }
+                }
+            }
+        }
+        if (immediateBytes != 0) {
+            instruction.immediateForm = true;
+            for (size_t i = 0; i < immediateBytes; ++i) {
+                if (!fetchNext()) { fail(fetchFailure, fetchMessage); return result; }
+                instruction.immediate |= static_cast<uint32_t>(bytes.back()) << (8U * i);
+            }
+            if (opcode == 0x83 && (instruction.immediate & 0x80U)) {
+                instruction.immediate |= instruction.width == 16 ? 0xFF00U : 0xFFFFFF00U;
+            }
+        }
+        if (lockPrefix) {
+            const bool lockable = memoryOperand && hasModRM && !reverse && !unimplementedExtension &&
+                instruction.operation != Operation::CMP && instruction.operation != Operation::TEST;
+            fail(lockable ? IA32DecodeStatus::UNSUPPORTED_PREFIX : IA32DecodeStatus::INVALID_ENCODING,
+                 lockable ? "LOCK memory execution is not implemented" : "LOCK requires a writable memory operand");
+            return result;
+        }
+        if (unimplementedExtension) {
+            fail(IA32DecodeStatus::VALID_UNIMPLEMENTED, "opcode extension is not implemented", true);
+            return result;
+        }
+        if (memoryOperand) {
+            fail(IA32DecodeStatus::UNSUPPORTED_ADDRESSING_MODE,
+                 "valid arithmetic memory operand is not implemented", true);
+            return result;
+        }
+        instruction.length = bytes.size();
+        result.instruction = instruction;
+        result.diagnostic.status = IA32DecodeStatus::OK;
+        result.diagnostic.length = instruction.length;
+        result.decoded.valid = true;
+        result.decoded.instructionLength = instruction.length;
+        const char* mnemonic = "";
+        switch (instruction.operation) {
+        case Operation::ADD: mnemonic = "add"; break;
+        case Operation::ADC: mnemonic = "adc"; break;
+        case Operation::SUB: mnemonic = "sub"; break;
+        case Operation::SBB: mnemonic = "sbb"; break;
+        case Operation::CMP: mnemonic = "cmp"; break;
+        case Operation::AND: mnemonic = "and"; break;
+        case Operation::OR: mnemonic = "or"; break;
+        case Operation::XOR: mnemonic = "xor"; break;
+        case Operation::TEST: mnemonic = "test"; break;
+        case Operation::INC: mnemonic = "inc"; break;
+        case Operation::DEC: mnemonic = "dec"; break;
+        case Operation::NEG: mnemonic = "neg"; break;
+        case Operation::NOT: mnemonic = "not"; break;
+        default: break;
+        }
+        std::ostringstream text;
+        text << mnemonic << " " << registerName(instruction.destination, instruction.width, false);
+        const bool unary = instruction.operation == Operation::INC || instruction.operation == Operation::DEC ||
+                           instruction.operation == Operation::NEG || instruction.operation == Operation::NOT;
+        if (!unary) {
+            text << ", ";
+            if (instruction.immediateForm) text << hexValue(instruction.immediate, instruction.width / 4U);
+            else text << registerName(instruction.source, instruction.width, false);
+        }
+        result.decoded.disassembly = text.str();
+        return result;
+    }
     if (opcode == 0x90) {
         instruction.operation = Operation::NOP;
         instruction.length = bytes.size();
@@ -650,6 +839,68 @@ ISAExecutionResult IA32ISAPlugin::execute(IMemory&,
         } else {
             const uint32_t source = state_.readGPR32(decodedInstruction_.source);
             state_.writeGPR32(decodedInstruction_.destination, source);
+        }
+        break;
+    }
+    case Operation::ADD: case Operation::ADC: case Operation::SUB: case Operation::SBB:
+    case Operation::CMP: case Operation::AND: case Operation::OR: case Operation::XOR:
+    case Operation::TEST: case Operation::INC: case Operation::DEC: case Operation::NEG:
+    case Operation::NOT: {
+        const DecodedInstruction& ins = decodedInstruction_;
+        const auto read = [&](uint8_t reg) -> uint32_t {
+            if (ins.width == 8) return state_.readGPR8(reg);
+            if (ins.width == 16) return state_.readGPR16(reg);
+            return state_.readGPR32(reg);
+        };
+        const auto write = [&](uint32_t value) {
+            if (ins.width == 8) state_.writeGPR8(ins.destination, static_cast<uint8_t>(value));
+            else if (ins.width == 16) state_.writeGPR16(ins.destination, static_cast<uint16_t>(value));
+            else state_.writeGPR32(ins.destination, value);
+        };
+        const uint32_t oldFlags = state_.getEFLAGS();
+        const uint32_t destination = read(ins.destination);
+        const bool unary = ins.operation == Operation::INC || ins.operation == Operation::DEC ||
+                           ins.operation == Operation::NEG || ins.operation == Operation::NOT;
+        const uint32_t source = unary ? 0 : ins.immediateForm ? ins.immediate : read(ins.source);
+        const uint32_t mask = ins.width == 32 ? 0xFFFFFFFFU : (uint32_t{1} << ins.width) - 1U;
+        uint32_t value = 0, flags = 0;
+        bool writeResult = true, updateFlags = true, preserveCarry = false;
+        switch (ins.operation) {
+        case Operation::ADD: case Operation::ADC: case Operation::SUB: case Operation::SBB:
+        case Operation::CMP: case Operation::INC: case Operation::DEC: case Operation::NEG: {
+            const bool subtract = ins.operation == Operation::SUB || ins.operation == Operation::SBB ||
+                                  ins.operation == Operation::CMP || ins.operation == Operation::DEC ||
+                                  ins.operation == Operation::NEG;
+            const unsigned carry = (ins.operation == Operation::ADC || ins.operation == Operation::SBB)
+                                       ? (oldFlags & kCF) : 0U;
+            const bool increment = ins.operation == Operation::INC || ins.operation == Operation::DEC;
+            const bool negate = ins.operation == Operation::NEG;
+            const ArithmeticResult computed = arithmetic(negate ? 0U : destination,
+                negate ? destination : increment ? 1U : source, carry, ins.width, subtract);
+            value = computed.value;
+            flags = computed.flags;
+            preserveCarry = increment;
+            writeResult = ins.operation != Operation::CMP;
+            break;
+        }
+        case Operation::AND: case Operation::OR: case Operation::XOR: case Operation::TEST:
+            if (ins.operation == Operation::OR) value = destination | source;
+            else if (ins.operation == Operation::XOR) value = destination ^ source;
+            else value = destination & source;
+            value &= mask;
+            flags = resultFlags(value, ins.width); // AF is deterministically cleared.
+            writeResult = ins.operation != Operation::TEST;
+            break;
+        case Operation::NOT:
+            value = ~destination & mask;
+            updateFlags = false;
+            break;
+        default: return ISAExecutionResult::EXCEPTION;
+        }
+        if (writeResult) write(value);
+        if (updateFlags) {
+            const uint32_t changed = preserveCarry ? kArithmeticFlags & ~kCF : kArithmeticFlags;
+            state_.setEFLAGS((oldFlags & ~changed) | (flags & changed));
         }
         break;
     }

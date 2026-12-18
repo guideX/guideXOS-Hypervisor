@@ -1,0 +1,11 @@
+00001000  B8FFFFFF7F        mov eax,0x7fffffff
+00001005  83C001            add eax,byte +0x1
+00001008  83E801            sub eax,byte +0x1
+0000100B  F7D8              neg eax
+0000100D  66B80080          mov ax,0x8000
+00001011  66F7D8            neg ax
+00001014  6640              inc ax
+00001016  6648              dec ax
+00001018  B07F              mov al,0x7f
+0000101A  0401              add al,0x1
+0000101C  F6D8              neg al

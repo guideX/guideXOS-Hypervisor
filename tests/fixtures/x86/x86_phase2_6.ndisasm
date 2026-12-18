@@ -1,0 +1,10 @@
+00001000  B800000080        mov eax,0x80000000
+00001005  83C080            add eax,byte -0x80
+00001008  83D0FF            adc eax,byte -0x1
+0000100B  83D87F            sbb eax,byte +0x7f
+0000100E  6683E0FF          and ax,byte -0x1
+00001012  80C480            add ah,0x80
+00001015  81C878563412      or eax,0x12345678
+0000101B  83F001            xor eax,byte +0x1
+0000101E  83E800            sub eax,byte +0x0
+00001021  83F8FF            cmp eax,byte -0x1

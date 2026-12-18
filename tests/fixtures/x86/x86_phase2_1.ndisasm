@@ -1,0 +1,12 @@
+00001000  B8FFFFFFFF        mov eax,0xffffffff
+00001005  BB00000000        mov ebx,0x0
+0000100A  B900000000        mov ecx,0x0
+0000100F  83C001            add eax,byte +0x1
+00001012  83D300            adc ebx,byte +0x0
+00001015  83D100            adc ecx,byte +0x0
+00001018  66B8FFFF          mov ax,0xffff
+0000101C  6683C001          add ax,byte +0x1
+00001020  6683D300          adc bx,byte +0x0
+00001024  B0FF              mov al,0xff
+00001026  0401              add al,0x1
+00001028  80D300            adc bl,0x0

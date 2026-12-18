@@ -1,8 +1,10 @@
 #include "IA32ISAPlugin.h"
+#include "ia32_arithmetic_qualification.h"
 #include "ISAPluginRegistry.h"
 #include "VirtualMachine.h"
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -35,6 +37,7 @@ struct ReferenceStep {
     uint32_t ip = 0;
     uint32_t nextIP = 0;
     uint32_t flags = 0;
+    uint32_t flagMask = IA32ISAState::kEflagsAllowedMask;
     std::array<uint32_t, 8> gpr{};
 };
 
@@ -49,7 +52,7 @@ std::vector<uint8_t> readBinary(const char* path) {
                                 std::istreambuf_iterator<char>());
 }
 
-std::vector<ReferenceStep> readReferenceTrace(const char* path) {
+std::vector<ReferenceStep> readReferenceTrace(const char* path, bool masked = false) {
     std::ifstream input(path);
     require(input.good(), std::string("cannot open reference trace: ") + path);
     std::string line;
@@ -58,17 +61,18 @@ std::vector<ReferenceStep> readReferenceTrace(const char* path) {
     while (std::getline(input, line)) {
         if (line.empty()) continue;
         std::istringstream row(line);
-        std::array<std::string, 12> columns{};
-        for (std::string& column : columns) {
-            require(static_cast<bool>(row >> column), "reference trace row is truncated");
+        std::array<std::string, 13> columns{};
+        for (size_t i = 0; i < (masked ? 13U : 12U); ++i) {
+            require(static_cast<bool>(row >> columns[i]), "reference trace row is truncated");
         }
         ReferenceStep step;
         step.index = std::stoull(columns[0], nullptr, 10);
         step.ip = static_cast<uint32_t>(std::stoull(columns[1], nullptr, 0));
         step.nextIP = static_cast<uint32_t>(std::stoull(columns[2], nullptr, 0));
         step.flags = static_cast<uint32_t>(std::stoull(columns[3], nullptr, 0));
+        if (masked) step.flagMask = static_cast<uint32_t>(std::stoull(columns[4], nullptr, 0));
         for (size_t index = 0; index < step.gpr.size(); ++index) {
-            step.gpr[index] = static_cast<uint32_t>(std::stoull(columns[4 + index], nullptr, 0));
+            step.gpr[index] = static_cast<uint32_t>(std::stoull(columns[(masked ? 5 : 4) + index], nullptr, 0));
         }
         trace.push_back(step);
     }
@@ -270,8 +274,30 @@ void testDecoderFailureClassification() {
                        IA32DecodeStatus::UNSUPPORTED_PREFIX, false, 2);
     checkDecodeFailure(plugin, memory, 0x0100, {0xF0, 0x90},
                        IA32DecodeStatus::INVALID_ENCODING, false, 2);
-    checkDecodeFailure(plugin, memory, 0x0100, {0xFF},
+    checkDecodeFailure(plugin, memory, 0x0100, {0x62},
                        IA32DecodeStatus::UNSUPPORTED_OPCODE, false, 0);
+    checkDecodeFailure(plugin, memory, 0x0FFF, {0xFF},
+                       IA32DecodeStatus::TRUNCATED_INSTRUCTION, false, 1);
+    checkDecodeFailure(plugin, memory, 0x0FFE, {0x83, 0xC0},
+                       IA32DecodeStatus::TRUNCATED_INSTRUCTION, false, 2);
+    checkDecodeFailure(plugin, memory, 0x0FFD, {0x81, 0xC0, 0x12},
+                       IA32DecodeStatus::TRUNCATED_INSTRUCTION, false, 3);
+    checkDecodeFailure(plugin, memory, 0x0100, {0x83, 0x00, 0xFF},
+                       IA32DecodeStatus::UNSUPPORTED_ADDRESSING_MODE, true, 3);
+    checkDecodeFailure(plugin, memory, 0x0100, {0xF6, 0xC8},
+                       IA32DecodeStatus::INVALID_ENCODING, false, 2);
+    checkDecodeFailure(plugin, memory, 0x0100, {0xF6, 0xE0},
+                       IA32DecodeStatus::VALID_UNIMPLEMENTED, true, 2);
+    checkDecodeFailure(plugin, memory, 0x0100, {0xFE, 0xD0},
+                       IA32DecodeStatus::INVALID_ENCODING, false, 2);
+    checkDecodeFailure(plugin, memory, 0x0100, {0xFF, 0xD0},
+                       IA32DecodeStatus::VALID_UNIMPLEMENTED, true, 2);
+    checkDecodeFailure(plugin, memory, 0x0100, {0xFF, 0xD8},
+                       IA32DecodeStatus::INVALID_ENCODING, false, 2);
+    checkDecodeFailure(plugin, memory, 0x0100, {0xF0, 0x01, 0xC0},
+                       IA32DecodeStatus::INVALID_ENCODING, false, 3);
+    checkDecodeFailure(plugin, memory, 0x0100, {0xF0, 0x01, 0x00},
+                       IA32DecodeStatus::UNSUPPORTED_PREFIX, false, 3);
     checkDecodeFailure(plugin, memory, 0x0100, {0xF4},
                        IA32DecodeStatus::VALID_UNIMPLEMENTED, true, 0);
 
@@ -340,7 +366,7 @@ void compareVMState(VirtualMachine& vm,
                 "VM EIP after instruction differs from Unicorn trace");
     }
     require(vm.getIP(0) == expected.nextIP, "VM EIP after instruction differs from Unicorn trace");
-    require(plugin.getIA32State().getEFLAGS() == expected.flags,
+    require(((plugin.getIA32State().getEFLAGS() ^ expected.flags) & expected.flagMask) == 0,
             "VM EFLAGS differs from Unicorn trace");
     for (size_t index = 0; index < expected.gpr.size(); ++index) {
         require(plugin.getIA32State().readGPR32(index) == expected.gpr[index],
@@ -413,6 +439,99 @@ void testProductionVMFixture(const std::vector<uint8_t>& fixture,
             "resumed VM architectural state diverged from the uninterrupted VM");
 }
 
+void testArithmeticVMFixtures() {
+    bool cfBeforeAdc = false, cfBeforeSbb = false, differentSignOverflow = false;
+    bool multipleFlags = false, distinctHighBytes = false;
+    size_t retired = 0, continuations = 0;
+    std::ofstream productionTrace;
+    if (const char* path = std::getenv("GUIDEXOS_IA32_TRACE_OUTPUT")) {
+        productionTrace.open(path, std::ios::binary);
+        require(productionTrace.good(), "cannot open production trace output");
+        productionTrace << "fixture\tstep\tip\tnext_ip\teflags\tmask\tEAX\tECX\tEDX\tEBX\tESP\tEBP\tESI\tEDI\n";
+    }
+    for (unsigned fixtureNumber = 1; fixtureNumber <= 7; ++fixtureNumber) {
+        const std::string stem = std::string(GUIDEXOS_IA32_PHASE2_DIR) + "/x86_phase2_" +
+                                 std::to_string(fixtureNumber);
+        const auto code = readBinary((stem + ".bin").c_str());
+        const auto trace = readReferenceTrace((stem + ".tsv").c_str(), true);
+        require(!code.empty() && !trace.empty(), "empty arithmetic fixture");
+        VirtualMachine first(kGuestMemorySize, 1, "IA-32");
+        VirtualMachine second(kGuestMemorySize, 1, "IA-32");
+        VirtualMachine resumed(kGuestMemorySize, 1, "IA-32");
+        prepareVM(first, code, true);
+        prepareVM(second, code, true);
+        prepareVM(resumed, code, false);
+        const auto pluginOf = [](VirtualMachine& vm) {
+            auto* plugin = dynamic_cast<IA32ISAPlugin*>(vm.getCPUContext(0)->isaPlugin.get());
+            require(plugin != nullptr, "arithmetic fixture lost IA-32 plugin");
+            return plugin;
+        };
+        auto* a = pluginOf(first);
+        auto* b = pluginOf(second);
+        auto* c = pluginOf(resumed);
+        std::vector<std::vector<uint8_t>> checkpoints;
+        for (size_t index = 0; index < trace.size(); ++index) {
+            const auto& step = trace[index];
+            require(step.index == index && first.getIP(0) == step.ip, "arithmetic trace index or EIP");
+            const auto& state = a->getIA32State();
+            const uint32_t flags = state.getEFLAGS();
+            const uint8_t opcode = code[step.ip - kFixtureBase];
+            size_t offset = step.ip - kFixtureBase;
+            if (opcode == 0x66) ++offset;
+            const uint8_t op = code[offset];
+            const bool group = op == 0x80 || op == 0x81 || op == 0x83;
+            const unsigned extension = group ? (code[offset + 1] >> 3) & 7U : 8U;
+            if (flags & 1U) {
+                cfBeforeAdc |= (op >= 0x10 && op <= 0x15) || extension == 2;
+                cfBeforeSbb |= (op >= 0x18 && op <= 0x1D) || extension == 3;
+            }
+            differentSignOverflow |= ((flags >> 7) & 1U) != ((flags >> 11) & 1U);
+            const uint32_t arithmeticFlags = flags & 0x8D5U;
+            multipleFlags |= arithmeticFlags != 0 && (arithmeticFlags & (arithmeticFlags - 1)) != 0;
+            std::array<unsigned, 4> high{};
+            for (unsigned j = 0; j < 4; ++j) high[j] = state.readGPR8(static_cast<uint8_t>(j + 4));
+            bool unique = true;
+            for (unsigned j = 0; j < 4; ++j) for (unsigned k = j + 1; k < 4; ++k)
+                unique &= high[j] != high[k];
+            distinctHighBytes |= unique;
+            checkpoints.push_back(a->serialize_state());
+            compareVMState(first, *a, step, true);
+            compareVMState(second, *b, step, true);
+            require(a->serialize_state() == b->serialize_state(), "independent VM state diverged");
+            if (productionTrace.is_open()) {
+                const auto& after = a->getIA32State();
+                productionTrace << std::dec << fixtureNumber << '\t' << index << std::hex
+                    << "\t0x" << step.ip << "\t0x" << after.getEIP()
+                    << "\t0x" << after.getEFLAGS() << "\t0x" << step.flagMask;
+                for (uint32_t reg : after.generalRegisters()) productionTrace << "\t0x" << reg;
+                productionTrace << '\n';
+            }
+            ++retired;
+        }
+        require(first.getIP(0) == kFixtureBase + code.size(), "arithmetic fixture boundary");
+        const auto finalState = a->serialize_state();
+        for (size_t index = 0; index < checkpoints.size(); ++index) {
+            require(c->deserialize_state(checkpoints[index]), "arithmetic checkpoint rejected");
+            require(c->serialize_state() == checkpoints[index], "checkpoint round-trip mismatch");
+            for (size_t next = index; next < trace.size(); ++next)
+                compareVMState(resumed, *c, trace[next], true);
+            require(c->serialize_state() == finalState, "checkpoint continuation diverged");
+            ++continuations;
+        }
+    }
+    std::cout << "Checkpoint coverage ADC_CF=" << cfBeforeAdc << " SBB_CF=" << cfBeforeSbb
+              << " SF_OF=" << differentSignOverflow << " multiple=" << multipleFlags
+              << " high_bytes=" << distinctHighBytes << "\n";
+    require(cfBeforeAdc && cfBeforeSbb && differentSignOverflow && multipleFlags && distinctHighBytes,
+            "required checkpoint boundaries were not exercised");
+    if (productionTrace.is_open()) {
+        productionTrace.close();
+        require(!productionTrace.fail(), "cannot write production trace");
+    }
+    std::cout << "IA-32 phase 2 fixtures=7 reference steps=" << retired
+              << " checkpoint continuations=" << continuations << "\n";
+}
+
 } // namespace
 
 int main() {
@@ -424,6 +543,10 @@ int main() {
         testDecoderFailureClassification();
         testSerializationAndContinuation(fixture);
         testProductionVMFixture(fixture, trace);
+        ia32_qualification::qualifyArithmetic();
+        testArithmeticVMFixtures();
+        std::cout << "IA-32 arithmetic cases=" << ia32_qualification::cases
+                  << " checks=" << ia32_qualification::checks << " seed=0x86A2C0DE\n";
         std::cout << "IA-32 X86-1 state, decode, semantics and VM qualification passed\n";
         return 0;
     } catch (const std::exception& exception) {
