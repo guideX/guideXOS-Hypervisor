@@ -1,11 +1,13 @@
 project=guideXOS_Hypervisor
 architecture=AMD64
-outcome=AMD64_CONTROL_FLOW_AND_STACK_ACCEPTED
+outcome=AMD64_IMMEDIATE_INTEGER_ACCEPTED
 foundation_completed=AMD64-1
 foundation_qualification=AMD64-1R1
 memory_operands_completed=AMD64-2
-last_completed=AMD64-3
-qualification=AMD64-3
-next_expected=AMD64-4
+control_flow_completed=AMD64-3
+immediate_integer_completed=AMD64-4
+last_completed=AMD64-4
+qualification=AMD64-4
+next_expected=AMD64-5
 incomplete_gates=none
 baseline_exception=pre-existing IA-64 ISA serialization, shared ISA-plugin, syscall and debugger test failures
