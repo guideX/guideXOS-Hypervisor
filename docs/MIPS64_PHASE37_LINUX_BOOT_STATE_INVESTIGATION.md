@@ -180,3 +180,52 @@ The captured ROM value and branch predicates are exact for this replay, but with
 - R1 artifacts: [`openwrt_malta_be64_loop_symbols_phase37r1.txt`](artifacts/openwrt_malta_be64_loop_symbols_phase37r1.txt) and [`openwrt_malta_be64_loop_predecessor_phase37r1.jsonl`](artifacts/openwrt_malta_be64_loop_predecessor_phase37r1.jsonl).
 
 Recommended next step: obtain exact link provenance or a matching unstripped image/System.map, including the Malta configuration, OpenWrt patch set, toolchain, and link layout. Then map the authenticated ROM read and branch path to that exact source and determine whether the value `0x34` is expected before considering any emulator change.
+
+## MIPS64-37R2 — Malta REVISION Address and Boot-Loop Causality
+
+**Outcome A1 — Malta REVISION contract repaired and authenticated guest path qualified.** The bounded run leaves the historical self-loop path and reaches a new data-bus exception. Linux boot completion remains unverified.
+
+### Hardware contract and identity
+
+The MIPS Malta User’s Manual MD00048, revision 01.06, chapter 3, table 3.3, identifies the read-only REVISION register at physical `0x1FC00010`. The [revision 01.06 manual](https://electronicsandbooks.com/edt/manual/Electronic%20Component%20Databook%20Datasheet/Brand/MIPS/MD00048-2B-MALTA-USM-01.06%20c20070710%20%5B60%5D.pdf) and [online manual](https://www.manualzz.com/doc/59002254/mips-technologies-malta-user-manual) describe the register fields. The [pinned QEMU Malta implementation](https://qemu.googlesource.com/qemu/+/5d7a40b5b280cd82f24a9b4e5f4557e200111030/hw/mips/malta.c) constructs a separate reset image and identifies CoreLV with `0x420`.
+
+guideXOS models a MIPS64r2 subset with PRId `0x00018900`. [Linux identifies the implementation field as 5KE](https://raw.githubusercontent.com/torvalds/linux/v6.6/arch/mips/include/asm/cpu.h), within the 5K family. CoreLV supports MIPS64 5K-class CPUs and uses the GT64120 system controller, as described in the [MIPS YAMON manual](https://picture.iczhiku.com/resource/eetop/wyiDQlAZwSqLFXCC.pdf). This is a virtual CoreLV-compatible identity for the existing subset. The GT64120 is not yet modeled. [Linux’s Malta definitions](https://raw.githubusercontent.com/torvalds/linux/v6.6/arch/mips/include/asm/mips-boards/generic.h) assign CoreLV CORID 1.
+
+The fixed value is `0x00000420`.
+
+| Bits | Field | Value |
+|---|---|---|
+| 31–24 | Reserved | 0 |
+| 23–16 | FPGRV | 0 |
+| 15–10 | CORID | 1, CoreLV |
+| 9–8 | CORRV | 0 |
+| 7–4 | PROID | 2, Malta |
+| 3–0 | PRORV | 0 |
+
+The revision fields use zero for the virtual board’s unspecified revisions. They are immutable and independent of guest execution.
+
+### Mapping and firmware
+
+Previously both `0x1E000000` and `0x1FC00000` registered the same ROM bytes. The baseline replay returned `0x34C62008` at the reset alias, an executable `ori $a2,$a2,0x2008` in the ELF handoff. The ordinary flash location `0x1E000010` retains that word. The reset location now returns `0x00000420`.
+
+The board registers separate immutable flash and reset images. Generated ELF and demo programs move together to reset offset `0x20`. A `beq $zero,$zero,+7` at offset zero and its NOP delay slot transfer to that offset. The first handoff instruction is `0x24040002`. Relative instruction positions within the generated program remain unchanged. Custom firmware retains its layout and must leave the reserved word unexecuted. No global bus or fetch override was introduced. Both images use the configured byte order and retain the existing region overlap and write protections.
+
+The first intentional divergence occurs at reset, where the new branch and delay slot precede the original program. This adds two retirements. The authentic ELF entry was reached after 19 retirements at `0xFFFFFFFF80917670`, translated to `0x00917670`. Registers a0–a3 were `2`, `0xFFFFFFFF80002000`, `0xFFFFFFFF80002008`, and `0x10000000`. SP was zero, Status was `0x00400004`, ErrorEPC was zero, all TLB entries were invalid, and no reservation was valid. The PROM bytes matched the generated argument and environment tables. The command line remains `console=ttyS0,38400n8`, with `modetty0=38400n8r` and 256 MiB RAM.
+
+### Authenticated execution
+
+The on-disk OpenWrt 24.10.4 Malta BE64 Linux 6.6.110 ELF was 11,013,776 bytes and SHA-256 `1b5f7753e74cfc2df3a7161ddb46fd8855aa9c7ae5c8292a71b8a837275e5ddc`. The diagnostic verifies the digest before configuring the production VM. No guest bytes, command line, CPU registers, or branch decisions were patched.
+
+The historical baseline replay reproduced loop entry at retirement 158,718. At `0xFFFFFFFF80B44C70` the first register read now returns `0x420` in place of `0x34C62008`. The following extraction at `0xFFFFFFFF80B44C78` changes from 8 to 1. The BNE at `0xFFFFFFFF80B44C7C` remains taken in both runs. At the later read `0xFFFFFFFF80B44CD4`, the returned word is again `0x420`. The `dext` at `0xFFFFFFFF80B44CD8` extracts zero instead of `0x34`. The BNE at `0xFFFFFFFF80B44CDC` now falls through after its delay slot to `0xFFFFFFFF80B44CE4`. The historical BNE at `0xFFFFFFFF80B44DD8` was not taken; the corrected run never reaches it or the old loop.
+
+The new path reaches `sw $zero,0xC00($v0)` at `0xFFFFFFFF80B44DA0`. The effective VA is `0x900000001BE00C00`, translated to physical `0x1BE00C00`. No physical region covers that address. The offset matches `GT_PCI0_CMD_OFS` in the [Linux GT64120 register definitions](https://raw.githubusercontent.com/torvalds/linux/v6.6/arch/mips/include/asm/gt64120.h). The VM enters a data-bus exception at `0xFFFFFFFFBFC00380`. Status is `0x00400082`, Cause `0x1C`, EPC `0xFFFFFFFF80B44DA0`, ErrorEPC zero, Count 158,738, Compare zero, and VM cycles 158,738. The run stopped at this genuine platform frontier. It retired 158,737 instructions in total, including 158,718 after entry and 25 after the later REVISION load. There were 23 retirements after the changed BNE. The bounded trace observed one exception, no interrupts, no mapped FPGA/UART accesses, and zero console bytes. The unmapped store is recorded separately from mapped MMIO counts.
+
+### Qualification and compatibility
+
+- `Mips64MaltaRevisionTests` covers both byte orders, independent field values, CKSEG1 translation, normal flash and adjacent bytes, ROM permissions, overlap rejection, reset and independent boards, generated firmware execution, a synthetic guest load, and transactional snapshot rejection.
+- The authentic pre-read snapshot replayed 16 instructions with matching full guest state. Only the host console restore-generation epoch is normalized. Synthetic load and firmware-delay-slot replays also pass.
+- Snapshot formats remain full VM v3, CPU v6 (1,001 bytes), memory v2, UART v4 and IRQ routing v1. The old ROM hash was `H(flash)`. The new hash is `H(reset) XOR rotl64(H(flash),17) XOR 0x4D414C5441523255`, where `H` is the existing canonical FNV-1a hash of the length-prefixed image. The board profile identity also includes `RevisionR2`. Old board snapshots are rejected before restore commits. Images are deterministic from configuration.
+- The 64 inherited MIPS64 suites, the new revision suite and six selected cross-ISA suites passed, **71/71**. Focused Config2 passed **768/768**. The affected production `ia64emu.exe` linked successfully. The unrelated all-target `debug_harness.exe` link issue remains out of scope.
+- The bounded [R2 trace](artifacts/openwrt_malta_be64_revision_phase37r2.jsonl) has SHA-256 `1176f9c6aa1bab4bbc1bbcca699ba50a65c70ecf37cbe0400b7f83d584a544cc`. Historical traces and R1 Outcome B evidence remain intact.
+
+Recommended MIPS64-38 scope is to qualify the GT64120 address decode and the PCI command register access at `0x1BE00C00`, then replay the unchanged ELF from reset. Establish the required controller behavior from the hardware contract before adding any device support. Linux boot and subsequent interrupt and console behavior remain unverified.

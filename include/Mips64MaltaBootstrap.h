@@ -19,6 +19,9 @@ constexpr uint64_t kMaltaFlashBase = 0x1E000000ULL;
 constexpr uint64_t kMaltaFpgaBase = 0x1F000000ULL;
 constexpr uint64_t kMaltaUartBase = 0x1F000900ULL;
 constexpr uint64_t kMaltaResetRomBase = 0x1FC00000ULL;
+constexpr uint64_t kMaltaRevisionAddress = kMaltaResetRomBase + 0x10;
+// Virtual CoreLV-compatible board identity. FPGA and revision fields are zero.
+constexpr uint32_t kMaltaRevision = (1U << 10) | (2U << 4);
 constexpr uint64_t kMaltaBootImageWindow = 4ULL * 1024 * 1024;
 constexpr uint64_t kMaltaResetVector = 0xFFFFFFFFBFC00000ULL;
 constexpr uint64_t kMaltaRamPayloadVirtualAddress = 0xFFFFFFFF80001000ULL;
@@ -119,6 +122,7 @@ public:
 
     const MaltaBootstrapConfig& Config() const noexcept { return config_; }
     const std::vector<uint8_t>& BootRomImage() const noexcept { return bootRom_; }
+    const std::vector<uint8_t>& ResetRomImage() const noexcept { return resetRom_; }
     const std::shared_ptr<GuestConsoleSink>& ConsoleSink() const noexcept { return consoleSink_; }
     const std::shared_ptr<Ns16550Uart>& Uart() const noexcept { return uart_; }
     const std::shared_ptr<MaltaFpgaRegisters>& Fpga() const noexcept { return fpga_; }
@@ -130,6 +134,7 @@ public:
 private:
     MaltaBootstrapConfig config_;
     std::vector<uint8_t> bootRom_;
+    std::vector<uint8_t> resetRom_;
     std::shared_ptr<GuestConsoleSink> consoleSink_;
     std::shared_ptr<Ns16550Uart> uart_;
     std::shared_ptr<MaltaResetMailbox> resetMailbox_;

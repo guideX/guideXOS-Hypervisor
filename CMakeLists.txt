@@ -1120,6 +1120,21 @@ add_test(NAME Mips64SnapshotVmTests COMMAND test_mips64_malta snapshot_vm)
 add_test(NAME Mips64SnapshotCompatibilityTests COMMAND test_mips64_malta snapshot_compat)
 add_test(NAME Mips64SnapshotReservationTests COMMAND test_mips64_malta snapshot_reservation)
 
+# Malta reset-alias register and optional bounded OpenWrt continuation diagnostic.
+add_executable(test_mips64_malta_revision
+    tests/test_mips64_malta_revision.cpp
+    ${ALL_SOURCES}
+)
+if(WIN32)
+    target_link_libraries(test_mips64_malta_revision PRIVATE ws2_32 advapi32)
+endif()
+if(MSVC)
+    target_compile_options(test_mips64_malta_revision PRIVATE /W4)
+else()
+    target_compile_options(test_mips64_malta_revision PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME Mips64MaltaRevisionTests COMMAND test_mips64_malta_revision)
+
 # MIPS64-12 static ELF validation, Malta PROM handoff, production guest boot,
 # and deterministic snapshot/replay from before and after the ELF entry.
 add_executable(test_mips64_elf_handoff

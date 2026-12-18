@@ -67,9 +67,17 @@ uint64_t hashMips64ElfImage(const uint8_t* bytes, size_t size) noexcept {
     return hash;
 }
 
+// Both immutable images participate in the snapshot identity. Older snapshots
+// hashed only the shared image and cannot restore into the new board model.
+uint64_t maltaRomIdentity(const MaltaBootstrapBoard& board) {
+    const uint64_t flash = Mips64FullSnapshotHashBytes(board.BootRomImage());
+    const uint64_t reset = Mips64FullSnapshotHashBytes(board.ResetRomImage());
+    return reset ^ ((flash << 17) | (flash >> 47)) ^ 0x4d414c5441523255ULL;
+}
+
 std::string maltaBoardProfileIdentity(const MaltaBootstrapConfig& config) {
     if (config.bootMode == MaltaBootMode::SyntheticDemo) {
-        return "MaltaBootstrapSubset";
+        return "MaltaBootstrapSubset:RevisionR2";
     }
     std::vector<uint8_t> identity;
     const auto append64 = [&identity](uint64_t value) {
@@ -99,7 +107,7 @@ std::string maltaBoardProfileIdentity(const MaltaBootstrapConfig& config) {
     appendString(config.prom.serialConfiguration);
 
     std::ostringstream result;
-    result << "MaltaBootstrapSubset:ElfHandoff:" << std::hex << std::setfill('0')
+    result << "MaltaBootstrapSubset:RevisionR2:ElfHandoff:" << std::hex << std::setfill('0')
            << std::setw(16) << Mips64FullSnapshotHashBytes(identity);
     return result.str();
 }
@@ -1194,7 +1202,7 @@ Mips64FullVmSnapshot VirtualMachine::captureMips64FullSnapshot() const {
     snapshot.endianness = config.endianness;
     snapshot.ramSize = static_cast<uint64_t>(memory_->GetTotalSize());
     snapshot.romSize = static_cast<uint64_t>(maltaBootstrapBoard_->BootRomImage().size());
-    snapshot.romContentHash = Mips64FullSnapshotHashBytes(maltaBootstrapBoard_->BootRomImage());
+    snapshot.romContentHash = maltaRomIdentity(*maltaBootstrapBoard_);
     snapshot.flashMirrorMapped = config.mapFlashMirror;
     snapshot.configuredSwitches = config.switches;
     snapshot.configuredJumpers = config.jumpers;
@@ -1297,7 +1305,7 @@ bool VirtualMachine::restoreMips64FullSnapshot(const Mips64FullVmSnapshot& snaps
             snapshot.ramSize != memory_->GetTotalSize() ||
             snapshot.romBase != kMaltaResetRomBase ||
             snapshot.romSize != maltaBootstrapBoard_->BootRomImage().size() ||
-            snapshot.romContentHash != Mips64FullSnapshotHashBytes(maltaBootstrapBoard_->BootRomImage()) ||
+            snapshot.romContentHash != maltaRomIdentity(*maltaBootstrapBoard_) ||
             snapshot.flashMirrorMapped != config.mapFlashMirror ||
             snapshot.configuredSwitches != config.switches ||
             snapshot.configuredJumpers != config.jumpers ||

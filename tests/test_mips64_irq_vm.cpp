@@ -1,4 +1,5 @@
 #include "Mips64ISAPlugin.h"
+#include "support/MaltaTestRom.h"
 #include "Mips64MaltaBootstrap.h"
 #include "VirtualMachine.h"
 #include "memory.h"
@@ -226,7 +227,7 @@ std::unique_ptr<VirtualMachine> makeVm(Mips64Endianness endian,
     MaltaBootstrapConfig config;
     config.endianness = endian;
     config.useBuiltInDemoRom = false;
-    config.bootRom = image.bootRom;
+    config.bootRom = reserveMaltaRevisionWord(image.bootRom, endian == Mips64Endianness::Little);
     auto vm = std::make_unique<VirtualMachine>(2 * 1024 * 1024, cpuCount, "MIPS64");
     vm->configureMips64MaltaBootstrap(config);
     if (!vm->init()) return {};

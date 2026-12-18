@@ -458,6 +458,23 @@ MaltaBootstrapBoard::MaltaBootstrapBoard(PhysicalAddressMap& bus,
         bootRom_.assign(static_cast<size_t>(kMaltaBootImageWindow), 0);
         std::copy(config_.bootRom.begin(), config_.bootRom.end(), bootRom_.begin());
     }
+    // The reset window decodes REVISION at offset 0x10. Keep the monitor
+    // flash image intact. Generated programs move as a unit behind a branch
+    // and its NOP delay slot so no instruction is lost at the reserved word.
+    resetRom_ = bootRom_;
+    constexpr size_t kResetCodeOffset = 0x20;
+    if (config_.bootMode == MaltaBootMode::ElfKernelHandoff ||
+        (config_.bootRom.empty() && config_.useBuiltInDemoRom)) {
+        std::fill(resetRom_.begin(), resetRom_.end(), 0);
+        std::copy(bootRom_.begin(), bootRom_.end() - kResetCodeOffset,
+                  resetRom_.begin() + kResetCodeOffset);
+        const bool little = config_.endianness == mips64::Mips64Endianness::Little;
+        writeWord(encI(0x04, 0, 0, 7), resetRom_.data(), little);
+        // Offset 0x04 is the branch delay slot, already a NOP.
+    }
+    // Custom firmware must leave this hardware-reserved word unexecuted.
+    writeWord(kMaltaRevision, resetRom_.data() + 0x10,
+              config_.endianness == mips64::Mips64Endianness::Little);
     const uint64_t flashSize = config_.mapFlashMirror ? kMaltaBootImageWindow : 0;
     if (flashSize != 0) verifyNoOverlap(bus, kMaltaFlashBase, flashSize);
     verifyNoOverlap(bus, kMaltaResetRomBase, kMaltaBootImageWindow);
@@ -474,7 +491,7 @@ MaltaBootstrapBoard::MaltaBootstrapBoard(PhysicalAddressMap& bus,
             bus.RegisterRom(kMaltaFlashBase, bootRom_);
             registered.push_back(kMaltaFlashBase);
         }
-        bus.RegisterRom(kMaltaResetRomBase, bootRom_);
+        bus.RegisterRom(kMaltaResetRomBase, resetRom_);
         registered.push_back(kMaltaResetRomBase);
         bus.RegisterMmio(kMaltaFpgaBase, kFpgaWindowSize, fpga_, {4});
         registered.push_back(kMaltaFpgaBase);

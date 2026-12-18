@@ -1,6 +1,7 @@
 // MIPS64-19 architectural DI/EI, EHB, interrupt, and full-VM replay tests.
 
 #include "Mips64ISAPlugin.h"
+#include "support/MaltaTestRom.h"
 #include "Mips64MaltaBootstrap.h"
 #include "VirtualMachine.h"
 #include "memory.h"
@@ -605,7 +606,7 @@ std::unique_ptr<VirtualMachine> makeProductionVm(Mips64Endianness endian,
     MaltaBootstrapConfig config;
     config.endianness = endian;
     config.useBuiltInDemoRom = false;
-    config.bootRom = encodeWords(image.boot, endian);
+    config.bootRom = reserveMaltaRevisionWord(encodeWords(image.boot, endian), endian == Mips64Endianness::Little);
     auto vm = std::make_unique<VirtualMachine>(static_cast<size_t>(kRamBytes), 1, "MIPS64");
     vm->configureMips64MaltaBootstrap(config);
     if (!vm->init()) return {};
@@ -656,7 +657,7 @@ void testProductionTimerMaskingAndSnapshotReplay() {
         auto vm = makeProductionVm(endian, kTimerStatus, false);
         CHECK(vm != nullptr);
         if (!vm) continue;
-        CHECK(vm->run(12) == 12); // execute the encoded Malta ROM handoff
+        CHECK(vm->run(14) == 14); // execute the encoded Malta ROM handoff
         Mips64ISAPlugin* cpu = plugin(*vm);
         CHECK(cpu != nullptr);
         if (!cpu) continue;
@@ -768,7 +769,7 @@ void testProductionUartMaskingAndSnapshotReplay() {
     auto vm = makeProductionVm(endian, kUartStatus, true);
     CHECK(vm != nullptr);
     if (!vm) return;
-    CHECK(vm->run(18) == 18);
+    CHECK(vm->run(20) == 20);
     Mips64ISAPlugin* cpu = plugin(*vm);
     CPUContext* context = vm->getCPUContext(0);
     CHECK(cpu != nullptr && context != nullptr);
@@ -866,7 +867,8 @@ void testCpuAndVmIsolation() {
     MaltaBootstrapConfig config;
     config.endianness = Mips64Endianness::Big;
     config.useBuiltInDemoRom = false;
-    config.bootRom = MaltaBootstrapBoard::BuildDemoBootRom(config.endianness);
+    config.bootRom = reserveMaltaRevisionWord(
+        MaltaBootstrapBoard::BuildDemoBootRom(config.endianness), false);
     VirtualMachine vm(static_cast<size_t>(kRamBytes), 2, "MIPS64");
     vm.configureMips64MaltaBootstrap(config);
     CHECK(vm.init());
@@ -891,7 +893,7 @@ void testCpuAndVmIsolation() {
     auto other = makeProductionVm(Mips64Endianness::Big, kTimerStatus, false);
     CHECK(other != nullptr);
     if (!other) return;
-    CHECK(other->run(12) == 12);
+    CHECK(other->run(14) == 14);
     Mips64ISAPlugin* otherCpu = plugin(*other);
     CHECK(otherCpu != nullptr);
     if (otherCpu) {

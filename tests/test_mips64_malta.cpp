@@ -161,8 +161,9 @@ void testMapAndArchitecturalReset() {
     uint8_t resetBytes[8]{}, flashBytes[8]{};
     bus.Read(kMaltaResetRomBase, resetBytes, sizeof(resetBytes));
     bus.Read(kMaltaFlashBase, flashBytes, sizeof(flashBytes));
-    CHECK(std::equal(std::begin(resetBytes), std::end(resetBytes), std::begin(flashBytes)));
-    CHECK(std::equal(std::begin(resetBytes), std::end(resetBytes), image.begin()));
+    CHECK(std::equal(std::begin(resetBytes), std::end(resetBytes),
+                     vm.getMips64MaltaBootstrapBoard()->ResetRomImage().begin()));
+    CHECK(std::equal(std::begin(flashBytes), std::end(flashBytes), image.begin()));
 
     bool romWriteRejected = false;
     const uint8_t changed = 0;
@@ -187,8 +188,8 @@ void testMapAndArchitecturalReset() {
         }
         CHECK(unmappedFlashRejected);
     }
-    CHECK(vm.step()); // Real fetch and execution of the first reset-ROM LUI.
-    CHECK(core->core().pc() == kMaltaResetVector + 4);
+    CHECK(vm.run(3) == 3); // Reset branch, delay slot and first demo instruction.
+    CHECK(core->core().pc() == kMaltaResetVector + 0x24);
     CHECK(core->core().readGpr(8) == 0xFFFFFFFFBF000000ULL);
 
     const Mips64Probe fpgaProbe = core->core().probeAddress(0xFFFFFFFFBF000208ULL,
@@ -328,8 +329,8 @@ void testSafeGuestSoftwareResetAndColdReset() {
 
     // A bounded second run starts fetching the ROM again, proving reset was
     // deferred to a VM boundary and re-entered the reset mapping.
-    CHECK(vm.run(8) == 8);
-    CHECK(core->core().pc() == kMaltaResetVector + 32);
+    CHECK(vm.run(2) == 2);
+    CHECK(core->core().pc() == kMaltaResetVector + 0x20);
 }
 
 void testColdBootGuestAndPayloadBothEndians() {
@@ -488,7 +489,7 @@ void testSnapshotFormatAndCpuV6Restore() {
     catch (const std::logic_error&) { createdStateRejected = true; }
     CHECK(createdStateRejected);
     CHECK(vm.init());
-    CHECK(vm.run(12) == 12);
+    CHECK(vm.run(14) == 14);
     const Mips64FullVmSnapshot snapshot = vm.captureMips64FullSnapshot();
     CHECK(snapshot.ValidateIntegrity());
     CHECK(snapshot.formatVersion == Mips64FullVmSnapshot::kFormatVersion);
@@ -541,7 +542,7 @@ void testSnapshotFormatAndCpuV6Restore() {
 
     CHECK(vm.restoreMips64FullSnapshot(snapshot, &error));
     CHECK(vm.getState() == VMState::PAUSED);
-    CHECK(plugin(vm)->core().pc() == kMaltaResetVector + 12 * 4);
+    CHECK(plugin(vm)->core().pc() == kMaltaResetVector + 0x20 + 12 * 4);
     CHECK(plugin(vm)->core().readGpr(5) == 0);
     uint8_t restoredRam = 0xFF;
     vm.getMemory().Read(0x200, &restoredRam, 1);
@@ -881,7 +882,7 @@ void testProductionVmDeterministicReplayAndTimerRestore() {
     const auto payload = MaltaBootstrapBoard::BuildDemoRamPayload(Mips64Endianness::Little);
     CHECK(vm.loadProgram(payload.data(), payload.size(), kMaltaRamPayloadPhysicalAddress));
     const Mips64FullVmSnapshot beforeOutput = vm.captureMips64FullSnapshot();
-    CHECK(vm.run(60) == 60);
+    CHECK(vm.run(62) == 62);
     const Mips64FullVmSnapshot midOutput = vm.captureMips64FullSnapshot();
     CHECK(plugin(vm)->core().pc() >= kMaltaResetVector &&
           plugin(vm)->core().pc() < kMaltaResetVector + kMaltaBootImageWindow);
@@ -916,7 +917,7 @@ void testProductionVmDeterministicReplayAndTimerRestore() {
 
     // Capture the pending branch transfer at the real ROM JR boundary.
     CHECK(vm.restoreMips64FullSnapshot(beforeOutput, &error));
-    CHECK(vm.run(119) == 119);
+    CHECK(vm.run(121) == 121);
     CHECK(plugin(vm)->core().delayArmed());
     const Mips64FullVmSnapshot delaySlot = vm.captureMips64FullSnapshot();
     CHECK(vm.run(1) == 1);
