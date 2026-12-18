@@ -784,6 +784,33 @@ else()
 endif()
 add_test(NAME LoongArch64MemoryQualification COMMAND test_loongarch64_memory)
 
+# LOONGARCH-4 integer operations and production replay qualification.
+add_executable(test_loongarch64_integer
+    tests/test_loongarch64_integer.cpp
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+if(WIN32)
+    target_link_libraries(test_loongarch64_integer PRIVATE ws2_32)
+endif()
+file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}/tests/fixtures/loongarch64/integer-ops.bin" LA64_INTEGER_OPS_PATH)
+file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}/tests/fixtures/loongarch64/integer-transform.bin" LA64_INTEGER_PROGRAM_PATH)
+set(LA64_PHASE4_EVIDENCE_DIR "${CMAKE_BINARY_DIR}/loongarch4-evidence" CACHE PATH
+    "Directory for LOONGARCH-4 traces and checkpoints")
+file(MAKE_DIRECTORY "${LA64_PHASE4_EVIDENCE_DIR}")
+file(TO_CMAKE_PATH "${LA64_PHASE4_EVIDENCE_DIR}" LA64_PHASE4_EVIDENCE_DIR)
+target_compile_definitions(test_loongarch64_integer PRIVATE
+    LA64_INTEGER_OPS_PATH="${LA64_INTEGER_OPS_PATH}"
+    LA64_INTEGER_PROGRAM_PATH="${LA64_INTEGER_PROGRAM_PATH}"
+    LA64_PHASE4_EVIDENCE_DIR="${LA64_PHASE4_EVIDENCE_DIR}"
+)
+if(MSVC)
+    target_compile_options(test_loongarch64_integer PRIVATE /W4 /UNDEBUG)
+else()
+    target_compile_options(test_loongarch64_integer PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
+endif()
+add_test(NAME LoongArch64IntegerQualification COMMAND test_loongarch64_integer)
+
 if(MSVC)
 else()
 endif()

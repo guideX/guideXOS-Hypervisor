@@ -1,5 +1,31 @@
 # LA64 arithmetic fixture provenance
 
+## LOONGARCH-4 integer fixtures
+
+`integer-ops.S` contains three operand cases for each of the 32 new
+instructions and six unsupported controls. `integer-ops.bin` is its GNU
+Binutils 2.42 output. `integer-transform.S` is the position-independent
+production program, with `integer-transform.bin` containing its 312 code bytes.
+The QEMU wrapper adds termination instructions and two RAM pages outside the
+qualified interval. The linker script places code and data at two bases.
+
+Run `build-integer-fixtures.sh OUT` with `TOOL_ROOT` pointing to the extracted
+reference tool root. It generates the raw files, linked ELFs, disassembly,
+symbols and hashes with relaxation disabled. The two linked code bodies must
+match byte for byte. Run `run-integer-reference.sh OUT` with the same tool
+root to record QEMU 8.2.2 la464 linux-user traces using GDB 15.1.
+`compare-integer-reference.py GUIDE_EVIDENCE OUT` compares the probe and
+program traces, initial and final registers, and memory images.
+`integer-transform-expected.py` independently computes the expected output.
+
+| File | SHA-256 |
+|---|---|
+| `integer-ops.bin` | `286a4cc5a6b8323335775798d5030be1a585e9fb30a08e8b42b001acffc98fb7` |
+| `integer-transform.bin` | `83b0f7f8751fdc37031c79b27f152d45538a1ccea603daea536ec478636b2e2d` |
+
+See [the qualification report](../../../docs/loongarch/phase-loongarch-4-report.md)
+for tool hashes, results and evidence locations.
+
 This directory now contains independent Binutils fixtures for all three accepted LA64 phases. Generated disassembly, linked ELFs, reference traces, and large memory snapshots remain in the external phase evidence directory so the repository only carries the source and small raw binaries needed by the qualification tests.
 
 `arithmetic.S` contains 15 instructions, all from the LOONGARCH-1 supported set. `arithmetic.bin` is the raw 60-byte little-endian `.text` section produced independently with GNU Binutils for LoongArch; it is the program loaded by the production VM qualification test.

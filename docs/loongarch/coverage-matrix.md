@@ -1,5 +1,25 @@
 # LOONGARCH LA64 coverage matrix
 
+## LOONGARCH-4 integer operations
+
+The application-level subset now contains 60 architectural instructions. The
+32 additions cover register and immediate logic, word and doubleword shifts
+and rotations, constant construction, and PC-relative address construction.
+The exact opcode masks, semantics, independent reference results and evidence
+are recorded in [the LOONGARCH-4 report](phase-loongarch-4-report.md).
+
+| Subsystem | LOONGARCH-4 coverage |
+|---|---|
+| Logical operations | AND, OR, XOR, NOR, ANDN, ORN, ANDI, ORI, XORI |
+| Shifts and rotations | SLL, SRL, SRA and ROTR in word and doubleword register and immediate forms |
+| Constant construction | LU12I.W, LU32I.D, LU52I.D |
+| PC-relative construction | PCADDI, PCADDU12I, PCADDU18I, PCALAU12I |
+| Production execution | 456 instructions at each of two placements, with deterministic checkpoint replay |
+| Reference execution | QEMU 8.2.2 la464 linux-user, 384 probe steps and both program placements |
+| Memory and state | Existing scalar RAM protection and checkpoint formats retained |
+
+The historical sections below retain their original phase coverage.
+
 This matrix preserves the accepted LOONGARCH-1 and LOONGARCH-2 coverage and records current LOONGARCH-3 results. It describes only the explicitly qualified LA64 subset, not the complete LoongArch architecture.
 
 ## LOONGARCH-3 scalar memory status

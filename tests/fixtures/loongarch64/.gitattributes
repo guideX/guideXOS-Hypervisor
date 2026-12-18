@@ -1,0 +1,5 @@
+*integer*.sh text eol=lf
+integer-*.S text eol=lf
+integer-*.ld text eol=lf
+integer-*.gdb text eol=lf
+integer-*.bin binary

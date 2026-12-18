@@ -51,7 +51,14 @@ enum class InstructionId : uint8_t {
     StB,
     StH,
     StW,
-    StD
+    StD,
+    And, Or, Xor, Nor, AndN, OrN,
+    Andi, Ori, Xori,
+    SllW, SrlW, SraW, SllD, SrlD, SraD,
+    SlliW, SrliW, SraiW, SlliD, SrliD, SraiD,
+    RotrW, RotrD, RotriW, RotriD,
+    Lu12iW, Lu32iD, Lu52iD,
+    Pcaddi, Pcaddu12i, Pcaddu18i, Pcalau12i
 };
 
 enum class DecodeClass : uint8_t {
@@ -124,6 +131,8 @@ struct DecodeResult {
 InstructionFetchResult fetchInstruction(const ia64::IMemory& memory, uint64_t pc);
 DecodeResult decodeInstruction(uint32_t rawWord);
 std::string instructionName(InstructionId id);
+// Address construction uses modulo-2^64 arithmetic and does not access memory.
+uint64_t pcRelativeAddress(InstructionId id, uint64_t pc, int64_t signedImmediate20);
 
 /**
  * LA64 application state for the bounded unprivileged integer, control-flow,

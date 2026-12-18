@@ -212,10 +212,10 @@ void testFetchAndDecode(const std::vector<uint8_t>& fixture) {
     check(loongarch64::decodeInstruction(sltWord).classification ==
               loongarch64::DecodeClass::RecognizedUnsupported,
           "known neighboring SLT operation is explicitly unsupported");
-    const uint32_t andiWord = encodeImmediate(0x03400000u, 1, 2, -1);
-    check(loongarch64::decodeInstruction(andiWord).classification ==
+    const uint32_t sltiWord = encodeImmediate(0x02000000u, 1, 2, -1);
+    check(loongarch64::decodeInstruction(sltiWord).classification ==
               loongarch64::DecodeClass::RecognizedUnsupported,
-          "known neighboring ANDI operation is explicitly unsupported");
+          "known neighboring SLTI operation is explicitly unsupported");
     check(loongarch64::decodeInstruction(0xffffffffu).classification ==
               loongarch64::DecodeClass::InvalidOrUnclassified,
           "unclassified encoding is distinguished from recognized operations");
@@ -497,7 +497,7 @@ void testFaultsAndProductionVM(const std::vector<uint8_t>& fixture) {
           "serialization and continuation reproduce the original final state");
 
     ia64::VirtualMachine unsupportedVM(1024 * 1024, 1, "LA64");
-    const uint32_t unsupportedWord = encodeImmediate(0x03400000u, 1, 2, 3); // andi, known but unsupported
+    const uint32_t unsupportedWord = encodeImmediate(0x02000000u, 1, 2, 3); // slti, known but unsupported
     const std::array<uint8_t, 4> unsupportedBytes{{
         static_cast<uint8_t>(unsupportedWord), static_cast<uint8_t>(unsupportedWord >> 8),
         static_cast<uint8_t>(unsupportedWord >> 16), static_cast<uint8_t>(unsupportedWord >> 24)

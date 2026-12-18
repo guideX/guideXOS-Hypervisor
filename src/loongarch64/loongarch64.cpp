@@ -2,6 +2,7 @@
 #include "PageFault.h"
 
 #include <array>
+#include <bit>
 #include <cstring>
 #include <iomanip>
 #include <limits>
@@ -21,27 +22,75 @@ struct OpcodePattern {
     uint32_t mask;
 };
 
+enum class OperandFormat { RRR, U12, Shift5, Shift6, I20, I12 };
+
+struct IntegerOperation {
+    uint32_t value;
+    uint32_t mask;
+    InstructionId id;
+    OperandFormat format;
+    const char* name;
+};
+
+// GNU opcode values, checked against independently assembled fixtures.
+constexpr std::array<IntegerOperation, 32> kIntegerOperations{{
+    {0x00148000u, 0xffff8000u, InstructionId::And, OperandFormat::RRR, "and"},
+    {0x00150000u, 0xffff8000u, InstructionId::Or, OperandFormat::RRR, "or"},
+    {0x00158000u, 0xffff8000u, InstructionId::Xor, OperandFormat::RRR, "xor"},
+    {0x00140000u, 0xffff8000u, InstructionId::Nor, OperandFormat::RRR, "nor"},
+    {0x00168000u, 0xffff8000u, InstructionId::AndN, OperandFormat::RRR, "andn"},
+    {0x00160000u, 0xffff8000u, InstructionId::OrN, OperandFormat::RRR, "orn"},
+    {0x03400000u, 0xffc00000u, InstructionId::Andi, OperandFormat::U12, "andi"},
+    {0x03800000u, 0xffc00000u, InstructionId::Ori, OperandFormat::U12, "ori"},
+    {0x03c00000u, 0xffc00000u, InstructionId::Xori, OperandFormat::U12, "xori"},
+    {0x00170000u, 0xffff8000u, InstructionId::SllW, OperandFormat::RRR, "sll.w"},
+    {0x00178000u, 0xffff8000u, InstructionId::SrlW, OperandFormat::RRR, "srl.w"},
+    {0x00180000u, 0xffff8000u, InstructionId::SraW, OperandFormat::RRR, "sra.w"},
+    {0x00188000u, 0xffff8000u, InstructionId::SllD, OperandFormat::RRR, "sll.d"},
+    {0x00190000u, 0xffff8000u, InstructionId::SrlD, OperandFormat::RRR, "srl.d"},
+    {0x00198000u, 0xffff8000u, InstructionId::SraD, OperandFormat::RRR, "sra.d"},
+    {0x00408000u, 0xffff8000u, InstructionId::SlliW, OperandFormat::Shift5, "slli.w"},
+    {0x00448000u, 0xffff8000u, InstructionId::SrliW, OperandFormat::Shift5, "srli.w"},
+    {0x00488000u, 0xffff8000u, InstructionId::SraiW, OperandFormat::Shift5, "srai.w"},
+    {0x00410000u, 0xffff0000u, InstructionId::SlliD, OperandFormat::Shift6, "slli.d"},
+    {0x00450000u, 0xffff0000u, InstructionId::SrliD, OperandFormat::Shift6, "srli.d"},
+    {0x00490000u, 0xffff0000u, InstructionId::SraiD, OperandFormat::Shift6, "srai.d"},
+    {0x001b0000u, 0xffff8000u, InstructionId::RotrW, OperandFormat::RRR, "rotr.w"},
+    {0x001b8000u, 0xffff8000u, InstructionId::RotrD, OperandFormat::RRR, "rotr.d"},
+    {0x004c8000u, 0xffff8000u, InstructionId::RotriW, OperandFormat::Shift5, "rotri.w"},
+    {0x004d0000u, 0xffff0000u, InstructionId::RotriD, OperandFormat::Shift6, "rotri.d"},
+    {0x14000000u, 0xfe000000u, InstructionId::Lu12iW, OperandFormat::I20, "lu12i.w"},
+    {0x16000000u, 0xfe000000u, InstructionId::Lu32iD, OperandFormat::I20, "lu32i.d"},
+    {0x03000000u, 0xffc00000u, InstructionId::Lu52iD, OperandFormat::I12, "lu52i.d"},
+    {0x18000000u, 0xfe000000u, InstructionId::Pcaddi, OperandFormat::I20, "pcaddi"},
+    {0x1c000000u, 0xfe000000u, InstructionId::Pcaddu12i, OperandFormat::I20, "pcaddu12i"},
+    {0x1e000000u, 0xfe000000u, InstructionId::Pcaddu18i, OperandFormat::I20, "pcaddu18i"},
+    {0x1a000000u, 0xfe000000u, InstructionId::Pcalau12i, OperandFormat::I20, "pcalau12i"}
+}};
+
+const IntegerOperation* integerOperation(InstructionId id) {
+    for (const auto& operation : kIntegerOperations) {
+        if (operation.id == id) return &operation;
+    }
+    return nullptr;
+}
+
+uint64_t arithmeticRight(uint64_t value, unsigned count, unsigned width) {
+    const uint64_t mask = width == 64 ? ~uint64_t{0} : (uint64_t{1} << width) - 1;
+    value &= mask;
+    if (count == 0) return value;
+    const uint64_t fill = (value & (uint64_t{1} << (width - 1))) != 0
+        ? mask ^ (mask >> count) : 0;
+    return (value >> count) | fill;
+}
+
 // Patterns are sourced from the GNU LoongArch opcode tables. They are used
 // only to classify known neighboring instruction families as unsupported.
-constexpr std::array<OpcodePattern, 35> kKnownRegisterOperations{{
+constexpr std::array<OpcodePattern, 21> kKnownRegisterOperations{{
     {0x00120000u, kRegisterRegisterMask}, // slt
     {0x00128000u, kRegisterRegisterMask}, // sltu
     {0x00130000u, kRegisterRegisterMask}, // maskeqz
     {0x00138000u, kRegisterRegisterMask}, // masknez
-    {0x00140000u, kRegisterRegisterMask}, // nor
-    {0x00148000u, kRegisterRegisterMask}, // and
-    {0x00150000u, kRegisterRegisterMask}, // or
-    {0x00158000u, kRegisterRegisterMask}, // xor
-    {0x00160000u, kRegisterRegisterMask}, // orn
-    {0x00168000u, kRegisterRegisterMask}, // andn
-    {0x00170000u, kRegisterRegisterMask}, // sll.w
-    {0x00178000u, kRegisterRegisterMask}, // srl.w
-    {0x00180000u, kRegisterRegisterMask}, // sra.w
-    {0x00188000u, kRegisterRegisterMask}, // sll.d
-    {0x00190000u, kRegisterRegisterMask}, // srl.d
-    {0x00198000u, kRegisterRegisterMask}, // sra.d
-    {0x001b0000u, kRegisterRegisterMask}, // rotr.w
-    {0x001b8000u, kRegisterRegisterMask}, // rotr.d
     {0x001c0000u, kRegisterRegisterMask}, // mul.w
     {0x001c8000u, kRegisterRegisterMask}, // mulh.w
     {0x001d0000u, kRegisterRegisterMask}, // mulh.wu
@@ -61,13 +110,9 @@ constexpr std::array<OpcodePattern, 35> kKnownRegisterOperations{{
     {0x00240000u, kRegisterRegisterMask}  // crc.w.b.w
 }};
 
-constexpr std::array<OpcodePattern, 7> kKnownImmediateOperations{{
+constexpr std::array<OpcodePattern, 3> kKnownImmediateOperations{{
     {0x02000000u, kImmediateMask}, // slti
     {0x02400000u, kImmediateMask}, // sltui
-    {0x03000000u, kImmediateMask}, // lu52i.d
-    {0x03400000u, kImmediateMask}, // andi
-    {0x03800000u, kImmediateMask}, // ori
-    {0x03c00000u, kImmediateMask}, // xori
     {0x04000000u, 0xff000000u}     // csrxchg (recognized family, unsupported here)
 }};
 
@@ -168,6 +213,18 @@ uint64_t read64le(const uint8_t* in) {
 std::string formatInstruction(const DecodedInstruction& instruction) {
     std::ostringstream out;
     out << instructionName(instruction.id);
+    if (const auto* operation = integerOperation(instruction.id)) {
+        out << " r" << static_cast<unsigned>(instruction.rd);
+        if (operation->format != OperandFormat::I20) {
+            out << ", r" << static_cast<unsigned>(instruction.rj);
+        }
+        if (operation->format == OperandFormat::RRR) {
+            out << ", r" << static_cast<unsigned>(instruction.rk);
+        } else {
+            out << ", " << instruction.immediate;
+        }
+        return out.str();
+    }
     switch (instruction.id) {
     case InstructionId::B:
     case InstructionId::BL:
@@ -267,6 +324,19 @@ InstructionFetchResult fetchInstruction(const ia64::IMemory& memory, uint64_t pc
     return result;
 }
 
+uint64_t pcRelativeAddress(InstructionId id, uint64_t pc, int64_t signedImmediate20) {
+    unsigned scale;
+    switch (id) {
+    case InstructionId::Pcaddi: scale = 2; break;
+    case InstructionId::Pcaddu12i:
+    case InstructionId::Pcalau12i: scale = 12; break;
+    case InstructionId::Pcaddu18i: scale = 18; break;
+    default: throw std::invalid_argument("Not an LA64 PC-relative operation");
+    }
+    const uint64_t address = pc + (static_cast<uint64_t>(signedImmediate20) << scale);
+    return id == InstructionId::Pcalau12i ? address & ~uint64_t{0xfff} : address;
+}
+
 DecodeResult decodeInstruction(uint32_t rawWord) {
     DecodedInstruction instruction;
     instruction.rawWord = rawWord;
@@ -274,6 +344,39 @@ DecodeResult decodeInstruction(uint32_t rawWord) {
     instruction.rj = static_cast<uint8_t>((rawWord >> 5) & 0x1fu);
     instruction.rk = static_cast<uint8_t>((rawWord >> 10) & 0x1fu);
     instruction.length = static_cast<uint8_t>(kInstructionSize);
+
+    for (const auto& operation : kIntegerOperations) {
+        if ((rawWord & operation.mask) != operation.value) continue;
+        instruction.id = operation.id;
+        switch (operation.format) {
+        case OperandFormat::RRR:
+            break;
+        case OperandFormat::U12:
+            instruction.immediate = (rawWord >> 10) & 0xfffu;
+            instruction.rk = 0;
+            break;
+        case OperandFormat::Shift5:
+        case OperandFormat::Shift6:
+            instruction.immediate = (rawWord >> 10) &
+                (operation.format == OperandFormat::Shift5 ? 0x1fu : 0x3fu);
+            instruction.rk = 0;
+            break;
+        case OperandFormat::I12:
+            instruction.immediate = signExtend12(rawWord >> 10);
+            instruction.rk = 0;
+            break;
+        case OperandFormat::I20: {
+            const uint32_t immediate = (rawWord >> 5) & 0xfffffu;
+            instruction.immediate = static_cast<int64_t>(immediate) -
+                ((immediate & 0x80000u) ? 0x100000 : 0);
+            instruction.rj = 0;
+            instruction.rk = 0;
+            break;
+        }
+        }
+        instruction.classification = DecodeClass::Supported;
+        return {instruction, instruction.classification};
+    }
 
     const uint32_t registerOpcode = rawWord & kRegisterRegisterMask;
     switch (registerOpcode) {
@@ -356,6 +459,7 @@ DecodeResult decodeInstruction(uint32_t rawWord) {
 }
 
 std::string instructionName(InstructionId id) {
+    if (const auto* operation = integerOperation(id)) return operation->name;
     switch (id) {
     case InstructionId::AddW: return "add.w";
     case InstructionId::AddD: return "add.d";
@@ -590,7 +694,81 @@ ia64::ISAExecutionResult ISAPlugin::execute(
         faultResult(std::move(fault), currentInstruction_);
     };
 
+    enum class Shift { Left, Right, Arithmetic, Rotate };
+    auto shift = [&](unsigned width, bool immediate, Shift operation) -> uint64_t {
+        const unsigned count = static_cast<unsigned>(immediate
+            ? static_cast<uint64_t>(currentInstruction_.immediate) : rhs) & (width - 1);
+        if (width == 32) {
+            const uint32_t word = static_cast<uint32_t>(lhs);
+            uint32_t result = 0;
+            switch (operation) {
+            case Shift::Left: result = word << count; break;
+            case Shift::Right: result = word >> count; break;
+            case Shift::Arithmetic: result = static_cast<uint32_t>(arithmeticRight(word, count, 32)); break;
+            case Shift::Rotate: result = std::rotr(word, static_cast<int>(count)); break;
+            }
+            return signExtend32(result);
+        }
+        switch (operation) {
+        case Shift::Left: return lhs << count;
+        case Shift::Right: return lhs >> count;
+        case Shift::Arithmetic: return arithmeticRight(lhs, count, 64);
+        case Shift::Rotate: return std::rotr(lhs, static_cast<int>(count));
+        }
+        return 0;
+    };
+
     switch (currentInstruction_.id) {
+    case InstructionId::And: value = lhs & rhs; writeResult = true; break;
+    case InstructionId::Or: value = lhs | rhs; writeResult = true; break;
+    case InstructionId::Xor: value = lhs ^ rhs; writeResult = true; break;
+    case InstructionId::Nor: value = ~(lhs | rhs); writeResult = true; break;
+    case InstructionId::AndN: value = lhs & ~rhs; writeResult = true; break;
+    case InstructionId::OrN: value = lhs | ~rhs; writeResult = true; break;
+    case InstructionId::Andi:
+        value = lhs & static_cast<uint64_t>(currentInstruction_.immediate); writeResult = true; break;
+    case InstructionId::Ori:
+        value = lhs | static_cast<uint64_t>(currentInstruction_.immediate); writeResult = true; break;
+    case InstructionId::Xori:
+        value = lhs ^ static_cast<uint64_t>(currentInstruction_.immediate); writeResult = true; break;
+    case InstructionId::SllW: value = shift(32, false, Shift::Left); writeResult = true; break;
+    case InstructionId::SrlW: value = shift(32, false, Shift::Right); writeResult = true; break;
+    case InstructionId::SraW: value = shift(32, false, Shift::Arithmetic); writeResult = true; break;
+    case InstructionId::SllD: value = shift(64, false, Shift::Left); writeResult = true; break;
+    case InstructionId::SrlD: value = shift(64, false, Shift::Right); writeResult = true; break;
+    case InstructionId::SraD: value = shift(64, false, Shift::Arithmetic); writeResult = true; break;
+    case InstructionId::SlliW: value = shift(32, true, Shift::Left); writeResult = true; break;
+    case InstructionId::SrliW: value = shift(32, true, Shift::Right); writeResult = true; break;
+    case InstructionId::SraiW: value = shift(32, true, Shift::Arithmetic); writeResult = true; break;
+    case InstructionId::SlliD: value = shift(64, true, Shift::Left); writeResult = true; break;
+    case InstructionId::SrliD: value = shift(64, true, Shift::Right); writeResult = true; break;
+    case InstructionId::SraiD: value = shift(64, true, Shift::Arithmetic); writeResult = true; break;
+    case InstructionId::RotrW: value = shift(32, false, Shift::Rotate); writeResult = true; break;
+    case InstructionId::RotrD: value = shift(64, false, Shift::Rotate); writeResult = true; break;
+    case InstructionId::RotriW: value = shift(32, true, Shift::Rotate); writeResult = true; break;
+    case InstructionId::RotriD: value = shift(64, true, Shift::Rotate); writeResult = true; break;
+    case InstructionId::Lu12iW:
+        value = signExtend32(static_cast<uint32_t>(currentInstruction_.immediate) << 12);
+        writeResult = true;
+        break;
+    case InstructionId::Lu32iD:
+        value = (static_cast<uint64_t>(currentInstruction_.immediate) << 32) |
+                static_cast<uint32_t>(state_.readGR(currentInstruction_.rd));
+        writeResult = true;
+        break;
+    case InstructionId::Lu52iD:
+        value = (static_cast<uint64_t>(currentInstruction_.immediate) << 52) |
+                (lhs & 0x000fffffffffffffULL);
+        writeResult = true;
+        break;
+    case InstructionId::Pcaddi:
+    case InstructionId::Pcaddu12i:
+    case InstructionId::Pcaddu18i:
+    case InstructionId::Pcalau12i: {
+        value = pcRelativeAddress(currentInstruction_.id, instructionPC, currentInstruction_.immediate);
+        writeResult = true;
+        break;
+    }
     case InstructionId::AddW:
         value = signExtend32(static_cast<uint32_t>(lhs) + static_cast<uint32_t>(rhs));
         writeResult = true;
