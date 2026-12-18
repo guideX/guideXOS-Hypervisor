@@ -87,3 +87,9 @@ Repeat the shared subtest command for Release, then run `python tools/arm32_comp
 ## Next phase
 
 ARM32-5 should define and qualify the next bounded memory and fault-delivery foundation. Establish the memory access contract and architectural abort behavior before claiming translation, cache or operating-system support.
+
+## Git synchronization
+
+Two ordinary SSH push attempts stalled and were interrupted. The SSH agent listed identities. A noninteractive SSH authentication check returned `Permission denied (publickey)`. A bounded retry using the existing configured Git SSH command returned exit 128 with `Permission denied (publickey)` and `fatal: Could not read from remote repository.` A bounded `git ls-remote origin refs/heads/ARM32` returned the same errors. Live remote state could not be verified.
+
+The remote URL, credentials and persistent SSH configuration were unchanged. All implementation and evidence commits remain local. This synchronization record is committed separately.
