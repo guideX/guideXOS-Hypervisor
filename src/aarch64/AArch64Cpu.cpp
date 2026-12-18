@@ -227,9 +227,52 @@ constexpr uint16_t sysregKey(uint8_t op0, uint8_t op1, uint8_t crn,
                                  (crm << 3) | op2);
 }
 
+enum class DebugRegister { None, Mdscr, Bvr, Bcr, Wvr, Wcr, Oslar, Oslsr, Osdlr };
+
+DebugRegister debugRegister(uint8_t op0, uint8_t op1, uint8_t crn,
+                            uint8_t crm, uint8_t op2) {
+    if (op0 != 2 || op1 != 0) return DebugRegister::None;
+    if (crn == 0) {
+        if (op2 == 2 && crm == 2) return DebugRegister::Mdscr;
+        if (op2 == 4) return DebugRegister::Bvr;
+        if (op2 == 5) return DebugRegister::Bcr;
+        if (op2 == 6) return DebugRegister::Wvr;
+        if (op2 == 7) return DebugRegister::Wcr;
+    }
+    if (crn == 1 && op2 == 4) {
+        if (crm == 0) return DebugRegister::Oslar;
+        if (crm == 1) return DebugRegister::Oslsr;
+        if (crm == 3) return DebugRegister::Osdlr;
+    }
+    return DebugRegister::None;
+}
+
+// Select a deterministic implementation-defined RESS readback: sign extend
+// VA[48], with the architecturally RES0 low two bits cleared.
+uint64_t debugAddress(uint64_t value) {
+    constexpr uint64_t low = (UINT64_C(1) << 49) - 4;
+    return (value & low) | ((value & (UINT64_C(1) << 48)) ? ~((UINT64_C(1) << 49) - 1) : 0);
+}
+
 const char* sysregName(uint8_t op0, uint8_t op1, uint8_t crn,
                        uint8_t crm, uint8_t op2) {
     const uint16_t key = sysregKey(op0, op1, crn, crm, op2);
+    const auto debug = debugRegister(op0, op1, crn, crm, op2);
+    static constexpr const char* bvr[] = {"dbgbvr0_el1", "dbgbvr1_el1"};
+    static constexpr const char* bcr[] = {"dbgbcr0_el1", "dbgbcr1_el1"};
+    static constexpr const char* wvr[] = {"dbgwvr0_el1", "dbgwvr1_el1"};
+    static constexpr const char* wcr[] = {"dbgwcr0_el1", "dbgwcr1_el1"};
+    switch (debug) {
+    case DebugRegister::Mdscr: return "mdscr_el1";
+    case DebugRegister::Oslar: return "oslar_el1";
+    case DebugRegister::Oslsr: return "oslsr_el1";
+    case DebugRegister::Osdlr: return "osdlr_el1";
+    case DebugRegister::Bvr: return crm < 2 ? bvr[crm] : nullptr;
+    case DebugRegister::Bcr: return crm < 2 ? bcr[crm] : nullptr;
+    case DebugRegister::Wvr: return crm < 2 ? wvr[crm] : nullptr;
+    case DebugRegister::Wcr: return crm < 2 ? wcr[crm] : nullptr;
+    default: break;
+    }
     switch (key) {
     case sysregKey(3, 3, 0, 0, 1): return "ctr_el0";
     case sysregKey(3, 1, 0, 0, 1): return "clidr_el1";
@@ -1883,7 +1926,7 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
                 return d;
             }
 
-            if (op0 == 3u) {
+            if (op0 == 3u || debugRegister(op0, op1, crn, crm, op2) != DebugRegister::None) {
                 Decoded d;
                 d.op = isRead ? Op::Mrs : Op::Msr;
                 d.valid = true;
@@ -2205,7 +2248,9 @@ Fault Cpu::executeSystemRegister(const Decoded& decoded) {
     constexpr uint32_t kSupportedSpsrFields =
         0xF0000000u | kPstateDAIF | (1u << 20) | kPstateModeMask;
 
-    const bool known = key == ctrKey || key == clidrKey || key == cpacrKey ||
+    const auto debug = debugRegister(decoded.sysOp0, decoded.sysOp1, decoded.sysCrn,
+                                     decoded.sysCrm, decoded.sysOp2);
+    const bool known = debug != DebugRegister::None || key == ctrKey || key == clidrKey || key == cpacrKey ||
                        key == idAa64Pfr0Key || key == idAa64Pfr1Key ||
                        key == currentElKey || key == nzcvKey || key == daifKey ||
                        key == spEl0Key || key == spselKey || key == spsrKey ||
@@ -2249,6 +2294,92 @@ Fault Cpu::executeSystemRegister(const Decoded& decoded) {
         } else {
             takeSynchronousException(0x00, 0, pc_);
         }
+        return Fault::None;
+    }
+
+    if (debug != DebugRegister::None) {
+        const size_t index = decoded.sysCrm;
+        const bool comparator = debug == DebugRegister::Bvr || debug == DebugRegister::Bcr ||
+                                debug == DebugRegister::Wvr || debug == DebugRegister::Wcr;
+        if ((comparator && index >= 2) ||
+            (debug == DebugRegister::Oslar && isRead) ||
+            (debug == DebugRegister::Oslsr && !isRead)) {
+            takeSynchronousException(0x00, 0, pc_);
+            return Fault::None;
+        }
+        uint64_t value = 0;
+        const uint64_t source = decoded.rd == 31 ? 0 : x_[decoded.rd];
+        switch (debug) {
+        case DebugRegister::Mdscr:
+            value = debugState_.mdscr();
+            if (!isRead) {
+                // Step and monitor event delivery are outside this profile.
+                // Refuse activation before changing any architectural state.
+                constexpr uint64_t eventEnable = (UINT64_C(1) << 15) | 1;
+                if (source & eventEnable & ~value) {
+                    lastError_ = "MDSCR debug event activation requires debug exception delivery";
+                    return Fault::UnsupportedFeature;
+                }
+                uint64_t writable = AArch64DebugState::kMdscrMask;
+                if (!debugState_.osLocked())
+                    writable &= ~AArch64DebugState::kMdscrLockedWriteMask;
+                debugState_.setMdscr((value & ~writable) | (source & writable));
+            }
+            break;
+        case DebugRegister::Bvr:
+        case DebugRegister::Bcr: {
+            auto bp = debugState_.breakpoint(index);
+            const bool context = ((bp.control >> 20) & 2u) != 0;
+            value = debug == DebugRegister::Bvr ? bp.value : bp.control;
+            if (!isRead) {
+                if (debug == DebugRegister::Bvr) {
+                    bp.value = context ? uint32_t(source) : debugAddress(source);
+                } else {
+                    const uint32_t control = (uint32_t(source) & AArch64DebugState::kBcrMask)
+                                             | AArch64DebugState::kBcrBas;
+                    const unsigned type = (control >> 20) & 15u;
+                    if (type > 3 || (type >= 2 && index != AArch64DebugState::kContextCapableIndex)) {
+                        lastError_ = "breakpoint type outside the bounded comparator profile";
+                        return Fault::UnsupportedFeature;
+                    }
+                    bp.control = control;
+                    bp.value = type >= 2 ? uint32_t(bp.value) : debugAddress(bp.value);
+                }
+                if (!debugState_.setBreakpoint(index, bp.value, bp.control)) {
+                    lastError_ = "invalid breakpoint state";
+                    return Fault::UnsupportedFeature;
+                }
+            }
+            break;
+        }
+        case DebugRegister::Wvr:
+        case DebugRegister::Wcr: {
+            auto wp = debugState_.watchpoint(index);
+            value = debug == DebugRegister::Wvr ? wp.value : wp.control;
+            if (!isRead) {
+                if (debug == DebugRegister::Wvr) wp.value = debugAddress(source);
+                else wp.control = uint32_t(source) & AArch64DebugState::kWcrMask;
+                if (!debugState_.setWatchpoint(index, wp.value, wp.control)) {
+                    lastError_ = "invalid watchpoint state";
+                    return Fault::UnsupportedFeature;
+                }
+            }
+            break;
+        }
+        case DebugRegister::Oslar:
+            debugState_.setLockState((source & 1) != 0, debugState_.doubleLocked());
+            break;
+        case DebugRegister::Oslsr:
+            value = 8 | (debugState_.osLocked() ? 2 : 0);
+            break;
+        case DebugRegister::Osdlr:
+            value = debugState_.doubleLocked() ? 1 : 0;
+            if (!isRead) debugState_.setLockState(debugState_.osLocked(), (source & 1) != 0);
+            break;
+        default: break;
+        }
+        if (isRead && decoded.rd != 31) x_[decoded.rd] = value;
+        pc_ += kInstructionSize;
         return Fault::None;
     }
 
@@ -2764,6 +2895,14 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
         if (result != Fault::None) {
             lastFault_ = result;
             return result;
+        }
+        if (exceptionVectorPending_) {
+            // Preserve the device clock's completed-step contract on exception
+            // entry while keeping the faulting instruction unretired.
+            stepLease.retired = true;
+            lastFault_ = Fault::None;
+            lastError_.clear();
+            return Fault::None;
         }
         break;
     }

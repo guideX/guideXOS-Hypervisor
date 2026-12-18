@@ -413,6 +413,7 @@ std::string faultName(Fault fault) {
 
 struct StepRecord {
     uint64_t index = 0;
+    std::string debugAccessEvidence;
     uint64_t pc = 0;
     uint32_t instruction = 0;
     bool instructionWordAvailable = false;
@@ -711,11 +712,27 @@ ExecutionResult executeBounded(AArch64VirtualPlatform& platform,
             record.sctlrWritePreConfiguredAsid =
                 static_cast<uint16_t>((asidTtbr >> 48) & 0xFFFFu);
         }
+        bool debugAccess = false;
+        bool debugRead = false;
+        uint64_t debugBefore = 0, debugOperand = 0;
+        bool debugLocked = false, debugDoubleLocked = false;
         try {
             record.instruction = platform.ram().read<uint32_t>(record.pc);
             record.instructionWordAvailable = true;
             record.disassembly = platform.cpu().disassemble(platform.ram(), record.pc);
             const Decoded decoded = Cpu::decodeWord(record.instruction, record.pc);
+            if (decoded.valid && (decoded.op == Op::Mrs || decoded.op == Op::Msr) &&
+                decoded.sysOp1 == 0 && decoded.sysCrn == 0 &&
+                ((decoded.sysOp0 == 2 && decoded.sysCrm == 2 && decoded.sysOp2 == 2) ||
+                 (decoded.sysOp0 == 3 && decoded.sysCrm == 5 && decoded.sysOp2 == 0))) {
+                debugAccess = true;
+                debugRead = decoded.op == Op::Mrs;
+                const auto state = core.debugState();
+                debugBefore = state.mdscr();
+                debugLocked = state.osLocked();
+                debugDoubleLocked = state.doubleLocked();
+                debugOperand = decoded.rd == 31 ? 0 : core.readX(decoded.rd);
+            }
             if (decoded.valid && decoded.op == Op::Msr &&
                 decoded.sysOp0 == 3 && decoded.sysOp1 == 0 &&
                 decoded.sysCrn == 1 && decoded.sysCrm == 0 &&
@@ -745,6 +762,20 @@ ExecutionResult executeBounded(AArch64VirtualPlatform& platform,
                 ramBytes + platform.ram().GetTotalSize());
         }
         record.fault = core.step(platform.physicalBus());
+        if (debugAccess) {
+            const auto state = core.debugState();
+            std::ostringstream evidence;
+            evidence << "pc=" << hex(record.pc, 16) << " word=" << hex(record.instruction, 8)
+                     << " disassembly=\"" << record.disassembly << "\""
+                     << " EL=" << unsigned(record.preEl) << " PSTATE=" << hex(record.prePstate, 8)
+                     << " operand_before=" << hex(debugOperand, 16)
+                     << " MDSCR_before=" << hex(debugBefore, 16)
+                     << " MDSCR_after=" << hex(state.mdscr(), 16)
+                     << " OS_lock_before=" << debugLocked << " double_lock_before=" << debugDoubleLocked
+                     << " read=" << debugRead << " fault=" << faultName(record.fault)
+                     << " next_pc=" << hex(core.pc(), 16) << '\n';
+            record.debugAccessEvidence = evidence.str();
+        }
         if (record.cpacrWriteEvent) {
             record.cpacrWritePostCpacrEl1 = core.cpacrEl1();
             record.cpacrWritePostSctlrEl1 = core.sctlrEl1();
@@ -1654,6 +1685,11 @@ int runFrontier(const std::filesystem::path& imagePath,
              << "final_cpu_registers:\n" << finalRegisterText(run2.finalGprs);
     writeText(outputDirectory / "run1-frontier.txt", run1File.str());
     writeText(outputDirectory / "run2-frontier.txt", run2File.str());
+    {
+        std::string evidence;
+        for (const auto& record : run1Trace) evidence += record.debugAccessEvidence;
+        writeText(outputDirectory / "debug-access.txt", evidence);
+    }
     writeText(outputDirectory / "run1-trace.txt", formatTrace(run1Trace));
     writeText(outputDirectory / "run2-trace.txt", formatTrace(run2Trace));
     writeBytes(outputDirectory / "run1-cpu-state.bin", run1.finalCpuState);
@@ -1788,6 +1824,11 @@ int runCheckpointResume(const std::filesystem::path& imagePath,
     const StepRecord* linuxSctlr = authenticLinuxSctlrRecord(result.trace);
     const StepRecord* linuxCpacr = authenticLinuxCpacrRecord(result.trace);
     writeText(outputDirectory / "checkpoint-trace.txt", formatTrace(result.trace));
+    {
+        std::string evidence;
+        for (const auto& record : result.trace) evidence += record.debugAccessEvidence;
+        writeText(outputDirectory / "debug-access.txt", evidence);
+    }
     writeBytes(outputDirectory / "checkpoint-cpu-state.bin", result.finalCpuState);
     std::ostringstream frontier;
     frontier << "status: " << result.status << '\n'

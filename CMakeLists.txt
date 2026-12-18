@@ -707,6 +707,7 @@ add_test(NAME AArch64CacheMaintenanceTests COMMAND test_aarch64_cache_maintenanc
 add_test(NAME AArch64SctlrProfileTests COMMAND test_aarch64_sctlr_profile)
 add_test(NAME AArch64CpacrProfileTests COMMAND test_aarch64_cpacr_profile)
 add_test(NAME AArch64UndefinedFeatureTests COMMAND test_aarch64_undefined_features)
+add_test(NAME AArch64DebugRegisterAccessTests COMMAND test_aarch64_debug_registers)
 add_test(NAME AArch64DebugStateFoundationTests COMMAND test_aarch64_debug_state)
 set_tests_properties(AArch64DeviceSnapshotTests PROPERTIES TIMEOUT 60)
 set_tests_properties(AArch64GenericTimerTests PROPERTIES TIMEOUT 120)
@@ -943,6 +944,22 @@ add_executable(test_aarch64_tlb
 
 # AARCH64-8: production CPU-plus-physical-RAM snapshot envelope, bounded
 # persistence, transactional restore, cold-TLB reconstruction, and replay.
+add_executable(test_aarch64_debug_registers
+    tests/test_aarch64_debug_registers.cpp
+    src/aarch64/AArch64ExecutionSnapshot.cpp
+    ${AARCH64_SOURCES}
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+if(WIN32)
+    target_link_libraries(test_aarch64_debug_registers PRIVATE ws2_32 bcrypt psapi)
+endif()
+if(MSVC)
+    target_compile_options(test_aarch64_debug_registers PRIVATE /W4)
+else()
+    target_compile_options(test_aarch64_debug_registers PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 add_executable(test_aarch64_debug_state
     tests/test_aarch64_debug_state.cpp
     src/aarch64/AArch64ExecutionSnapshot.cpp

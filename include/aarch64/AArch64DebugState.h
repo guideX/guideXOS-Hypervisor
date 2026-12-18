@@ -6,7 +6,7 @@
 
 namespace aarch64 {
 
-// Dormant Armv8.0 state. No guest register or execution hooks are enabled.
+// Armv8.0 debug register backing state. Debug event delivery is not implemented.
 class AArch64DebugState {
 public:
     static constexpr uint32_t kRevision = 1;
@@ -17,6 +17,8 @@ public:
         (UINT64_C(1) << 30) | (UINT64_C(1) << 29) | (UINT64_C(1) << 27) |
         (UINT64_C(1) << 26) | (UINT64_C(3) << 22) | (UINT64_C(1) << 21) |
         (UINT64_C(15) << 12) | (UINT64_C(1) << 6) | UINT64_C(1);
+    // MDSCR fields accessible for writing only while the OS Lock is set.
+    static constexpr uint64_t kMdscrLockedWriteMask = UINT64_C(0x6ce04040);
     // No FEAT_BWE, RME, ABLE or Debugv8p9. BAS is RES1 for AArch64-only.
     static constexpr uint32_t kBcrMask = 0x00FFE1E7u;
     static constexpr uint32_t kBcrBas = 0x000001E0u;

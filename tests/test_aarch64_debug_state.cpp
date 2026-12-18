@@ -149,7 +149,8 @@ void testMachineAndExecution() {
     CHECK(a.cpu().step(ram) == Fault::None);
     CHECK(a.cpu().pc() == 0x100c);
     const auto fault = a.cpu().step(ram);
-    CHECK(fault != Fault::None && a.cpu().pc() == 0x100c);
+    CHECK(fault == Fault::None && a.cpu().pc() == 0x1010);
+    CHECK(a.cpu().debugState().mdscr() == 0x6000);
     a.cpu().setPc(0x1010);
     CHECK(a.cpu().step(ram) != Fault::None && a.cpu().pc() == 0x1010);
     a.cpu().setPc(0x100c);
