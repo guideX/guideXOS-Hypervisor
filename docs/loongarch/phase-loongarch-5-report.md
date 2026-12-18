@@ -155,6 +155,17 @@ were skipped in the full CTest run. Earlier unrelated build failures,
 including IA-64 NaT serialization and incomplete RISC-V execution,
 remain documented in prior reports.
 
+The final full Git integrity scan passed with
+`git fsck --full --no-reflogs --no-dangling`. The current HEAD and all
+reference connectivity checks also passed. An earlier scan reported missing
+objects while Git writes overlapped the scan. The later scans completed
+without errors.
+
+Normal SSH publication was attempted and returned
+`Permission denied (publickey)`. The configured SSH identity and agent
+were available, but GitHub rejected authentication. Local commits remain
+on `LOONGARCH64` and the remote configuration is unchanged.
+
 ## Limits and next phase
 
 This remains a bounded unprivileged integer and scalar RAM subset.
