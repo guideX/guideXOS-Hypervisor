@@ -550,6 +550,40 @@ void test_latest_boot_log_blockers() {
     assert_equal("false-predicated fc must preserve its address register", 0x5007, cpu.GetGR(32));
     cpu.SetPR(1, true);
 
+    // GNU objdump: fma.s1 f8=f8,f1,f0 (fnorm.s1). The .s1 suffix
+    // selects the status bank, which supplies dynamic precision.
+    InstructionEx normalize = decoder.DecodeSlot(0x10408800200ULL, UnitType::F_UNIT, 0x3e7f10);
+    assert_true("Kernel fnorm should decode as fma", normalize.GetType() == InstructionType::FMA);
+    const uint64_t savedFpsr = cpu.GetAR(40);
+    cpu.SetAR(40, 3ULL << (6 + 13 + 2)); // sf1 extended, sf0 single
+    uint8_t integerFloat[16] = {};
+    const uint64_t allBits = ~0ULL;
+    const uint64_t integerExponent = 0x1003E;
+    std::memcpy(integerFloat, &allBits, sizeof(allBits));
+    std::memcpy(integerFloat + 8, &integerExponent, sizeof(integerExponent));
+    cpu.SetFR(8, integerFloat);
+    normalize.Execute(cpu, memory);
+    uint8_t normalizedFloat[16] = {};
+    cpu.GetFR(8, normalizedFloat);
+    assert_true("Kernel fnorm should preserve an exact 64-bit integer",
+                std::memcmp(integerFloat, normalizedFloat, sizeof(integerFloat)) == 0);
+    cpu.SetAR(40, 2ULL << (6 + 13 + 2)); // sf1 double
+    cpu.SetFR(8, integerFloat);
+    normalize.Execute(cpu, memory);
+    cpu.GetFR(8, normalizedFloat);
+    assert_true("Kernel fnorm must honor sf1 double precision",
+                std::memcmp(integerFloat, normalizedFloat, sizeof(integerFloat)) != 0);
+    cpu.SetAR(40, (2ULL << (6 + 13 + 2)) | (3ULL << (6 + 13 + 4))); // sf1 double, toward zero
+    cpu.SetFR(8, integerFloat);
+    normalize.Execute(cpu, memory);
+    cpu.GetFR(8, normalizedFloat);
+    uint64_t roundedSignificand = 0, roundedExponent = 0;
+    std::memcpy(&roundedSignificand, normalizedFloat, 8);
+    std::memcpy(&roundedExponent, normalizedFloat + 8, 8);
+    assert_true("Kernel fnorm must honor sf1 rounding control",
+                roundedSignificand == 0xfffffffffffff800ULL && roundedExponent == integerExponent);
+    cpu.SetAR(40, savedFpsr);
+
     CPUState userCpu;
     Memory unmappedMemory(0x2000);
     userCpu.SetPSR(3ULL << 32);
@@ -576,6 +610,14 @@ void test_latest_boot_log_blockers() {
     linuxFc.Execute(kernelFcCpu, kernelFcMemory);
     assert_equal("Linux canonical fc must preserve its address register",
                  0xA00000010004D4F1ULL, kernelFcCpu.GetGR(34));
+
+    // Linux flush_icache_range, slot 0 at 0xa000000100833560.
+    InstructionEx fcInstruction = decoder.DecodeSlot(0x3181800000ULL, UnitType::M_UNIT, 0x4833560);
+    assert_true("Linux fc.i should decode", fcInstruction.GetType() == InstructionType::FC_I);
+    assert_string("Linux fc.i disassembly", "fc.i r24", fcInstruction.GetDisassembly());
+    kernelFcCpu.SetGR(24, 0xA00000010004D4F1ULL);
+    fcInstruction.Execute(kernelFcCpu, kernelFcMemory);
+    assert_equal("fc.i preserves its address register", 0xA00000010004D4F1ULL, kernelFcCpu.GetGR(24));
 
     InstructionEx linuxDep = decoder.DecodeSlot(0x8112C1CB00ULL, UnitType::I_UNIT, 0x4a08dc0);
     assert_true("Linux raw register dep should decode", linuxDep.GetType() == InstructionType::DEP);
@@ -5751,6 +5793,44 @@ void test_ia64_rfi_with_invalid_ifs_preserves_live_frame() {
               << std::endl;
 }
 
+void test_ia64_linux_stf8_no_update() {
+    std::cout << "Testing Linux M9 stf8 significand store..." << std::endl;
+
+    // GNU objdump: kernel VMA 0xa0000001003f1830, stf8 [r34]=f6.
+    constexpr uint64_t raw = 0x0CC4220C000ULL;
+    InstructionDecoder decoder;
+    const InstructionEx store = decoder.DecodeInstruction(raw, UnitType::M_UNIT);
+    assert_true("Linux M9 stf8 decodes as a floating store",
+                store.GetType() == InstructionType::STF8);
+    assert_equal("stf8 address register", 34, store.GetDst());
+    assert_equal("stf8 floating source", 6, store.GetSrc1());
+    assert_true("M9 stf8 has no update", !store.HasImmediate());
+
+    CPUState cpu;
+    Memory memory(0x4000);
+    const uint8_t floating[16] = {
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+        0x34, 0x12, 0, 0, 0, 0, 0, 0
+    };
+    const uint8_t sentinel[16] = {
+        0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55,
+        0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55
+    };
+    memory.Write(0x1000, sentinel, sizeof(sentinel));
+    cpu.SetGR(34, 0x1000);
+    cpu.SetGR(0, 0);
+    cpu.SetFR(6, floating);
+    store.Execute(cpu, memory);
+    uint8_t actual[16] = {};
+    memory.Read(0x1000, actual, sizeof(actual));
+    assert_true("stf8 writes the eight significand bytes",
+                std::memcmp(actual, floating, 8) == 0);
+    assert_true("stf8 leaves adjacent bytes unchanged",
+                std::memcmp(actual + 8, sentinel + 8, 8) == 0);
+    assert_equal("stf8 leaves its base unchanged", 0x1000, cpu.GetGR(34));
+    std::cout << "  stf8 no-update passed" << std::endl;
+}
+
 int main() {
     std::cout << "========================================" << std::endl;
     std::cout << "IA-64 Instruction Set Tests" << std::endl;
@@ -5774,6 +5854,7 @@ int main() {
         test_ia64_lfetch_nonfaulting_prefetch();
         test_ia64_floating_stores_and_spill();
         test_ia64_fp_spill_fill_no_update_forms();
+        test_ia64_linux_stf8_no_update();
         test_application_register_moves();
         test_test_instructions();
         test_bitwise_operations();

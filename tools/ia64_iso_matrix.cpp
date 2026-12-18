@@ -71,6 +71,8 @@ struct Options {
     std::vector<uint64_t> r14WatchMemoryPas;
     std::vector<uint64_t> probeIps;
     std::vector<uint64_t> probeAllIps;
+    uint64_t stopAtIp = std::numeric_limits<uint64_t>::max();
+    bool stopOnUserRetirement = false;
     bool probeCycleRangeEnabled = false;
     uint64_t probeCycleStart = 0;
     uint64_t probeCycleEnd = 0;
@@ -248,6 +250,10 @@ bool parseOptions(int argc, char** argv, Options& options) {
                 !parseUnsigned(argv[++i], options.probeCycleEnd)) {
                 return false;
             }
+        } else if (argument == "--stop-on-user-retirement") {
+            options.stopOnUserRetirement = true;
+        } else if (argument == "--stop-at-ip" && i + 1 < argc) {
+            if (!parseUnsigned(argv[++i], options.stopAtIp)) return false;
         } else if (argument == "--probe-event-log" && i + 1 < argc) {
             options.probeEventLogPath = argv[++i];
         } else if (argument == "--help" || argument == "-h") {
@@ -284,7 +290,8 @@ void printUsage() {
                  "[--verify-oracle PATH] [--instruction-trace] [--progress-log PATH] "
                  "[--trace-after-cycles N --trace-instructions N --trace-control-flow-only] "
                  "[--checkpoint-write PATH | --checkpoint-read PATH] "
-                 "[--handoff-cycles N] [--post-checkpoint-cycles N] "
+                 "[--handoff-cycles N] [--post-checkpoint-cycles N] [--stop-at-ip ADDRESS] "
+                 "[--stop-on-user-retirement] "
                  "[--equivalence-log PATH] [--guest-identity ID] [--dump-ram PATH] "
                  "[--dump-initial-ram PATH] "
                  "[--capture-task-copy PATH] "
@@ -430,6 +437,8 @@ struct ContinuationRecord {
         std::array<uint64_t, 128> gr{};
         std::array<bool, 128> grNat{};
         std::array<uint64_t, 8> br{};
+        bool floatingTrace = false;
+        std::array<std::array<uint8_t, 16>, 16> fr{};
         std::array<uint64_t, ia64::NUM_STACKED_GENERAL_REGISTERS> stackedGRPhysical{};
         std::array<bool, ia64::NUM_STACKED_GENERAL_REGISTERS> stackedGRPhysicalNat{};
         std::array<uint8_t, ia64::NUM_STACKED_GENERAL_REGISTERS> stackedPhysicalIndex{};
@@ -466,6 +475,11 @@ struct ContinuationRecord {
         bool interruptInService = false;
         std::vector<ia64::TranslationRegisterState> validDtlb;
     };
+    bool stoppedAtIp = false;
+    bool userInstructionRetired = false;
+    uint64_t userRetiredIp = 0;
+    uint64_t userRetiredCycle = 0;
+    size_t userRetiredSlot = 0;
     uint64_t cycles = 0;
     uint64_t attemptedSteps = 0;
     uint64_t failedSteps = 0;
@@ -859,7 +873,9 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
                                    bool probeCycleRangeEnabled = false,
                                    uint64_t probeCycleStart = 0,
                                    uint64_t probeCycleEnd = 0,
-                                   const std::string& taskCopyCapturePath = {}) {
+                                   const std::string& taskCopyCapturePath = {},
+                                   uint64_t stopAtIp = std::numeric_limits<uint64_t>::max(),
+                                   bool stopOnUserRetirement = false) {
     constexpr uint64_t panicEntryVma = 0xA00000010081AC70ULL;
     constexpr uint64_t doExitEntryVma = 0xA0000001000929A0ULL;
     constexpr uint64_t doOneInitcallEntryVma = 0xA00000010000A500ULL;
@@ -1214,6 +1230,7 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
     size_t r14WriteHookId = 0;
     bool r14HooksActive = false;
     bool r14TraceStepActive = false;
+    std::unordered_map<uint64_t, uint64_t> watchedPhysicalValues;
     bool r14CurrentStepLoadsR14 = false;
     uint64_t r14CurrentCycle = 0;
     uint64_t r14CurrentIP = 0;
@@ -1252,6 +1269,10 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
         // points at the next bundle. The upcoming VM step executes its slot 0.
         const size_t slot = rawSlot >= 3 ? 0 : rawSlot;
         const uint64_t globalCycle = vm.getCyclesExecuted();
+        if (slot == 0 && canonicalKernelVma(ip) == stopAtIp) {
+            record.stoppedAtIp = true;
+            break;
+        }
         const bool r14TraceThisStep = r14Trace.is_open() &&
             globalCycle >= r14TraceStartCycle && globalCycle < r14TraceEndCycle;
         if (r14TraceThisStep && !r14HooksActive) {
@@ -1749,6 +1770,7 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
             record.panicFormat = readKernelCString(vm, record.panicFmtVA, 256);
             record.panicPath = recentPath;
         }
+        if (stopOnUserRetirement && record.panicSeen) break;
         const bool probeCycleMatches = !probeCycleRangeEnabled ||
             (globalCycle >= probeCycleStart && globalCycle < probeCycleEnd);
         if (probeCycleMatches) {
@@ -1763,6 +1785,24 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
                     for (size_t reg = 1; reg < 64; ++reg) {
                         probeLine << " r" << std::dec << reg << "=0x" << std::hex
                                   << cpu.GetGR(reg);
+                    }
+                    // Read-only translation-cache state helps distinguish a bad
+                    // guest pointer from an incorrect virtual-to-physical mapping.
+                    for (size_t index = 0; index < ia64::NUM_TRANSLATION_REGISTERS; ++index) {
+                        const auto& entry = cpu.GetDTR(index);
+                        if (entry.valid) {
+                            probeLine << " dtr" << std::dec << index << "={pa:0x" << std::hex
+                                      << entry.physicalAddress << ",va:0x" << entry.virtualAddress
+                                      << ",itir:0x" << entry.itir << ",rr:0x" << entry.regionValue << '}';
+                        }
+                    }
+                    for (size_t index = 0; index < ia64::NUM_DATA_TLB_ENTRIES; ++index) {
+                        const auto& entry = cpu.GetDTLB(index);
+                        if (entry.valid) {
+                            probeLine << " dtlb" << std::dec << index << "={pa:0x" << std::hex
+                                      << entry.physicalAddress << ",va:0x" << entry.virtualAddress
+                                      << ",itir:0x" << entry.itir << ",rr:0x" << entry.regionValue << '}';
+                        }
                     }
                     auto it = probeLineIndex.find(probe);
                     if (it == probeLineIndex.end()) {
@@ -1937,6 +1977,13 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
                     traced.hasImmediate = instruction.HasImmediate();
                     traced.immediate = traced.hasImmediate ? instruction.GetImmediate() : 0;
                     traced.disassembly = instruction.GetDisassembly();
+                    traced.floatingTrace = instruction.GetUnit() == ia64::UnitType::F_UNIT ||
+                        instruction.GetType() == ia64::InstructionType::SETF_SIG ||
+                        instruction.GetType() == ia64::InstructionType::GETF_SIG;
+                    if (traced.floatingTrace) {
+                        for (size_t reg = 0; reg < traced.fr.size(); ++reg)
+                            traceCpu.GetFR(reg, traced.fr[reg].data());
+                    }
                 }
             }
             for (size_t reg = 0; reg < traced.gr.size(); ++reg) {
@@ -2133,6 +2180,8 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
                 : taskCopyPrePlugin->getInterruptTelemetry().interruptReturns;
         ia64::CPUState taskCopyPreCpu;
         if (taskCopyActiveBeforeStep) taskCopyPreCpu = vm.getCPUState(0);
+        const bool userStepCandidate = stopOnUserRetirement &&
+            ((vm.getCPUState(0).GetPSR() >> 32) & 3ULL) == 3;
         const bool stepSucceeded = vm.step();
         if (taskCopyActiveBeforeStep) {
             const ia64::IA64ISAPlugin* taskCopyPostPlugin = getPlugin(vm);
@@ -2200,6 +2249,26 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
             }
         }
         if (r14TraceThisStep) {
+            // Observe raw RAM changes as well as MMU hooks. IA-64 translated
+            // physical accesses may bypass the host MMU hooks.
+            if (rawMemory != nullptr) {
+                for (const uint64_t pa : r14WatchMemoryPas) {
+                    if (pa > vm.getMemory().GetTotalSize() ||
+                        sizeof(uint64_t) > vm.getMemory().GetTotalSize() - pa) continue;
+                    uint64_t value = 0;
+                    std::memcpy(&value, rawMemory + pa, sizeof(value));
+                    auto found = watchedPhysicalValues.find(pa);
+                    if (found != watchedPhysicalValues.end() && found->second != value) {
+                        r14Trace << "[R14_RAW_CHANGE] cycle=" << std::dec << globalCycle
+                                 << " ip=0x" << std::hex << canonicalKernelVma(ip)
+                                 << " slot=" << std::dec << slot
+                                 << " pa=0x" << std::hex << pa
+                                 << " before=0x" << found->second << " after=0x" << value
+                                 << " disassembly=\"" << r14Disassembly << "\"\n";
+                    }
+                    watchedPhysicalValues[pa] = value;
+                }
+            }
             r14TraceStepActive = false;
             ++r14TraceStepCount;
             const ia64::CPUState& afterCpu = vm.getCPUState(0);
@@ -2329,6 +2398,15 @@ ContinuationRecord runContinuation(ia64::VirtualMachine& vm, uint64_t cycles,
             break;
         }
         ++record.cycles;
+        // A successful step with CPL 3 on both sides excludes transitions
+        // into the kernel or an interrupt delivered in place of the step.
+        if (userStepCandidate && ((vm.getCPUState(0).GetPSR() >> 32) & 3ULL) == 3) {
+            record.userInstructionRetired = true;
+            record.userRetiredIp = ip;
+            record.userRetiredCycle = globalCycle;
+            record.userRetiredSlot = slot;
+            break;
+        }
     }
     if (taskCopyCapture.active) {
         removeTaskCopyWriteHook();
@@ -2562,6 +2640,18 @@ void writeContinuationLog(const std::string& path,
                    << (instruction.grNat[reg] ? "N" : "");
         }
         output << std::dec << "\n";
+        if (instruction.floatingTrace) {
+            output << "trace_fr=" << i;
+            for (size_t reg = 0; reg < instruction.fr.size(); ++reg) {
+                uint64_t sig = 0, signExp = 0;
+                for (size_t byte = 0; byte < 8; ++byte) {
+                    sig |= static_cast<uint64_t>(instruction.fr[reg][byte]) << (byte * 8);
+                    signExp |= static_cast<uint64_t>(instruction.fr[reg][byte + 8]) << (byte * 8);
+                }
+                output << " f" << std::dec << reg << "=0x" << std::hex << signExp << ":" << sig;
+            }
+            output << std::dec << "\n";
+        }
         output << "trace_br=" << i;
         for (size_t reg = 0; reg < instruction.br.size(); ++reg) {
             output << " b" << std::dec << reg << "=0x" << std::hex << instruction.br[reg];
@@ -2938,7 +3028,8 @@ int main(int argc, char** argv) {
                                                                 options.probeCycleRangeEnabled,
                                                                 options.probeCycleStart,
                                                                 options.probeCycleEnd,
-                                                                options.taskCopyCapturePath);
+                                                                options.taskCopyCapturePath, options.stopAtIp,
+                                                                options.stopOnUserRetirement);
             logAcpiState("continued");
             if (!options.continuationCheckpointPath.empty()) {
                 std::string error;
@@ -2977,6 +3068,16 @@ int main(int argc, char** argv) {
                       << " finalIP=0x" << std::hex << restored.cpu.GetIP()
                       << " finalCanonicalVMA=0x" << canonicalKernelVma(restored.cpu.GetIP())
                       << std::dec << " strictRecovery=1\n";
+            if (restored.userInstructionRetired) {
+                std::cerr << "[IA64-USER] retired ip=0x" << std::hex << restored.userRetiredIp
+                          << std::dec << " slot=" << restored.userRetiredSlot
+                          << " cycle=" << restored.userRetiredCycle << "\n";
+            }
+            if (restored.stoppedAtIp) {
+                std::cerr << "[IA64-CHECKPOINT] stopped-at-ip=0x" << std::hex
+                          << canonicalKernelVma(restored.cpu.GetIP()) << std::dec
+                          << " cycle=" << restored.vmCycleEnd << "\n";
+            }
             for (const std::string& probeLine : restored.probeLines) {
                 std::cerr << probeLine << "\n";
             }

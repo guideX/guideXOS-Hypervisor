@@ -7302,6 +7302,43 @@ void testIA64XUnitDecodeMatrix() {
     std::cout << "[PASS] IA-64 X-unit decode/execution qualification matrix\n";
 }
 
+void testIA64AdvancedLoadCheckRecovery() {
+    // Linux chk.a.clr r10 at a recovery site, with the .nc encoding as well.
+    // A zero-entry ALAT always misses. A false predicate must fall through.
+    constexpr uint64_t ip = 0x1000;
+    for (const bool clear : {false, true}) {
+        for (const bool predicate : {false, true}) {
+            InstructionDecoder decoder;
+            const uint64_t raw = (0xa00018280ULL & ~0x3fULL) ^
+                                 (clear ? 0ULL : (1ULL << 33));
+            const uint64_t slot = raw | 1ULL;
+            const InstructionEx decoded = decoder.DecodeSlot(slot, UnitType::M_UNIT, ip);
+            assert(decoded.GetType() == (clear ? InstructionType::CHK_A_CLR : InstructionType::CHK_A_NC));
+            assert(decoded.GetBranchTarget() == ip + 0xc0);
+            std::array<uint8_t, 16> bundle{};
+            // MII template, slot zero starts at bit five.
+            for (unsigned bit = 0; bit < 41; ++bit) {
+                if ((slot >> bit) & 1ULL) {
+                    const unsigned position = bit + 5;
+                    bundle[position / 8] |= static_cast<uint8_t>(1U << (position % 8));
+                }
+            }
+            Memory memory(64 * 1024);
+            memory.Write(ip, bundle.data(), bundle.size());
+            IA64ISAPlugin plugin(decoder);
+            auto& state = dynamic_cast<IA64ISAState&>(plugin.getState());
+            auto& cpu = state.getCPUState();
+            cpu.SetIP(ip);
+            cpu.SetPR(1, predicate);
+            cpu.SetGR(10, 0xe000000000c16109ULL);
+            assert(plugin.step(memory) == ISAExecutionResult::CONTINUE);
+            assert(cpu.GetIP() == (predicate ? ip + 0xc0 : ip));
+            assert(state.currentSlot_ == (predicate ? 0 : 1));
+            assert(cpu.GetGR(10) == 0xe000000000c16109ULL);
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     std::cout.setf(std::ios::unitbuf);
     std::cout << "=== ISA Plugin Architecture Tests ===\n\n";
@@ -7620,6 +7657,7 @@ int main(int argc, char** argv) {
         testSharedMemory();
         std::cout << "\n";
 
+        testIA64AdvancedLoadCheckRecovery();
         testIA64BreakMDecodeAndFaultDelivery();
         std::cout << "\n";
         

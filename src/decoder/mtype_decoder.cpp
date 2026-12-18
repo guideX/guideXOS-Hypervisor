@@ -161,6 +161,10 @@ bool MTypeDecoder::decode(uint64_t raw_instruction, formats::MFormat& result) {
             return true;
         }
 
+        if (major == 0x1 && x3 == 0x0 && m == 1 && m28_x6 == 0x30) {
+            result.operation = formats::MFormat::MemOp::FC_I;
+            return true;
+        }
         if (major == 0x1 && x3 == 0x0 && m == 0 && m28_x6 == 0x30) {
             result.operation = formats::MFormat::MemOp::FC;
             return true;
@@ -391,6 +395,16 @@ bool MTypeDecoder::decode(uint64_t raw_instruction, formats::MFormat& result) {
                     result.size = formats::MFormat::Size::SIZE_16;
                     result.has_imm = false;
                     result.reg_update = (x == 1);  // M8: f1 = [r3], r2
+                    return true;
+                }
+                // M9 stf8 stores the 64-bit floating significand without
+                // conversion or base update. Its major opcode is shared with
+                // floating loads, so recognize it before the load fallback.
+                if (m == 0 && x == 0 && x6 == 0x31) {
+                    result.operation = formats::MFormat::MemOp::STF8;
+                    result.size = formats::MFormat::Size::SIZE_8;
+                    result.r1 = result.r2;
+                    result.has_imm = false;
                     return true;
                 }
                 if (m == 0 && x == 0 && x6 == 0x3B) {
@@ -645,6 +659,12 @@ bool MTypeDecoder::toInstruction(const formats::MFormat& fmt, InstructionEx& ins
             instr = InstructionEx(InstructionType::INVALA, UnitType::M_UNIT);
             // Unlike flushrs, the complete invala form is predicatable.
             instr.SetPredicate(fmt.qp);
+            return true;
+        }
+        else if (fmt.operation == formats::MFormat::MemOp::FC_I) {
+            instr = InstructionEx(InstructionType::FC_I, UnitType::M_UNIT);
+            instr.SetPredicate(fmt.qp);
+            instr.SetOperands(0, fmt.r3, 0);
             return true;
         }
         else if (fmt.operation == formats::MFormat::MemOp::FC) {

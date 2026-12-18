@@ -297,7 +297,8 @@ enum class InstructionType {
     // even though this emulator models its execution as a no-op.
     X_HINT,
     FETCHADD8_ACQ,
-    FETCHADD8_REL
+    FETCHADD8_REL,
+    FC_I        // Make the instruction cache coherent with data memory
 };
 
 enum class CompareCompleter : uint8_t {

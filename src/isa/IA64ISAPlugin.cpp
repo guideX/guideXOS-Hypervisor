@@ -4131,6 +4131,15 @@ ISAExecutionResult IA64ISAPlugin::execute(IMemory& memory, const ISADecodeResult
             BootStageTrace::Event("IA64_A5D_PRE", trace.str());
         }
         switch (cachedInstruction_.GetType()) {
+            case InstructionType::CHK_A_NC:
+            case InstructionType::CHK_A_CLR:
+                // Model an ALAT with zero entries. Every advanced-load check
+                // misses, so the compiler's recovery path reloads the value.
+                if (snapshotPredicateTrue && cachedInstruction_.HasBranchTarget()) {
+                    branchTarget = cachedInstruction_.GetBranchTarget();
+                    isBranch = true;
+                }
+                break;
             case InstructionType::BR_COND:
                 if (livePredicateTrue) {
                     branchTarget = cachedInstruction_.HasBranchTarget()
@@ -10330,9 +10339,8 @@ bool IA64ISAPlugin::executeInstruction(IMemory& memory, const InstructionEx& ins
             }
         }
         if (instructionTrace && isAdvancedLoadCheckInstruction(instr.GetType())) {
-            std::cout << "[ALAT-STUB] " << instr.GetDisassembly()
-                      << " treated as success; ALAT tracking is not implemented"
-                      << std::endl;
+            std::cout << "[ALAT] " << instr.GetDisassembly()
+                      << " misses in the zero-entry ALAT" << std::endl;
         }
     } catch (const IA64TranslationFault& fault) {
         CPUState& cpu = state_.getCPUState();

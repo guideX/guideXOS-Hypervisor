@@ -1107,22 +1107,23 @@ static void ExecuteSignedFixedTruncate(CPUState& cpu,
     cpu.SetFR(destination, resultBytes);
 }
 
+static uint64_t FloatingStatusControls(const CPUState& cpu, uint64_t rawBits) {
+    // FPSR has six trap bits followed by four 13-bit status fields.
+    const unsigned sf = static_cast<unsigned>((rawBits >> 34) & 3);
+    return (cpu.GetAR(40) >> (6 + 13 * sf)) & 0x7f;
+}
+
 static unsigned FusedArithmeticPrecisionBits(const CPUState& cpu, uint64_t rawBits) {
     const uint8_t major = static_cast<uint8_t>((rawBits >> 37) & 0x0F);
     const bool fixedSingle = ((rawBits >> 36) & 1ULL) != 0;
-    if (fixedSingle) {
-        return 24;
-    }
-    if (major == 0x9 || major == 0xB || major == 0xD) {
-        return 53;
-    }
+    if (fixedSingle) return 24;
+    if (major == 0x9 || major == 0xB || major == 0xD) return 53;
 
-    const uint8_t sf = static_cast<uint8_t>((rawBits >> 34) & 0x03);
-    const uint64_t controls = (cpu.GetAR(40) >> (sf * 7)) & 0x7FULL;
-    switch ((controls >> 2) & 0x03) {
+    // Unqualified arithmetic uses the selected status field's dynamic pc.
+    // Encoding 01 is reserved. Use the widest modeled precision for it.
+    switch ((FloatingStatusControls(cpu, rawBits) >> 2) & 3) {
         case 0: return 24;
-        case 1: return 53;
-        case 2: return 64;
+        case 2: return 53;
         default: return 64;
     }
 }
@@ -1244,8 +1245,7 @@ static void ExecuteFusedArithmetic(CPUState& cpu,
                                   exact,
                                   addendExponent,
                                   FusedArithmeticPrecisionBits(cpu, rawBits),
-                                  static_cast<uint8_t>((cpu.GetAR(40) >>
-                                      (static_cast<uint8_t>((rawBits >> 34) & 0x03) * 7)) & 0x03));
+                                  static_cast<uint8_t>((FloatingStatusControls(cpu, rawBits) >> 4) & 3));
             cpu.SetFR(destination, resultBytes);
             return;
         }
@@ -1254,8 +1254,7 @@ static void ExecuteFusedArithmetic(CPUState& cpu,
                                   exactProduct,
                                   productExponent,
                                   FusedArithmeticPrecisionBits(cpu, rawBits),
-                                  static_cast<uint8_t>((cpu.GetAR(40) >>
-                                      (static_cast<uint8_t>((rawBits >> 34) & 0x03) * 7)) & 0x03));
+                                  static_cast<uint8_t>((FloatingStatusControls(cpu, rawBits) >> 4) & 3));
             cpu.SetFR(destination, resultBytes);
             return;
         }
@@ -1274,8 +1273,7 @@ static void ExecuteFusedArithmetic(CPUState& cpu,
                                   exact,
                                   commonExponent,
                                   FusedArithmeticPrecisionBits(cpu, rawBits),
-                                  static_cast<uint8_t>((cpu.GetAR(40) >>
-                                      (static_cast<uint8_t>((rawBits >> 34) & 0x03) * 7)) & 0x03));
+                                  static_cast<uint8_t>((FloatingStatusControls(cpu, rawBits) >> 4) & 3));
             cpu.SetFR(destination, resultBytes);
             return;
         }
@@ -1292,8 +1290,7 @@ static void ExecuteFusedArithmetic(CPUState& cpu,
                           addend == 0 || productExponent <= addendExponent
                               ? productExponent : addendExponent,
                           FusedArithmeticPrecisionBits(cpu, rawBits),
-                          static_cast<uint8_t>((cpu.GetAR(40) >>
-                              (static_cast<uint8_t>((rawBits >> 34) & 0x03) * 7)) & 0x03));
+                          static_cast<uint8_t>((FloatingStatusControls(cpu, rawBits) >> 4) & 3));
     cpu.SetFR(destination, resultBytes);
 }
 
@@ -2474,8 +2471,7 @@ void InstructionEx::Execute(CPUState& cpu, IMemory& memory, bool ignorePredicate
 
         case InstructionType::CHK_A_NC:
         case InstructionType::CHK_A_CLR:
-            // ALAT tracking is not modeled yet. Treat the advanced-load check as
-            // satisfied so userland can continue past compiler-generated checks.
+            // The ISA plugin handles the recovery branch for the zero-entry ALAT.
             break;
 
         case InstructionType::FLUSHRS:
@@ -2689,7 +2685,8 @@ void InstructionEx::Execute(CPUState& cpu, IMemory& memory, bool ignorePredicate
             break;
 
         case InstructionType::FC:
-            // IA-64 fc invalidates the cache line containing GR[r3], writing
+        case InstructionType::FC_I:
+            // IA-64 fc/fc.i invalidates the cache line containing GR[r3], writing
             // back a dirty line first.  guideXOS currently has one coherent
             // backing-memory view and no emulated data/instruction caches or
             // write buffers, so the cache hierarchy operation has no data
@@ -3723,6 +3720,10 @@ std::string InstructionEx::GetDisassembly() const {
 
         case InstructionType::INVALA:
             oss << "invala";
+            break;
+
+        case InstructionType::FC_I:
+            oss << "fc.i r" << static_cast<int>(src1_);
             break;
 
         case InstructionType::FC:
