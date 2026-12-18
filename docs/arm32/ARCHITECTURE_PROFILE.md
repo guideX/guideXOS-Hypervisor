@@ -36,25 +36,33 @@ SPSR access from User or System, PC operands and zero MSR field masks have archi
 
 ## Synchronous exceptions
 
-A32 SVC and the permanently undefined UDF encoding enter Supervisor and Undefined mode respectively. The original CPSR is saved in the destination SPSR, and the next instruction address is written to the destination LR. Entry sets CPSR.I, selects the destination mode and dispatches to the low vector at 0x08 or 0x04. The profile fixes ARM instruction state and little-endian execution. Other modeled CPSR fields and unrelated banks are preserved.
+A32 SVC and the permanently undefined UDF encoding enter Supervisor and Undefined mode respectively. The original CPSR is saved in the destination SPSR, and the next instruction address is written to the destination LR. Entry sets CPSR.I, selects the destination mode and dispatches to the configured vector base plus 0x08 or 0x04. The profile fixes ARM instruction state and little-endian execution. Other modeled CPSR fields and unrelated banks are preserved.
 
 The VM fetches instructions at the vector normally. A failed fetch reports a fetch error without recursively delivering an exception. Unsupported instructions remain emulator errors. The exact MOVS PC, LR form restores CPSR from the current SPSR and branches to the saved LR with bits [1:0] cleared for ARM state. User and System modes lack an SPSR and reject this operation. Unsupported status states are rejected before restoration.
 
 Exception entry overwrites the destination bank's LR and SPSR, including on same-mode entry. Guest software must save them explicitly when nesting into the same mode. There is no hidden exception stack.
 
-The vector base is fixed at zero, with high vectors disabled, SCTLR.TE and SCTLR.EE effectively zero, and no programmable VBAR. CP15, high vectors, Security and Virtualization Extensions, IRQ/FIQ, abort delivery, MMU, Thumb execution, general load/store and branch families, and Linux boot remain outside the profile.
+SCTLR.V selects high vectors at 0xFFFF0000. Otherwise the single modeled VBAR supplies the 32-byte-aligned base, initially zero. SVC and Undefined use offsets 0x08 and 0x04. SCTLR.TE and SCTLR.EE remain zero. The bounded VBAR view is drawn from the Security Extensions register definition. Security state, Monitor and Hyp modes remain outside the profile.
+
+## System control
+
+CP15 supports MIDR and MPIDR reads, SCTLR and VBAR reads and writes, and the deprecated CP15 ISB, DSB and DMB operations. The exact A32 ISB SY instruction is also supported. MIDR is synthetic 0x000F0000 and MPIDR is zero. No additional feature registers advertise unimplemented facilities.
+
+SCTLR resets to 0x00C50078. V is the only mutable field. The fixed-one bits are 23, 22, 18, 16, 6, 5, 4 and 3. Requests to set other bits stop execution without changing architectural state. MMU, caches, alignment controls, endian changes and Thumb exception entry are unimplemented. User CP15 accesses except the enabled legacy barriers enter Undefined Instruction. Unallocated primary registers also enter Undefined Instruction. Unknown privileged selectors in allocated primary registers and unpredictable register operands or read-only writes stop execution. Control changes take effect at instruction boundaries.
+
+The [system-control contract](ARM32-4-CONTRACT.md) records the architectural scope and reference differences. IRQ/FIQ, abort delivery, MMU, Thumb execution, general load/store and branch families, Security and Virtualization Extensions, and Linux boot remain outside the profile.
 
 The [Arm ARM DDI 0406C.d](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e) defines SVC in A8.8.229, UDF in A8.8.248, exception entry in B1.9, MOV in A8.8.105 and exception return in B9.3.20. BranchWritePC is defined in A2. The fixed configuration selects the non-Hyp, non-Monitor paths.
 
 ## Serialization
 
-GXAR version 2 is 156 bytes. All multibyte values are little-endian.
+GXAR version 3 is 164 bytes. All multibyte values are little-endian. The first 156 bytes retain the version 2 payload layout with the updated header.
 
 | Offset | Size | Contents |
 | ---: | ---: | --- |
 | 0 | 4 | GXAR magic |
-| 4 | 2 | Version 2 |
-| 6 | 2 | Payload length 148 |
+| 4 | 2 | Version 3 |
+| 6 | 2 | Payload length 156 |
 | 8 | 32 | R0-R7 |
 | 40 | 20 | Non-FIQ R8-R12 |
 | 60 | 20 | FIQ R8-R12 |
@@ -62,8 +70,10 @@ GXAR version 2 is 156 bytes. All multibyte values are little-endian.
 | 128 | 4 | PC |
 | 132 | 4 | CPSR, including the active mode |
 | 136 | 20 | SPSRs in FIQ, IRQ, SVC, ABT, UND order |
+| 156 | 4 | SCTLR |
+| 160 | 4 | VBAR |
 
-The plugin accepts the 76-byte GXAR version 1 SVC format. Its visible registers and CPSR are restored into the corresponding banks. Absent banks are zeroed and SPSRs receive the deterministic reset value. Version 1 states outside the supported status profile are rejected. The vector interface validates the exact version and length before decoding, and restoration commits only after all fields validate. The inherited pointer interface requires a complete buffer of the size indicated by the header.
+The plugin accepts the 156-byte version 2 and 76-byte version 1 SVC formats. Both migrate with SCTLR=0x00C50078 and VBAR=0, preserving the prior fixed low-vector behavior. Version 1 visible registers and CPSR are restored into the corresponding banks. Absent banks are zeroed and SPSRs receive the deterministic reset value. Invalid status or control contents are rejected. The vector interface validates the exact version and length before decoding, and restoration commits only after all fields validate. The inherited pointer interface requires a complete buffer of the size indicated by the header.
 
 ## Qualification
 

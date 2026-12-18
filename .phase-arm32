@@ -1,6 +1,6 @@
 project=guideXOS_Hypervisor
-phase=ARM32-3
+phase=ARM32-4
 status=complete
-outcome=ARM32_EXCEPTION_LIFECYCLE_ACCEPTED_WITH_BASELINE_EXCEPTION
+outcome=ARM32_SYSTEM_CONTROL_ACCEPTED_WITH_BASELINE_EXCEPTION
 baseline_exception=ISAPluginTests: inherited IA-64 NaT serialization failure reproduced at 93eed2369b295eb8b67dd654e667f16be11573de
-next_expected=ARM32-4
+next_expected=ARM32-5
