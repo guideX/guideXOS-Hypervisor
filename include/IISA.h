@@ -79,7 +79,9 @@ enum class ISAExecutionResult {
     EXCEPTION,      // Exception occurred (trap, fault, etc.)
     INTERRUPT,      // Interrupt occurred
     SYSCALL,        // System call instruction
-    BREAKPOINT      // Debug breakpoint hit
+    BREAKPOINT,     // Debug breakpoint hit
+    TRAP,           // Architectural trap delivered without instruction retirement
+    PROCESSOR_ERROR // Architectural processor error mode
 };
 
 /**
@@ -297,6 +299,7 @@ public:
      * should opt out so interrupts and counters do not mutate that shadow.
      */
     virtual bool usesLegacyCPUShadowState() const { return true; }
+    virtual bool isProcessorError() const { return false; }
     
     // ========================================================================
     // Serialization (for checkpointing and migration)

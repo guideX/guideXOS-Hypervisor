@@ -201,7 +201,12 @@ state_.Reset();
     state_.SetPSR(0);
 }
 
+bool CPU::isProcessorError() const {
+    return isaPlugin_ != nullptr && isaPlugin_->isProcessorError();
+}
+
 bool CPU::step() {
+    lastStepRetired_ = false;
     // If using ISA plugin, delegate execution to it
     if (isaPlugin_) {
         if (halted_) {
@@ -227,8 +232,13 @@ bool CPU::step() {
         
         switch (result) {
         case ISAExecutionResult::CONTINUE:
+            lastStepRetired_ = true;
             advanceITC();
             return true;
+        case ISAExecutionResult::TRAP:
+            return true;
+        case ISAExecutionResult::PROCESSOR_ERROR:
+            return false;
         case ISAExecutionResult::HALT:
             halted_ = true;
             return false;
@@ -236,10 +246,12 @@ bool CPU::step() {
             std::cerr << "Exception during execution\n";
             return false;
         case ISAExecutionResult::INTERRUPT:
+            lastStepRetired_ = true;
             // Interrupt was handled, continue
             advanceITC();
             return true;
         case ISAExecutionResult::SYSCALL:
+            lastStepRetired_ = true;
             // Syscall was handled, continue
             advanceITC();
             return true;
@@ -252,6 +264,7 @@ bool CPU::step() {
         }
     }
     
+    lastStepRetired_ = true;
     // Legacy implementation
     servicePendingInterrupt();
 

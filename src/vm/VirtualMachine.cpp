@@ -1305,8 +1305,20 @@ if (!isValidCPUIndex(cpuIndex)) {
             state_ = VMState::RUNNING;
         }
 
+        if (state_ == VMState::PAUSED && lastBreakReason_ != "instruction breakpoint") {
+            if (cpu->isProcessorError()) return false;
+            state_ = VMState::RUNNING;
+            lastBreakReason_.clear();
+            ctx.state = CPUExecutionState::RUNNING;
+        }
         const bool success = cpu->step();
         if (!success) {
+            if (cpu->isProcessorError()) {
+                ctx.state = CPUExecutionState::ERROR;
+                state_ = VMState::PAUSED;
+                lastBreakReason_ = "architectural processor error mode";
+                return false;
+            }
             if (cpu->isHalted()) {
                 ctx.state = CPUExecutionState::HALTED;
                 state_ = VMState::STOPPED;
@@ -1328,7 +1340,7 @@ if (!isValidCPUIndex(cpuIndex)) {
         }
 
         ctx.cyclesExecuted++;
-        ctx.instructionsExecuted++;
+        if (cpu->lastStepRetired()) ctx.instructionsExecuted++;
         cyclesExecuted_++;
         scheduler_->onCPUExecuted(cpuIndex, 1);
         

@@ -9,6 +9,8 @@
 
 #include <array>
 #include <cstdint>
+#include <fstream>
+#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -42,7 +44,7 @@ constexpr std::array<uint8_t, 44> kIntegerFixture = {
     0x01, 0x00, 0x00, 0x00
 };
 
-void writeWord(ia64::Memory& memory, uint32_t address, uint32_t word) {
+void writeWord(ia64::IMemory& memory, uint32_t address, uint32_t word) {
     const uint8_t bytes[4] = {
         static_cast<uint8_t>(word >> 24),
         static_cast<uint8_t>(word >> 16),
@@ -122,7 +124,7 @@ void testArchitecturalState() {
     state.setTBR(0x800);
     state.setY(0xffffffffU);
     const auto serialized = state.serializeBytes();
-    check(serialized.size() == state.getStateSize() && serialized.size() == 580,
+    check(serialized.size() == state.getStateSize() && serialized.size() == 584,
           "versioned eight-window state has a stable serialized size");
     sparcv8::CPUState restored;
     check(restored.deserializeBytes(serialized), "versioned state deserializes successfully");
@@ -133,7 +135,7 @@ void testArchitecturalState() {
           cloned->toString() == state.toString(), "state clone is a deep architectural copy");
 
     auto malformed = serialized;
-    malformed[4] = 2;
+    malformed[4] = 3;
     check(!restored.deserializeBytes(malformed) && restored.serializeBytes() == serialized,
           "incompatible serialization version is rejected transactionally");
     malformed = serialized;
@@ -453,21 +455,32 @@ void testProductionVMAndContinuation() {
           "full VM checkpoint continuation matches uninterrupted architectural state");
 }
 
+const std::string kWindowFixture = (std::filesystem::path(__FILE__).parent_path() /
+                                    "fixtures" / "sparc8_windows.bin").string();
+#include "sparc8_window_cases.h"
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
     try {
+        if (argc == 2 && std::string(argv[1]) == "--reference-trace") {
+            return windowReferenceTrace();
+        }
         testArchitecturalState();
         testFixtureExecutionAndDecode();
         testIntegerOperationMatrix();
         testPCNPCFaultsAndIllegalInstructions();
         testPluginSerializationAndSnapshotDelta();
         testProductionVMAndContinuation();
+        testWindowExecution();
+        testAssembledWindowFixture();
+        testWindowTraps();
+        testWindowLifecycle();
     } catch (const std::exception& error) {
         ++failures;
         std::cerr << "[SPARC8-1] unexpected exception: " << error.what() << '\n';
     }
 
-    std::cout << "SPARC8-1 checks: " << checks << ", failures: " << failures << '\n';
+    std::cout << "SPARC8-1/2 checks: " << checks << ", failures: " << failures << '\n';
     return failures == 0 ? 0 : 1;
 }

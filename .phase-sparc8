@@ -1,5 +1,5 @@
 project=guideXOS_Hypervisor
 architecture=SPARC-V8
-last_completed=SPARC8-1
-next_expected=SPARC8-2
-outcome=SPARC8_FOUNDATION_ACCEPTED
+last_completed=SPARC8-2
+next_expected=SPARC8-3
+outcome=SPARC8_REGISTER_WINDOWS_AND_TRAPS_ACCEPTED

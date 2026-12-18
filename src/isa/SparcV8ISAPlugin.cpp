@@ -12,8 +12,10 @@
 namespace sparcv8 {
 namespace {
 
-constexpr uint32_t kStateVersion = 1;
+constexpr uint32_t kStateVersion = 2;
 constexpr uint32_t kResetSupervisor = 1U << 7;
+constexpr uint32_t kTrapEnable = 1U << 5;
+constexpr uint32_t kPreviousSupervisor = 1U << 6;
 
 void appendU32(std::vector<uint8_t>& bytes, uint32_t value) {
     bytes.push_back(static_cast<uint8_t>(value));
@@ -170,7 +172,7 @@ void CPUState::deserialize(const uint8_t* buffer) {
 }
 
 size_t CPUState::getStateSize() const {
-    return 68U + static_cast<size_t>(windowCount_) * 64U;
+    return 72U + static_cast<size_t>(windowCount_) * 64U;
 }
 
 std::vector<uint8_t> CPUState::serializeBytes() const {
@@ -190,6 +192,7 @@ std::vector<uint8_t> CPUState::serializeBytes() const {
     appendU32(bytes, wim_);
     appendU32(bytes, tbr_);
     appendU32(bytes, y_);
+    appendU32(bytes, errorMode_ ? 1U : 0U);
     return bytes;
 }
 
@@ -215,8 +218,12 @@ bool CPUState::deserializeBytes(const std::vector<uint8_t>& bytes) {
     candidate.wim_ = readU32(bytes, offset);
     candidate.tbr_ = readU32(bytes, offset);
     candidate.y_ = readU32(bytes, offset);
+    const uint32_t errorMode = readU32(bytes, offset);
+    candidate.errorMode_ = errorMode != 0;
     if (offset != bytes.size() || (candidate.psr_ & 0x1fU) >= windowCount_ ||
-        candidate.globals_[0] != 0) return false;
+        candidate.globals_[0] != 0 || errorMode > 1 ||
+        (candidate.wim_ & ~windowMask()) != 0 ||
+        (candidate.errorMode_ && (candidate.psr_ & kTrapEnable))) return false;
     *this = std::move(candidate);
     return true;
 }
@@ -245,6 +252,28 @@ void CPUState::reset() {
     wim_ = 0;
     tbr_ = 0;
     y_ = 0;
+    errorMode_ = false;
+}
+
+bool CPUState::enterTrap(uint8_t trapType) {
+    if (errorMode_) return false;
+    if ((psr_ & kTrapEnable) == 0) {
+        // V8 precise traps with ET=0 enter error mode without standard trap actions.
+        errorMode_ = true;
+        return false;
+    }
+    const uint32_t oldPC = pc_;
+    const uint32_t oldNPC = npc_;
+    const uint32_t nextWindow = (currentWindow() + windowCount_ - 1U) % windowCount_;
+    const uint32_t oldSupervisor = (psr_ & kResetSupervisor) ? kPreviousSupervisor : 0U;
+    psr_ = (psr_ & ~(0x1fU | kTrapEnable | kPreviousSupervisor)) |
+           nextWindow | oldSupervisor | kResetSupervisor;
+    writeRegister(17, oldPC);
+    writeRegister(18, oldNPC);
+    tbr_ = (tbr_ & 0xfffff000U) | (static_cast<uint32_t>(trapType) << 4);
+    pc_ = tbr_;
+    npc_ = tbr_ + 4U;
+    return true;
 }
 
 uint32_t CPUState::readRegister(size_t index) const {
@@ -442,6 +471,8 @@ bool ISAPlugin::decodeWord(uint32_t address, uint32_t word,
         case 0x05: decoded.operation = Operation::Andn; decoded.mnemonic = "andn"; break;
         case 0x06: decoded.operation = Operation::Orn; decoded.mnemonic = "orn"; break;
         case 0x07: decoded.operation = Operation::Xnor; decoded.mnemonic = "xnor"; break;
+        case 0x3c: decoded.operation = Operation::Save; decoded.mnemonic = "save"; break;
+        case 0x3d: decoded.operation = Operation::Restore; decoded.mnemonic = "restore"; break;
         default:
             if (!isAllocatedArithmeticOp3(op3)) {
                 std::ostringstream message;
@@ -514,6 +545,7 @@ size_t ISAPlugin::getInstructionLength(ia64::IMemory& memory, uint64_t address) 
 ia64::ISAExecutionResult ISAPlugin::execute(
     ia64::IMemory&,
     const ia64::ISADecodeResult& decodeResult) {
+    if (state_.inErrorMode()) return ia64::ISAExecutionResult::PROCESSOR_ERROR;
     if (!decodeResult.valid || decodeResult.internalData != &decoded_ ||
         decoded_.address != state_.pc() || decoded_.operation == Operation::Invalid) {
         if (!lastFault_) {
@@ -539,6 +571,22 @@ ia64::ISAExecutionResult ISAPlugin::execute(
             : state_.readRegister(decoded_.rs2);
         uint32_t value = 0;
         switch (decoded_.operation) {
+        case Operation::Save:
+        case Operation::Restore: {
+            const bool save = decoded_.operation == Operation::Save;
+            const uint32_t count = state_.windowCount();
+            const uint32_t candidate = (state_.currentWindow() + (save ? count - 1U : 1U)) % count;
+            if (state_.wim() & (1U << candidate)) {
+                const uint8_t tt = save ? 0x05 : 0x06;
+                setFault(save ? ExecutionFaultKind::WindowOverflow : ExecutionFaultKind::WindowUnderflow,
+                         decoded_.address, decoded_.word, true, tt,
+                         save ? "window overflow" : "window underflow");
+                return deliverWindowTrap(tt);
+            }
+            value = lhs + rhs;
+            state_.setPSR((state_.psr() & ~0x1fU) | candidate);
+            break;
+        }
         case Operation::Add: value = lhs + rhs; break;
         case Operation::Sub: value = lhs - rhs; break;
         case Operation::And: value = lhs & rhs; break;
@@ -563,9 +611,15 @@ ia64::ISAExecutionResult ISAPlugin::execute(
 }
 
 ia64::ISAExecutionResult ISAPlugin::step(ia64::IMemory& memory) {
+    if (state_.inErrorMode()) return ia64::ISAExecutionResult::PROCESSOR_ERROR;
     const ia64::ISADecodeResult result = decode(memory);
     if (!result.valid) return ia64::ISAExecutionResult::EXCEPTION;
     return execute(memory, result);
+}
+
+ia64::ISAExecutionResult ISAPlugin::deliverWindowTrap(uint8_t trapType) {
+    return state_.enterTrap(trapType) ? ia64::ISAExecutionResult::TRAP
+                                     : ia64::ISAExecutionResult::PROCESSOR_ERROR;
 }
 
 std::string ISAPlugin::disassemble(ia64::IMemory& memory, uint64_t address) {

@@ -18,7 +18,9 @@ enum class ExecutionFaultKind {
     IllegalInstruction,
     InstructionAddressMisaligned,
     InstructionAccess,
-    UnsupportedInstruction
+    UnsupportedInstruction,
+    WindowOverflow,
+    WindowUnderflow
 };
 
 struct ExecutionFault {
@@ -60,11 +62,15 @@ public:
     uint32_t psr() const { return psr_; }
     void setPSR(uint32_t value);
     uint32_t wim() const { return wim_; }
-    void setWIM(uint32_t value) { wim_ = value; }
+    void setWIM(uint32_t value) { wim_ = value & windowMask(); }
     uint32_t tbr() const { return tbr_; }
     void setTBR(uint32_t value) { tbr_ = value; }
     uint32_t y() const { return y_; }
     void setY(uint32_t value) { y_ = value; }
+    uint32_t windowMask() const { return windowCount_ == 32 ? UINT32_MAX : (1U << windowCount_) - 1U; }
+    bool inErrorMode() const { return errorMode_; }
+    // Returns false when ET is clear and the processor enters error mode.
+    bool enterTrap(uint8_t trapType);
 
     std::vector<uint8_t> serializeBytes() const;
     bool deserializeBytes(const std::vector<uint8_t>& bytes);
@@ -84,6 +90,7 @@ private:
     uint32_t wim_;
     uint32_t tbr_;
     uint32_t y_;
+    bool errorMode_ = false;
 };
 
 class ISAPlugin final : public ia64::IISA {
@@ -108,6 +115,7 @@ public:
     bool readGeneralRegister(size_t index, uint64_t& value) const override;
     bool writeGeneralRegister(size_t index, uint64_t value) override;
     bool usesLegacyCPUShadowState() const override { return false; }
+    bool isProcessorError() const override { return state_.inErrorMode(); }
 
     std::vector<uint8_t> serialize_state() const override;
     bool deserialize_state(const std::vector<uint8_t>& data) override;
@@ -133,7 +141,9 @@ private:
         Xor,
         Andn,
         Orn,
-        Xnor
+        Xnor,
+        Save,
+        Restore
     };
 
     struct DecodedInstruction {
@@ -159,6 +169,7 @@ private:
     void setFault(ExecutionFaultKind kind, uint32_t address,
                   uint32_t instruction, bool hasInstruction,
                   int expectedTrapType, std::string message);
+    ia64::ISAExecutionResult deliverWindowTrap(uint8_t trapType);
 };
 
 } // namespace sparcv8
