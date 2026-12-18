@@ -25,6 +25,10 @@ constexpr uint64_t kUltraSparcIiVAHoleEnd = 0xfffff7ffffffffffULL;
 constexpr uint8_t kOpFormat2 = 0;
 constexpr uint8_t kOpFormat3 = 2;
 constexpr uint8_t kOpLoadStore = 3;
+constexpr const char* kBranchNames[16] = {
+    "bn", "be", "ble", "bl", "bleu", "bcs", "bneg", "bvs",
+    "ba", "bne", "bg", "bge", "bgu", "bcc", "bpos", "bvc"
+};
 constexpr uint64_t kTStateWritableMask =
     (uint64_t{0xff} << 32) | (uint64_t{0xff} << 24) |
     (uint64_t{0xfff} << 8) | uint64_t{0x7};
@@ -127,9 +131,71 @@ int64_t signExtend13Local(uint16_t value) {
         : static_cast<int64_t>(immediate);
 }
 
+// Sign extension and scaling are performed in unsigned arithmetic so that
+// negative displacements and address wraparound have defined host behavior.
+uint64_t branchDisplacement(uint32_t word, unsigned bits) {
+    const uint64_t sign = uint64_t{1} << (bits - 1);
+    const uint64_t field = word & ((uint64_t{1} << bits) - 1);
+    return ((field ^ sign) - sign) << 2;
+}
+
+uint8_t integerFlags(uint64_t a, uint64_t b, uint64_t result,
+                     unsigned width, bool subtract, bool logical) {
+    const uint64_t mask = width == 32 ? uint64_t{0xffffffff} : UINT64_MAX;
+    const uint64_t sign = uint64_t{1} << (width - 1);
+    a &= mask;
+    b &= mask;
+    result &= mask;
+    const bool negative = (result & sign) != 0;
+    const bool zero = result == 0;
+    const bool overflow = !logical && (subtract
+        ? ((a ^ b) & (a ^ result) & sign) != 0
+        : (~(a ^ b) & (a ^ result) & sign) != 0);
+    const bool carry = !logical && (subtract ? a < b : result < a);
+    return static_cast<uint8_t>((negative << 3) | (zero << 2) |
+                                (overflow << 1) | carry);
+}
+
+bool integerCondition(uint8_t condition, uint8_t flags) {
+    const bool n = (flags & 8) != 0;
+    const bool z = (flags & 4) != 0;
+    const bool v = (flags & 2) != 0;
+    const bool c = (flags & 1) != 0;
+    bool base = false;
+    switch (condition & 7) {
+        case 0: base = false; break;
+        case 1: base = z; break;
+        case 2: base = z || (n != v); break;
+        case 3: base = n != v; break;
+        case 4: base = c || z; break;
+        case 5: base = c; break;
+        case 6: base = n; break;
+        case 7: base = v; break;
+    }
+    return (condition & 8) ? !base : base;
+}
+
 std::string instructionText(const uint32_t word, uint8_t op, uint8_t op2, uint8_t op3,
-                            uint8_t rd, uint8_t rs1, bool immediate) {
+                            uint8_t rd, uint8_t rs1, bool immediate, uint64_t address) {
     std::ostringstream text;
+    if (op == 1) {
+        text << "call 0x" << std::hex << address + branchDisplacement(word, 30);
+        return text.str();
+    }
+    if (op == kOpFormat2 && (op2 == 1 || op2 == 2)) {
+        const unsigned cond = (word >> 25) & 15;
+        text << kBranchNames[cond];
+        if (word & (1U << 29)) text << ",a";
+        if (op2 == 1) {
+            const unsigned cc = (word >> 20) & 3;
+            text << ((word & (1U << 19)) ? ",pt " : ",pn ");
+            text << (cc == 0 ? "%icc" : cc == 2 ? "%xcc" : "%reserved") << ", ";
+        } else {
+            text << ' ';
+        }
+        text << "0x" << std::hex << address + branchDisplacement(word, op2 == 1 ? 19 : 22);
+        return text.str();
+    }
     if (op == kOpFormat2 && op2 == 4) {
         const uint32_t imm22 = word & 0x3fffffU;
         if (rd == 0 && imm22 == 0) return "nop";
@@ -211,6 +277,11 @@ std::string instructionText(const uint32_t word, uint8_t op, uint8_t op2, uint8_
             case 0x02: mnemonic = "or"; break;
             case 0x03: mnemonic = "xor"; break;
             case 0x04: mnemonic = "sub"; break;
+            case 0x10: mnemonic = "addcc"; break;
+            case 0x11: mnemonic = "andcc"; break;
+            case 0x12: mnemonic = "orcc"; break;
+            case 0x13: mnemonic = "xorcc"; break;
+            case 0x14: mnemonic = "subcc"; break;
             case 0x25: mnemonic = "sllx"; break;
             case 0x26: mnemonic = "srlx"; break;
             case 0x27: mnemonic = "srax"; break;
@@ -753,7 +824,7 @@ ISADecodeResult SPARC64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
     result.valid = defined;
     result.disassembly = instructionText(decoded_.word, decoded_.op, decoded_.op2,
                                          decoded_.op3, decoded_.rd, decoded_.rs1,
-                                         decoded_.immediate);
+                                         decoded_.immediate, address);
     if (!defined) {
         std::ostringstream text;
         text << "Reserved or illegal SPARC V9 encoding 0x" << std::hex << std::setw(8)
@@ -774,6 +845,42 @@ ISAExecutionResult SPARC64ISAPlugin::execute(IMemory&, const ISADecodeResult& de
     }
 
     const uint32_t word = decoded_.word;
+    if (decoded_.op == 1) {
+        const uint64_t pc = state_.getPC();
+        const uint64_t npc = state_.getNPC();
+        const uint64_t link = (state_.getPState() & SPARC64ISAState::PStateAM)
+            ? (pc & kAddressMask32) : pc;
+        state_.writeRegister(15, link);
+        state_.setPCAndNPC(npc, pc + branchDisplacement(word, 30));
+        lastDiagnostic_.clear();
+        return ISAExecutionResult::CONTINUE;
+    }
+    if (decoded_.op == kOpFormat2 && (decoded_.op2 == 1 || decoded_.op2 == 2)) {
+        const bool predicted = decoded_.op2 == 1;
+        const uint8_t cc = predicted ? static_cast<uint8_t>((word >> 20) & 3) : 0;
+        if (cc != 0 && cc != 2) {
+            if (deliverIllegalInstructionTrap()) return ISAExecutionResult::TRAP;
+            return ISAExecutionResult::EXCEPTION;
+        }
+        const uint8_t cond = static_cast<uint8_t>((word >> 25) & 15);
+        const bool annul = (word & (1U << 29)) != 0;
+        const uint8_t flags = cc == 2 ? state_.getCCR() >> 4 : state_.getCCR() & 15;
+        const bool taken = integerCondition(cond, flags);
+        const uint64_t pc = state_.getPC();
+        const uint64_t npc = state_.getNPC();
+        const uint64_t target = pc + branchDisplacement(word, predicted ? 19 : 22);
+        // V9 Table 13 uses the incoming nPC even for a nonsequential pair.
+        // Skipped instructions are never fetched or dispatched by this VM.
+        if (annul && cond == 8) {
+            state_.setPCAndNPC(target, target + 4);
+        } else if (annul && !taken) {
+            state_.setPCAndNPC(npc + 4, npc + 8);
+        } else {
+            state_.setPCAndNPC(npc, taken ? target : npc + 4);
+        }
+        lastDiagnostic_.clear();
+        return ISAExecutionResult::CONTINUE;
+    }
     if (decoded_.op == kOpFormat2 && decoded_.op2 == 0) {
         if (deliverIllegalInstructionTrap()) return ISAExecutionResult::TRAP;
         return ISAExecutionResult::EXCEPTION;
@@ -921,11 +1028,11 @@ ISAExecutionResult SPARC64ISAPlugin::execute(IMemory&, const ISADecodeResult& de
         }
 
         switch (decoded_.op3) {
-            case 0x00: resultValue = lhs + rhs; implemented = true; break;
-            case 0x01: resultValue = lhs & rhs; implemented = true; break;
-            case 0x02: resultValue = lhs | rhs; implemented = true; break;
-            case 0x03: resultValue = lhs ^ rhs; implemented = true; break;
-            case 0x04: resultValue = lhs - rhs; implemented = true; break;
+            case 0x00: case 0x10: resultValue = lhs + rhs; implemented = true; break;
+            case 0x01: case 0x11: resultValue = lhs & rhs; implemented = true; break;
+            case 0x02: case 0x12: resultValue = lhs | rhs; implemented = true; break;
+            case 0x03: case 0x13: resultValue = lhs ^ rhs; implemented = true; break;
+            case 0x04: case 0x14: resultValue = lhs - rhs; implemented = true; break;
             case 0x25: resultValue = lhs << shiftCount; implemented = true; break;
             case 0x26: resultValue = lhs >> shiftCount; implemented = true; break;
             case 0x27:
@@ -937,6 +1044,13 @@ ISAExecutionResult SPARC64ISAPlugin::execute(IMemory&, const ISADecodeResult& de
                 implemented = true;
                 break;
             default: break;
+        }
+        if (implemented && decoded_.op3 >= 0x10 && decoded_.op3 <= 0x14) {
+            const bool subtract = decoded_.op3 == 0x14;
+            const bool logical = decoded_.op3 >= 0x11 && decoded_.op3 <= 0x13;
+            const uint8_t icc = integerFlags(lhs, rhs, resultValue, 32, subtract, logical);
+            const uint8_t xcc = integerFlags(lhs, rhs, resultValue, 64, subtract, logical);
+            state_.setCCR(static_cast<uint8_t>((xcc << 4) | icc));
         }
         if (implemented) state_.writeRegister(decoded_.rd, resultValue);
     }

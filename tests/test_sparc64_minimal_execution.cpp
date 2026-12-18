@@ -3,6 +3,7 @@
 #include "ISAPluginRegistry.h"
 #include "memory.h"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdint>
@@ -12,6 +13,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -218,8 +220,8 @@ void testReservedAndUnsupportedEncodings() {
     // MULX is a defined V9 instruction (Table 32), but is outside this profile.
     checkUnsupportedOrReserved(encodeFormat3(0x09, 1, 0, true, 2), true,
                                "Valid SPARC V9 instruction is unsupported");
-    // ADDcc is recognized as valid but condition-code arithmetic is not implemented.
-    checkUnsupportedOrReserved(encodeFormat3(0x10, 1, 0, true, 1), true,
+    // ADDC is recognized as valid and remains outside the implemented subset.
+    checkUnsupportedOrReserved(encodeFormat3(0x08, 1, 0, true, 1), true,
                                "Valid SPARC V9 instruction is unsupported");
     // op3=0x19 and format-2 op2=7 are reserved by the V9 opcode maps.
     checkUnsupportedOrReserved(encodeFormat3(0x19, 0, 0, true, 0), false,
@@ -2017,9 +2019,15 @@ void testJmplQualification(const std::string& forwardPath, const std::string& ca
     testJmplSerializationAndDelaySlotException();
 }
 
+#include "sparc64_phase4_tests.inc"
+
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--phase4") {
+        testSPARC64Phase4(argv[2]);
+        return 0;
+    }
     if (argc == 3 && std::string(argv[1]) == "--phase3") {
         testSPARC64Phase3(argv[2]);
         return 0;
