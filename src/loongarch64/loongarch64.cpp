@@ -22,7 +22,7 @@ struct OpcodePattern {
     uint32_t mask;
 };
 
-enum class OperandFormat { RRR, U12, Shift5, Shift6, I20, I12 };
+enum class OperandFormat { RRR, U12, Shift5, Shift6, I20, I12, I16, Shift2 };
 
 struct IntegerOperation {
     uint32_t value;
@@ -33,7 +33,17 @@ struct IntegerOperation {
 };
 
 // GNU opcode values, checked against independently assembled fixtures.
-constexpr std::array<IntegerOperation, 32> kIntegerOperations{{
+constexpr std::array<IntegerOperation, 42> kIntegerOperations{{
+    {0x00120000u, 0xffff8000u, InstructionId::Slt, OperandFormat::RRR, "slt"},
+    {0x00128000u, 0xffff8000u, InstructionId::Sltu, OperandFormat::RRR, "sltu"},
+    {0x02000000u, 0xffc00000u, InstructionId::Slti, OperandFormat::I12, "slti"},
+    {0x02400000u, 0xffc00000u, InstructionId::Sltui, OperandFormat::I12, "sltui"},
+    {0x10000000u, 0xfc000000u, InstructionId::Addu16iD, OperandFormat::I16, "addu16i.d"},
+    {0x00040000u, 0xfffe0000u, InstructionId::AlslW, OperandFormat::Shift2, "alsl.w"},
+    {0x00060000u, 0xfffe0000u, InstructionId::AlslWU, OperandFormat::Shift2, "alsl.wu"},
+    {0x002c0000u, 0xfffe0000u, InstructionId::AlslD, OperandFormat::Shift2, "alsl.d"},
+    {0x00130000u, 0xffff8000u, InstructionId::MaskEqz, OperandFormat::RRR, "maskeqz"},
+    {0x00138000u, 0xffff8000u, InstructionId::MaskNez, OperandFormat::RRR, "masknez"},
     {0x00148000u, 0xffff8000u, InstructionId::And, OperandFormat::RRR, "and"},
     {0x00150000u, 0xffff8000u, InstructionId::Or, OperandFormat::RRR, "or"},
     {0x00158000u, 0xffff8000u, InstructionId::Xor, OperandFormat::RRR, "xor"},
@@ -86,11 +96,7 @@ uint64_t arithmeticRight(uint64_t value, unsigned count, unsigned width) {
 
 // Patterns are sourced from the GNU LoongArch opcode tables. They are used
 // only to classify known neighboring instruction families as unsupported.
-constexpr std::array<OpcodePattern, 21> kKnownRegisterOperations{{
-    {0x00120000u, kRegisterRegisterMask}, // slt
-    {0x00128000u, kRegisterRegisterMask}, // sltu
-    {0x00130000u, kRegisterRegisterMask}, // maskeqz
-    {0x00138000u, kRegisterRegisterMask}, // masknez
+constexpr std::array<OpcodePattern, 17> kKnownRegisterOperations{{
     {0x001c0000u, kRegisterRegisterMask}, // mul.w
     {0x001c8000u, kRegisterRegisterMask}, // mulh.w
     {0x001d0000u, kRegisterRegisterMask}, // mulh.wu
@@ -110,9 +116,7 @@ constexpr std::array<OpcodePattern, 21> kKnownRegisterOperations{{
     {0x00240000u, kRegisterRegisterMask}  // crc.w.b.w
 }};
 
-constexpr std::array<OpcodePattern, 3> kKnownImmediateOperations{{
-    {0x02000000u, kImmediateMask}, // slti
-    {0x02400000u, kImmediateMask}, // sltui
+constexpr std::array<OpcodePattern, 1> kKnownImmediateOperations{{
     {0x04000000u, 0xff000000u}     // csrxchg (recognized family, unsupported here)
 }};
 
@@ -364,6 +368,16 @@ DecodeResult decodeInstruction(uint32_t rawWord) {
         case OperandFormat::I12:
             instruction.immediate = signExtend12(rawWord >> 10);
             instruction.rk = 0;
+            break;
+        case OperandFormat::I16: {
+            const uint32_t immediate = (rawWord >> 10) & 0xffffu;
+            instruction.immediate = static_cast<int64_t>(immediate) -
+                ((immediate & 0x8000u) ? 0x10000 : 0);
+            instruction.rk = 0;
+            break;
+        }
+        case OperandFormat::Shift2:
+            instruction.immediate = ((rawWord >> 15) & 3u) + 1;
             break;
         case OperandFormat::I20: {
             const uint32_t immediate = (rawWord >> 5) & 0xfffffu;
@@ -719,6 +733,31 @@ ia64::ISAExecutionResult ISAPlugin::execute(
     };
 
     switch (currentInstruction_.id) {
+    case InstructionId::Slt: value = signedLessThan(lhs, rhs); writeResult = true; break;
+    case InstructionId::Sltu: value = lhs < rhs; writeResult = true; break;
+    case InstructionId::Slti:
+        value = signedLessThan(lhs, static_cast<uint64_t>(currentInstruction_.immediate));
+        writeResult = true; break;
+    case InstructionId::Sltui:
+        value = lhs < static_cast<uint64_t>(currentInstruction_.immediate);
+        writeResult = true; break;
+    case InstructionId::Addu16iD:
+        value = lhs + (static_cast<uint64_t>(currentInstruction_.immediate) << 16);
+        writeResult = true; break;
+    case InstructionId::AlslW:
+    case InstructionId::AlslWU: {
+        const unsigned count = static_cast<unsigned>(currentInstruction_.immediate);
+        const uint32_t word = (static_cast<uint32_t>(lhs) << count) + static_cast<uint32_t>(rhs);
+        value = currentInstruction_.id == InstructionId::AlslW ? signExtend32(word) : word;
+        writeResult = true; break;
+    }
+    case InstructionId::AlslD:
+        value = (lhs << static_cast<unsigned>(currentInstruction_.immediate)) + rhs;
+        writeResult = true; break;
+    case InstructionId::MaskEqz:
+        value = rhs == 0 ? 0 : lhs; writeResult = true; break;
+    case InstructionId::MaskNez:
+        value = rhs != 0 ? 0 : lhs; writeResult = true; break;
     case InstructionId::And: value = lhs & rhs; writeResult = true; break;
     case InstructionId::Or: value = lhs | rhs; writeResult = true; break;
     case InstructionId::Xor: value = lhs ^ rhs; writeResult = true; break;

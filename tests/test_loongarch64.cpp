@@ -209,13 +209,11 @@ void testFetchAndDecode(const std::vector<uint8_t>& fixture) {
           "decoder sign extends small negative immediate");
 
     const uint32_t sltWord = encodeRRR(0x00120000u, 2, 3, 4);
-    check(loongarch64::decodeInstruction(sltWord).classification ==
-              loongarch64::DecodeClass::RecognizedUnsupported,
-          "known neighboring SLT operation is explicitly unsupported");
+    check(loongarch64::decodeInstruction(sltWord).instruction.id == loongarch64::InstructionId::Slt,
+          "SLT is now supported");
     const uint32_t sltiWord = encodeImmediate(0x02000000u, 1, 2, -1);
-    check(loongarch64::decodeInstruction(sltiWord).classification ==
-              loongarch64::DecodeClass::RecognizedUnsupported,
-          "known neighboring SLTI operation is explicitly unsupported");
+    check(loongarch64::decodeInstruction(sltiWord).instruction.id == loongarch64::InstructionId::Slti,
+          "SLTI is now supported");
     check(loongarch64::decodeInstruction(0xffffffffu).classification ==
               loongarch64::DecodeClass::InvalidOrUnclassified,
           "unclassified encoding is distinguished from recognized operations");
@@ -497,7 +495,7 @@ void testFaultsAndProductionVM(const std::vector<uint8_t>& fixture) {
           "serialization and continuation reproduce the original final state");
 
     ia64::VirtualMachine unsupportedVM(1024 * 1024, 1, "LA64");
-    const uint32_t unsupportedWord = encodeImmediate(0x02000000u, 1, 2, 3); // slti, known but unsupported
+    const uint32_t unsupportedWord = encodeRRR(0x001d8000u, 1, 2, 3); // mul.d remains unsupported
     const std::array<uint8_t, 4> unsupportedBytes{{
         static_cast<uint8_t>(unsupportedWord), static_cast<uint8_t>(unsupportedWord >> 8),
         static_cast<uint8_t>(unsupportedWord >> 16), static_cast<uint8_t>(unsupportedWord >> 24)

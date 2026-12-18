@@ -58,7 +58,8 @@ enum class InstructionId : uint8_t {
     SlliW, SrliW, SraiW, SlliD, SrliD, SraiD,
     RotrW, RotrD, RotriW, RotriD,
     Lu12iW, Lu32iD, Lu52iD,
-    Pcaddi, Pcaddu12i, Pcaddu18i, Pcalau12i
+    Pcaddi, Pcaddu12i, Pcaddu18i, Pcalau12i,
+    Slt, Sltu, Slti, Sltui, Addu16iD, AlslW, AlslWU, AlslD, MaskEqz, MaskNez
 };
 
 enum class DecodeClass : uint8_t {

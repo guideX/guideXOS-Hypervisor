@@ -3,3 +3,8 @@ integer-*.S text eol=lf
 integer-*.ld text eol=lf
 integer-*.gdb text eol=lf
 integer-*.bin binary
+*compare*.sh text eol=lf
+compare-*.S text eol=lf
+compare-*.gdb text eol=lf
+compare-*.py text eol=lf
+compare-*.bin binary
