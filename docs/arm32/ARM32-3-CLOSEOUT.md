@@ -84,4 +84,6 @@ Recommend ARM32-4 for a bounded system-control and vector configuration design. 
 
 ## Git and synchronization
 
-The final engineering report records the ending SHA and live SSH attempt. Cached tracking information alone cannot establish the live remote state.
+The implementation commit is `fab875765f4c9ee1d27307a52654d86aed865ab8` and the reference-observation commit is `2668d85f5f68104bbb7dacdbc0b61e89b77e2545`. A bounded ordinary SSH push and a bounded SSH ls-remote both returned exit 128 with `Permission denied (publickey)`. No live remote ref was verified. At that point the clean local branch was six commits ahead of the cached origin/ARM32 tracking ref. This synchronization record is committed separately.
+
+The remote remains SSH. No authentication configuration, history or remote URL was changed.
