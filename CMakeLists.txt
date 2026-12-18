@@ -520,6 +520,7 @@ endif()
 add_executable(test_amd64
     tests/test_amd64.cpp
     tests/test_amd64_memory.cpp
+    tests/test_amd64_control.cpp
     ${ALL_SOURCES}
     ${HEADERS}
 )
@@ -580,6 +581,30 @@ if(AMD64_NASM_EXECUTABLE)
         add_custom_target(amd64_phase2_fixture DEPENDS ${PHASE2_BIN} ${PHASE2_NATIVE} ${PHASE2_WRAPPER})
         add_dependencies(test_amd64 amd64_phase2_fixture)
         target_sources(test_amd64 PRIVATE ${PHASE2_NATIVE} ${PHASE2_WRAPPER})
+        set(PHASE3_OBJECTS)
+        set(PHASE3_OUTPUTS)
+        foreach(workload array nested recursive alias)
+            set(source ${CMAKE_SOURCE_DIR}/tests/fixtures/amd64_phase3_${workload}.asm)
+            set(binary ${AMD64_FIXTURE_DIR}/phase3_${workload}.bin)
+            set(object ${AMD64_FIXTURE_DIR}/phase3_${workload}.obj)
+            add_custom_command(OUTPUT ${binary} ${object}
+                COMMAND ${AMD64_NASM_EXECUTABLE} -f bin -o ${binary} ${source}
+                COMMAND ${AMD64_NASM_EXECUTABLE} -f win64 -DAMD64_NATIVE=1 -o ${object} ${source}
+                DEPENDS ${source} VERBATIM)
+            list(APPEND PHASE3_OBJECTS ${object})
+            list(APPEND PHASE3_OUTPUTS ${binary} ${object})
+        endforeach()
+        set(PHASE3_WRAPPER ${AMD64_FIXTURE_DIR}/phase3_wrapper.obj)
+        add_custom_command(OUTPUT ${PHASE3_WRAPPER}
+            COMMAND ${AMD64_NASM_EXECUTABLE} -f win64 -o ${PHASE3_WRAPPER}
+                ${CMAKE_SOURCE_DIR}/tests/fixtures/amd64_phase3_wrapper.asm
+            DEPENDS tests/fixtures/amd64_phase3_wrapper.asm VERBATIM)
+        add_custom_target(amd64_phase3_fixture DEPENDS ${PHASE3_OUTPUTS} ${PHASE3_WRAPPER})
+        add_dependencies(test_amd64 amd64_phase3_fixture)
+        target_sources(test_amd64 PRIVATE ${PHASE3_OBJECTS} ${PHASE3_WRAPPER})
+        target_compile_definitions(test_amd64 PRIVATE GUIDE_XOS_AMD64_PHASE3_NATIVE=1
+            GUIDE_XOS_AMD64_PHASE3_DIR="${AMD64_FIXTURE_DIR}"
+            GUIDE_XOS_AMD64_PHASE3_CHECKED="${CMAKE_SOURCE_DIR}/tests/fixtures")
         target_compile_definitions(test_amd64 PRIVATE GUIDE_XOS_AMD64_PHASE2_NATIVE=1
             GUIDE_XOS_AMD64_PHASE2_BIN="${PHASE2_BIN}"
             GUIDE_XOS_AMD64_PHASE2_CHECKED="${CMAKE_SOURCE_DIR}/tests/fixtures/amd64_phase2_fixture.bin")

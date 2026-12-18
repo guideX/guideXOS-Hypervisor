@@ -1,0 +1,101 @@
+
+array
+0000  48 89 fe                                        mov rsi,rdi
+0003  b9 64 00 00 00                                  mov ecx,0x64
+0008  31 c0                                           xor eax,eax
+000a  31 db                                           xor ebx,ebx
+000c  41 b8 08 00 00 00                               mov r8d,0x8
+0012  41 b9 01 00 00 00                               mov r9d,0x1
+0018  48 03 06                                        add rax,QWORD PTR [rsi]
+001b  4c 01 c6                                        add rsi,r8
+001e  4c 29 c9                                        sub rcx,r9
+0021  48 39 d9                                        cmp rcx,rbx
+0024  75 f2                                           jne 0x18
+0026  48 89 87 20 03 00 00                            mov QWORD PTR [rdi+0x320],rax
+002d  48 39 d9                                        cmp rcx,rbx
+0030  c3                                              ret
+
+nested
+0000  b8 07 00 00 00                                  mov eax,0x7
+0005  e8 0f 00 00 00                                  call 0x19
+000a  ba 2a 00 00 00                                  mov edx,0x2a
+000f  48 39 d0                                        cmp rax,rdx
+0012  75 02                                           jne 0x16
+0014  eb 02                                           jmp 0x18
+0016  31 c0                                           xor eax,eax
+0018  c3                                              ret
+0019  55                                              push rbp
+001a  48 89 e5                                        mov rbp,rsp
+001d  53                                              push rbx
+001e  ba 10 00 00 00                                  mov edx,0x10
+0023  48 29 d4                                        sub rsp,rdx
+0026  48 89 04 24                                     mov QWORD PTR [rsp],rax
+002a  bb 23 00 00 00                                  mov ebx,0x23
+002f  4c 8d 15 15 00 00 00                            lea r10,[rip+0x15]        # 0x4b
+0036  41 ff d2                                        call r10
+0039  48 8b 04 24                                     mov rax,QWORD PTR [rsp]
+003d  48 89 07                                        mov QWORD PTR [rdi],rax
+0040  ba 10 00 00 00                                  mov edx,0x10
+0045  48 01 d4                                        add rsp,rdx
+0048  5b                                              pop rbx
+0049  5d                                              pop rbp
+004a  c3                                              ret
+004b  41 54                                           push r12
+004d  4c 8b 64 24 10                                  mov r12,QWORD PTR [rsp+0x10]
+0052  49 01 dc                                        add r12,rbx
+0055  4c 89 64 24 10                                  mov QWORD PTR [rsp+0x10],r12
+005a  41 5c                                           pop r12
+005c  c3                                              ret
+
+recursive
+0000  b9 0a 00 00 00                                  mov ecx,0xa
+0005  31 db                                           xor ebx,ebx
+0007  e8 12 00 00 00                                  call 0x1e
+000c  48 89 07                                        mov QWORD PTR [rdi],rax
+000f  ba 37 00 00 00                                  mov edx,0x37
+0014  48 39 d0                                        cmp rax,rdx
+0017  75 02                                           jne 0x1b
+0019  eb 02                                           jmp 0x1d
+001b  31 c0                                           xor eax,eax
+001d  c3                                              ret
+001e  48 39 d9                                        cmp rcx,rbx
+0021  74 13                                           je 0x36
+0023  51                                              push rcx
+0024  ba 01 00 00 00                                  mov edx,0x1
+0029  48 29 d1                                        sub rcx,rdx
+002c  e8 ed ff ff ff                                  call 0x1e
+0031  59                                              pop rcx
+0032  48 01 c8                                        add rax,rcx
+0035  c3                                              ret
+0036  31 c0                                           xor eax,eax
+0038  c3                                              ret
+
+alias
+0000  48 89 e0                                        mov rax,rsp
+0003  54                                              push rsp
+0004  5a                                              pop rdx
+0005  48 39 d0                                        cmp rax,rdx
+0008  75 30                                           jne 0x3a
+000a  54                                              push rsp
+000b  5c                                              pop rsp
+000c  48 39 c4                                        cmp rsp,rax
+000f  75 29                                           jne 0x3a
+0011  53                                              push rbx
+0012  56                                              push rsi
+0013  ff 34 24                                        push QWORD PTR [rsp]
+0016  8f 44 24 08                                     pop QWORD PTR [rsp+0x8]
+001a  5a                                              pop rdx
+001b  59                                              pop rcx
+001c  48 89 17                                        mov QWORD PTR [rdi],rdx
+001f  48 89 4f 08                                     mov QWORD PTR [rdi+0x8],rcx
+0023  48 8d 05 13 00 00 00                            lea rax,[rip+0x13]        # 0x3d
+002a  50                                              push rax
+002b  ff 14 24                                        call QWORD PTR [rsp]
+002e  58                                              pop rax
+002f  48 39 f2                                        cmp rdx,rsi
+0032  75 06                                           jne 0x3a
+0034  b8 01 00 00 00                                  mov eax,0x1
+0039  c3                                              ret
+003a  31 c0                                           xor eax,eax
+003c  c3                                              ret
+003d  c3                                              ret

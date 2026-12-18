@@ -1,0 +1,112 @@
+0000  50                                              push rax
+0001  58                                              pop rax
+0002  ff e0                                           jmp rax
+0004  ff d0                                           call rax
+0006  51                                              push rcx
+0007  59                                              pop rcx
+0008  ff e1                                           jmp rcx
+000a  ff d1                                           call rcx
+000c  52                                              push rdx
+000d  5a                                              pop rdx
+000e  ff e2                                           jmp rdx
+0010  ff d2                                           call rdx
+0012  53                                              push rbx
+0013  5b                                              pop rbx
+0014  ff e3                                           jmp rbx
+0016  ff d3                                           call rbx
+0018  54                                              push rsp
+0019  5c                                              pop rsp
+001a  ff e4                                           jmp rsp
+001c  ff d4                                           call rsp
+001e  55                                              push rbp
+001f  5d                                              pop rbp
+0020  ff e5                                           jmp rbp
+0022  ff d5                                           call rbp
+0024  56                                              push rsi
+0025  5e                                              pop rsi
+0026  ff e6                                           jmp rsi
+0028  ff d6                                           call rsi
+002a  57                                              push rdi
+002b  5f                                              pop rdi
+002c  ff e7                                           jmp rdi
+002e  ff d7                                           call rdi
+0030  41 50                                           push r8
+0032  41 58                                           pop r8
+0034  41 ff e0                                        jmp r8
+0037  41 ff d0                                        call r8
+003a  41 51                                           push r9
+003c  41 59                                           pop r9
+003e  41 ff e1                                        jmp r9
+0041  41 ff d1                                        call r9
+0044  41 52                                           push r10
+0046  41 5a                                           pop r10
+0048  41 ff e2                                        jmp r10
+004b  41 ff d2                                        call r10
+004e  41 53                                           push r11
+0050  41 5b                                           pop r11
+0052  41 ff e3                                        jmp r11
+0055  41 ff d3                                        call r11
+0058  41 54                                           push r12
+005a  41 5c                                           pop r12
+005c  41 ff e4                                        jmp r12
+005f  41 ff d4                                        call r12
+0062  41 55                                           push r13
+0064  41 5d                                           pop r13
+0066  41 ff e5                                        jmp r13
+0069  41 ff d5                                        call r13
+006c  41 56                                           push r14
+006e  41 5e                                           pop r14
+0070  41 ff e6                                        jmp r14
+0073  41 ff d6                                        call r14
+0076  41 57                                           push r15
+0078  41 5f                                           pop r15
+007a  41 ff e7                                        jmp r15
+007d  41 ff d7                                        call r15
+0080  6a 80                                           push 0xffffffffffffff80
+0082  6a 7f                                           push 0x7f
+0084  68 00 00 00 80                                  push 0xffffffff80000000
+0089  68 ff ff ff 7f                                  push 0x7fffffff
+008e  ff 34 24                                        push QWORD PTR [rsp]
+0091  8f 44 24 08                                     pop QWORD PTR [rsp+0x8]
+0095  43 ff 74 8c 80                                  push QWORD PTR [r12+r9*4-0x80]
+009a  8f 05 60 ff ff ff                               pop QWORD PTR [rip+0xffffffffffffff60]        # 0x0
+00a0  ff a4 cb 80 00 00 00                            jmp QWORD PTR [rbx+rcx*8+0x80]
+00a7  ff 15 53 ff ff ff                               call QWORD PTR [rip+0xffffffffffffff53]        # 0x0
+00ad  eb fe                                           jmp 0xad
+00af  e9 4c ff ff ff                                  jmp 0x0
+00b4  e8 47 ff ff ff                                  call 0x0
+00b9  70 fe                                           jo 0xb9
+00bb  0f 80 3f ff ff ff                               jo 0x0
+00c1  71 fe                                           jno 0xc1
+00c3  0f 81 37 ff ff ff                               jno 0x0
+00c9  72 fe                                           jb 0xc9
+00cb  0f 82 2f ff ff ff                               jb 0x0
+00d1  73 fe                                           jae 0xd1
+00d3  0f 83 27 ff ff ff                               jae 0x0
+00d9  74 fe                                           je 0xd9
+00db  0f 84 1f ff ff ff                               je 0x0
+00e1  75 fe                                           jne 0xe1
+00e3  0f 85 17 ff ff ff                               jne 0x0
+00e9  76 fe                                           jbe 0xe9
+00eb  0f 86 0f ff ff ff                               jbe 0x0
+00f1  77 fe                                           ja 0xf1
+00f3  0f 87 07 ff ff ff                               ja 0x0
+00f9  78 fe                                           js 0xf9
+00fb  0f 88 ff fe ff ff                               js 0x0
+0101  79 fe                                           jns 0x101
+0103  0f 89 f7 fe ff ff                               jns 0x0
+0109  7a fe                                           jp 0x109
+010b  0f 8a ef fe ff ff                               jp 0x0
+0111  7b fe                                           jnp 0x111
+0113  0f 8b e7 fe ff ff                               jnp 0x0
+0119  7c fe                                           jl 0x119
+011b  0f 8c df fe ff ff                               jl 0x0
+0121  7d fe                                           jge 0x121
+0123  0f 8d d7 fe ff ff                               jge 0x0
+0129  7e fe                                           jle 0x129
+012b  0f 8e cf fe ff ff                               jle 0x0
+0131  7f fe                                           jg 0x131
+0133  0f 8f c7 fe ff ff                               jg 0x0
+0139  c3                                              ret
+013a  c2 00 00                                        ret 0x0
+013d  c2 ff ff                                        ret 0xffff

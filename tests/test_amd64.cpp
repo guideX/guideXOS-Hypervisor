@@ -138,8 +138,8 @@ void testBoundedFetchAndDecode() {
                 "memory ModR/M form must decode as a memory operand");
     }
     {
-        const std::vector<uint8_t> memoryBytes = {0x0F};
-        ia64::Memory memory(1, false);
+        const std::vector<uint8_t> memoryBytes = {0x0F, 0x05}; // SYSCALL remains unsupported.
+        ia64::Memory memory(memoryBytes.size(), false);
         memory.loadBuffer(0, memoryBytes);
         ia64::AMD64ISAPlugin cpu;
         const auto decoded = cpu.decode(memory);
@@ -481,6 +481,8 @@ void testIndependentNativeReference() {
 
 } // namespace
 
+void runAMD64ControlTests();
+
 int main() {
     const std::array<std::pair<const char*, void (*)()>, 7> tests = {{
         {"architectural state and aliases", testStateAliasingAndFlags},
@@ -516,6 +518,13 @@ int main() {
         std::cout << "[PASS] AMD64-2 memory qualification\n";
     } catch (const std::exception& error) {
         std::cerr << "[FAIL] AMD64-2 memory qualification: " << error.what() << '\n';
+        return 1;
+    }
+    try {
+        runAMD64ControlTests();
+        std::cout << "[PASS] AMD64-3 control qualification\n";
+    } catch (const std::exception& error) {
+        std::cerr << "[FAIL] AMD64-3 control qualification: " << error.what() << '\n';
         return 1;
     }
     return 0;

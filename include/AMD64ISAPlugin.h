@@ -69,10 +69,11 @@ struct AMD64Operand {
 };
 
 struct AMD64DecodedInstruction {
-    enum class Operation : uint8_t { NOP, MOV, ADD, SUB, XOR, CMP, LEA };
+    enum class Operation : uint8_t { NOP, MOV, ADD, SUB, XOR, CMP, LEA, PUSH, POP, JMP, JCC, CALL, RET };
     Operation operation = Operation::NOP;
     uint8_t length = 0;
     uint8_t width = 0;
+    uint8_t condition = 0;
     AMD64Operand destination;
     AMD64Operand source;
     std::string disassembly;
@@ -86,7 +87,7 @@ public:
     AMD64ISAPlugin() = default;
 
     std::string getName() const override { return "AMD64"; }
-    std::string getVersion() const override { return "AMD64-2"; }
+    std::string getVersion() const override { return "AMD64-3"; }
     void reset() override;
     ISADecodeResult decode(IMemory& memory) override;
     size_t getInstructionLength(IMemory& memory, uint64_t address) override;

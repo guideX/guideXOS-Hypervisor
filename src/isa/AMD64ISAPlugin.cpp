@@ -120,6 +120,39 @@ void validateLinearRange(uint64_t address, size_t size) {
         throw std::out_of_range("noncanonical or overflowing AMD64 linear address range");
 }
 
+bool conditionHolds(uint8_t condition, uint64_t flags) {
+    const bool cf = (flags & (1ULL << 0)) != 0;
+    const bool pf = (flags & (1ULL << 2)) != 0;
+    const bool zf = (flags & (1ULL << 6)) != 0;
+    const bool sf = (flags & (1ULL << 7)) != 0;
+    const bool of = (flags & (1ULL << 11)) != 0;
+    bool value = false;
+    switch (condition >> 1) {
+        case 0: value = of; break;
+        case 1: value = cf; break;
+        case 2: value = zf; break;
+        case 3: value = cf || zf; break;
+        case 4: value = sf; break;
+        case 5: value = pf; break;
+        case 6: value = sf != of; break;
+        case 7: value = zf || (sf != of); break;
+        default: throw std::logic_error("invalid AMD64 condition");
+    }
+    return (condition & 1U) ? !value : value;
+}
+
+void validateTarget(uint64_t target) {
+    if (!canonical48(target)) throw std::out_of_range("noncanonical AMD64 control-transfer target");
+}
+
+AMD64Operand stackTop() {
+    AMD64Operand operand;
+    operand.kind = AMD64Operand::Kind::Memory;
+    operand.width = 64;
+    operand.memory.base = 4;
+    return operand;
+}
+
 uint64_t readOperand(const AMD64Operand& operand, const AMD64State& state,
                      IMemory& memory, uint64_t nextRip) {
     if (operand.kind == AMD64Operand::Kind::Immediate) return operand.immediate;
@@ -349,7 +382,7 @@ std::string AMD64ISAPlugin::dumpState() const {
 }
 
 bool AMD64ISAPlugin::hasFeature(const std::string& feature) const {
-    return feature == "amd64-64bit-register-state" ||
+    return feature == "amd64-3-control-flow-stack" || feature == "amd64-64bit-register-state" ||
            feature == "amd64-1-integer-subset" || feature == "amd64-2-memory-operands";
 }
 
@@ -438,6 +471,142 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
         break;
     }
 
+    std::string rmError;
+    const auto decodeRm = [&](uint8_t modrm, unsigned width, AMD64Operand& rm) -> bool {
+        const unsigned mod = modrm >> 6;
+        const unsigned rmField = modrm & 7U;
+        const unsigned rmCode = rmField + ((rexPresent && (rex & 1U)) ? 8U : 0U);
+        if (mod == 3) {
+            const bool high = width == 8 && !rexPresent && rmField >= 4;
+            rm = regOperand(high ? rmCode - 4 : rmCode, width, high);
+        } else {
+            rm.kind = AMD64Operand::Kind::Memory;
+            rm.width = static_cast<uint8_t>(width);
+            auto& m = rm.memory;
+            bool disp32 = mod == 2;
+            if (rmField == 4) {
+                uint8_t sib = 0;
+                if (!readByte(sib)) { rmError = "truncated SIB byte or instruction fetch failed"; return false; }
+                m.scale = static_cast<uint8_t>(1U << (sib >> 6));
+                const unsigned index = (sib >> 3) & 7U;
+                const unsigned base = sib & 7U;
+                if (index != 4 || (rexPresent && (rex & 2U)))
+                    m.index = static_cast<uint8_t>(index + ((rexPresent && (rex & 2U)) ? 8U : 0U));
+                if (mod == 0 && base == 5) disp32 = true;
+                else m.base = static_cast<uint8_t>(base + ((rexPresent && (rex & 1U)) ? 8U : 0U));
+            } else if (mod == 0 && rmField == 5) {
+                m.ripRelative = true;
+                disp32 = true;
+            } else {
+                m.base = static_cast<uint8_t>(rmCode);
+            }
+            if (mod == 1 || disp32) {
+                uint64_t raw = 0;
+                const unsigned bits = mod == 1 ? 8U : 32U;
+                if (!readImmediate(bits / 8, raw)) { rmError = "truncated displacement or instruction fetch failed"; return false; }
+                m.displacement = (raw & (1ULL << (bits - 1)))
+                    ? static_cast<int64_t>(raw) - static_cast<int64_t>(1ULL << bits)
+                    : static_cast<int64_t>(raw);
+            }
+        }
+
+        return true;
+    };
+
+    // Stack and near control transfers use the 64-bit default operand size.
+    // The 66 form is deliberately outside this profile, including when REX.W is present.
+    const bool shortJcc = opcode >= 0x70 && opcode <= 0x7F;
+    const bool registerPushPop = opcode >= 0x50 && opcode <= 0x5F;
+    const bool stackOrTransfer = registerPushPop || opcode == 0x68 || opcode == 0x6A ||
+        opcode == 0x8F || opcode == 0xFF || opcode == 0xE8 || opcode == 0xE9 ||
+        opcode == 0xEB || opcode == 0x0F || shortJcc || opcode == 0xC2 || opcode == 0xC3;
+    if (stackOrTransfer) {
+        if (operandOverride) return fail("16-bit or operand-size-prefixed stack/control form is unsupported");
+        using Op = AMD64DecodedInstruction::Operation;
+        const auto finish = [&](const std::string& text) {
+            instruction.width = 64;
+            instruction.disassembly = text;
+            decoded_ = instruction;
+            result.valid = true;
+            result.instructionLength = instruction.length;
+            result.disassembly = instruction.disassembly;
+            result.internalData = &*decoded_;
+            return result;
+        };
+        const auto signedImmediate = [&](unsigned bits, uint64_t& value) {
+            if (!readImmediate(bits / 8, value)) return false;
+            if (value & (1ULL << (bits - 1))) value |= ~0ULL << bits;
+            return true;
+        };
+        static constexpr const char* conditions[] = {
+            "jo", "jno", "jb", "jae", "je", "jne", "jbe", "ja",
+            "js", "jns", "jp", "jnp", "jl", "jge", "jle", "jg"};
+        if (registerPushPop) {
+            const bool pop = opcode >= 0x58;
+            const unsigned reg = (opcode & 7U) + ((rexPresent && (rex & 1U)) ? 8U : 0U);
+            instruction.operation = pop ? Op::POP : Op::PUSH;
+            AMD64Operand operand = regOperand(reg, 64);
+            if (pop) instruction.destination = operand;
+            else instruction.source = operand;
+            return finish(std::string(pop ? "pop " : "push ") + operandName(operand));
+        }
+        if (opcode == 0x68 || opcode == 0x6A) {
+            uint64_t value = 0;
+            if (!signedImmediate(opcode == 0x68 ? 32 : 8, value))
+                return fail("truncated PUSH immediate or instruction fetch failed");
+            instruction.operation = Op::PUSH;
+            instruction.source = immediateOperand(value, 64);
+            return finish("push " + operandName(instruction.source));
+        }
+        if (opcode == 0x8F || opcode == 0xFF) {
+            uint8_t modrm = 0;
+            if (!readByte(modrm)) return fail("truncated ModR/M byte or instruction fetch failed");
+            const unsigned group = (modrm >> 3) & 7U;
+            if ((opcode == 0x8F && group != 0) ||
+                (opcode == 0xFF && group != 2 && group != 4 && group != 6))
+                return fail("unsupported stack/control opcode extension");
+            AMD64Operand operand;
+            if (!decodeRm(modrm, 64, operand)) return fail(rmError);
+            if (opcode == 0x8F) {
+                instruction.operation = Op::POP;
+                instruction.destination = operand;
+                return finish("pop " + operandName(operand));
+            }
+            instruction.operation = group == 2 ? Op::CALL : group == 4 ? Op::JMP : Op::PUSH;
+            instruction.source = operand;
+            return finish(std::string(group == 2 ? "call " : group == 4 ? "jmp " : "push ") +
+                          operandName(operand));
+        }
+        if (opcode == 0xC2 || opcode == 0xC3) {
+            uint64_t adjustment = 0;
+            if (opcode == 0xC2 && !readImmediate(2, adjustment))
+                return fail("truncated RET immediate or instruction fetch failed");
+            instruction.operation = Op::RET;
+            instruction.source = immediateOperand(adjustment, 16);
+            return finish(opcode == 0xC2 ? "ret " + operandName(instruction.source) : "ret");
+        }
+        bool conditional = shortJcc;
+        if (opcode == 0x0F) {
+            uint8_t second = 0;
+            if (!readByte(second)) return fail("truncated two-byte opcode or instruction fetch failed");
+            if (second < 0x80 || second > 0x8F) return fail("unsupported opcode in two-byte map");
+            conditional = true;
+            instruction.condition = second & 15U;
+        } else if (shortJcc) {
+            instruction.condition = opcode & 15U;
+        }
+        const unsigned bits = (shortJcc || opcode == 0xEB) ? 8 : 32;
+        uint64_t displacement = 0;
+        if (!signedImmediate(bits, displacement))
+            return fail("truncated relative displacement or instruction fetch failed");
+        const uint64_t target = address + instruction.length + displacement;
+        instruction.operation = conditional ? Op::JCC : opcode == 0xE8 ? Op::CALL : Op::JMP;
+        instruction.source = immediateOperand(target, 64);
+        const std::string mnemonic = conditional ? conditions[instruction.condition] :
+                                     opcode == 0xE8 ? "call" : "jmp";
+        return finish(mnemonic + " " + operandName(instruction.source));
+    }
+
     if (opcode == 0x90) {
         if (instruction.length != 1) return fail("only canonical one-byte NOP 90 is supported");
         instruction.operation = AMD64DecodedInstruction::Operation::NOP;
@@ -490,7 +659,6 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
     if (!readByte(modrm)) return fail("truncated ModR/M byte or instruction fetch failed");
     const unsigned mod = modrm >> 6;
     const unsigned regField = (modrm >> 3) & 7U;
-    const unsigned rmField = modrm & 7U;
     if (lea && mod == 3) return fail("LEA requires a memory addressing operand");
     if (immediateStore && regField != 0) return fail("unsupported MOV immediate opcode extension");
     const unsigned width = (byteMove || opcode == 0xC6) ? 8U :
@@ -498,43 +666,10 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
     if ((arithmetic || lea) && width == 16)
         return fail("16-bit arithmetic and LEA are outside the supported subset");
     const unsigned regCode = regField + ((rexPresent && (rex & 4U)) ? 8U : 0U);
-    const unsigned rmCode = rmField + ((rexPresent && (rex & 1U)) ? 8U : 0U);
     const bool regHigh = width == 8 && !rexPresent && regField >= 4;
     AMD64Operand reg = regOperand(regHigh ? regCode - 4 : regCode, width, regHigh);
     AMD64Operand rm;
-    if (mod == 3) {
-        const bool high = width == 8 && !rexPresent && rmField >= 4;
-        rm = regOperand(high ? rmCode - 4 : rmCode, width, high);
-    } else {
-        rm.kind = AMD64Operand::Kind::Memory;
-        rm.width = static_cast<uint8_t>(width);
-        auto& m = rm.memory;
-        bool disp32 = mod == 2;
-        if (rmField == 4) {
-            uint8_t sib = 0;
-            if (!readByte(sib)) return fail("truncated SIB byte or instruction fetch failed");
-            m.scale = static_cast<uint8_t>(1U << (sib >> 6));
-            const unsigned index = (sib >> 3) & 7U;
-            const unsigned base = sib & 7U;
-            if (index != 4 || (rexPresent && (rex & 2U)))
-                m.index = static_cast<uint8_t>(index + ((rexPresent && (rex & 2U)) ? 8U : 0U));
-            if (mod == 0 && base == 5) disp32 = true;
-            else m.base = static_cast<uint8_t>(base + ((rexPresent && (rex & 1U)) ? 8U : 0U));
-        } else if (mod == 0 && rmField == 5) {
-            m.ripRelative = true;
-            disp32 = true;
-        } else {
-            m.base = static_cast<uint8_t>(rmCode);
-        }
-        if (mod == 1 || disp32) {
-            uint64_t raw = 0;
-            const unsigned bits = mod == 1 ? 8U : 32U;
-            if (!readImmediate(bits / 8, raw)) return fail("truncated displacement or instruction fetch failed");
-            m.displacement = (raw & (1ULL << (bits - 1)))
-                ? static_cast<int64_t>(raw) - static_cast<int64_t>(1ULL << bits)
-                : static_cast<int64_t>(raw);
-        }
-    }
+    if (!decodeRm(modrm, width, rm)) return fail(rmError);
 
     const char* mnemonic = "";
     if (immediateStore) {
@@ -596,8 +731,52 @@ ISAExecutionResult AMD64ISAPlugin::execute(IMemory& memory,
     const AMD64DecodedInstruction& instruction = *decoded_;
     const uint64_t oldRIP = state_.getRIP();
     const uint64_t nextRip = oldRIP + instruction.length;
+    uint64_t finalRip = nextRip;
+    bool controlOperation = false;
+    std::string branchDetail;
+    const uint64_t oldRsp = state_.getRegister(4);
     try {
-        if (instruction.operation == AMD64DecodedInstruction::Operation::LEA) {
+        using Op = AMD64DecodedInstruction::Operation;
+        if (instruction.operation == Op::PUSH || instruction.operation == Op::POP ||
+            instruction.operation == Op::JMP || instruction.operation == Op::JCC ||
+            instruction.operation == Op::CALL || instruction.operation == Op::RET) {
+            // Stage register changes until every ordinary-RAM access has succeeded.
+            AMD64State staged = state_;
+            const AMD64Operand stack = stackTop();
+            const uint64_t rsp = state_.getRegister(4);
+            if (instruction.operation == Op::PUSH) {
+                const uint64_t value = readOperand(instruction.source, state_, memory, nextRip);
+                staged.setRegister(4, rsp - 8);
+                writeOperand(stack, staged, memory, nextRip, value);
+            } else if (instruction.operation == Op::POP) {
+                const uint64_t value = readOperand(stack, state_, memory, nextRip);
+                staged.setRegister(4, rsp + 8);
+                // A memory destination based on RSP uses the incremented pointer.
+                // POP RSP overwrites that increment with the popped value.
+                writeOperand(instruction.destination, staged, memory, nextRip, value);
+            } else if (instruction.operation == Op::RET) {
+                const uint64_t target = readOperand(stack, state_, memory, nextRip);
+                validateTarget(target);
+                staged.setRegister(4, rsp + 8 + instruction.source.immediate);
+                finalRip = target;
+            } else {
+                const bool taken = instruction.operation != Op::JCC ||
+                    conditionHolds(instruction.condition, state_.getRFLAGS());
+                branchDetail = taken ? " taken" : " untaken";
+                if (taken) {
+                    // Indirect operands, including RSP-based addresses, use entry state.
+                    const uint64_t target = readOperand(instruction.source, state_, memory, nextRip);
+                    validateTarget(target);
+                    if (instruction.operation == Op::CALL) {
+                        staged.setRegister(4, rsp - 8);
+                        writeOperand(stack, staged, memory, nextRip, nextRip);
+                    }
+                    finalRip = target;
+                }
+            }
+            state_ = staged;
+            controlOperation = true;
+        } else if (instruction.operation == AMD64DecodedInstruction::Operation::LEA) {
             const uint64_t value = effectiveAddress(instruction.source.memory, state_, nextRip);
             writeOperand(instruction.destination, state_, memory, nextRip, value);
         } else if (instruction.operation == AMD64DecodedInstruction::Operation::MOV) {
@@ -621,12 +800,19 @@ ISAExecutionResult AMD64ISAPlugin::execute(IMemory& memory,
             updateArithmeticFlags(state_, instruction.operation, instruction.width, lhs, rhs, result);
         }
     } catch (const std::exception& error) {
-        lastDiagnostic_ = "internal stop at " + formatImmediate(oldRIP) +
-            ": memory access failed: " + error.what() + " (no architectural exception delivery performed)";
+        lastDiagnostic_ = "internal stop at " + formatImmediate(oldRIP)
+            + ": " + instruction.disassembly + " length=" + std::to_string(instruction.length)
+            + " rsp=" + formatImmediate(oldRsp) + " not retired; execution or memory access failed: "
+            + std::string(error.what()) + " (no architectural exception delivery performed)";
         return ISAExecutionResult::EXCEPTION;
     }
-    state_.setRIP(nextRip);
+    state_.setRIP(finalRip);
     lastDiagnostic_ = "executed at " + formatImmediate(oldRIP) + ": " + instruction.disassembly;
+    if (controlOperation) {
+        lastDiagnostic_ += " length=" + std::to_string(instruction.length) + branchDetail +
+            " next=" + formatImmediate(finalRip) + " rsp=" + formatImmediate(oldRsp) +
+            "->" + formatImmediate(state_.getRegister(4)) + " retired";
+    }
     return ISAExecutionResult::CONTINUE;
 }
 
