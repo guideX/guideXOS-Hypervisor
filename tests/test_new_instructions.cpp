@@ -1112,6 +1112,27 @@ void test_latest_boot_log_blockers() {
     assert_true("release fetchadd result should not be NaT",
                 !fetchaddRelCpu.GetGRNaT(14));
 
+    // Debian down_read+0x20 uses M17 fetchadd8.acq r14=[r32],1.
+    const auto fetchadd8 = decoder.DecodeSlot(0x84ca006380ULL, UnitType::M_UNIT,
+                                             0x04827db0);
+    const auto fetchadd8Rel = decoder.DecodeSlot(0x85ca006380ULL, UnitType::M_UNIT,
+                                                0x04827db0);
+    assert_true("Linux fetchadd8.acq decodes", fetchadd8.GetType() == InstructionType::FETCHADD8_ACQ);
+    assert_true("fetchadd8.rel decodes", fetchadd8Rel.GetType() == InstructionType::FETCHADD8_REL);
+    assert_string("Linux fetchadd8 disassembly", "fetchadd8.acq r14 = [r32], 1",
+                  fetchadd8.GetDisassembly());
+    kernelMemory.write<uint64_t>(fetchaddPhysicalAddress, UINT64_MAX);
+    CPUState fetchadd8Cpu;
+    fetchadd8Cpu.SetPSR(1ULL << 17);
+    installAuthenticKernelImageDtr(fetchadd8Cpu);
+    fetchadd8Cpu.SetGR(32, fetchaddVirtualAddress);
+    fetchadd8.Execute(fetchadd8Cpu, kernelMemory);
+    assert_equal("fetchadd8 returns full old value", UINT64_MAX, fetchadd8Cpu.GetGR(14));
+    assert_equal("fetchadd8 wraps at 64 bits", 0, kernelMemory.read<uint64_t>(fetchaddPhysicalAddress));
+    fetchadd8Rel.Execute(fetchadd8Cpu, kernelMemory);
+    assert_equal("fetchadd8 release updates 64 bits", 1, kernelMemory.read<uint64_t>(fetchaddPhysicalAddress));
+    assert_true("fetchadd8 result is not NaT", !fetchadd8Cpu.GetGRNaT(14));
+
     // Exact Linux instruction at physical IP 0x043e8b56.  Retained Binutils
     // 2.19.1 identifies raw 0xae120fc4c0 as dep r19=0,r32,0,3.  The CPOS6b
     // field is encoded as 63-position and IMM1 is in bit 36.
@@ -3928,6 +3949,25 @@ void test_shift_operations() {
     shr.SetOperands(4, 1, 2);
     shr.Execute(cpu, memory);
     assert_equal("SHR", 0x01234567ULL, cpu.GetGR(4));
+
+    // Debian strlen at 0xa0000001003e8b81 shifts by 64 for an
+    // eight-byte-aligned pointer. Intel SDM vol. 3, SHR specifies zero
+    // for an unsigned register count above 63.
+    InstructionDecoder decoder;
+    InstructionEx authenticShr = decoder.DecodeSlot(
+        0xF201414500ULL, UnitType::I_UNIT, 0xA0000001003E8B81ULL);
+    assert_true("Authentic SHR.U decodes", authenticShr.GetType() == InstructionType::SHR);
+    cpu.SetGR(20, ~0ULL);
+    cpu.SetGR(10, 64);
+    authenticShr.Execute(cpu, memory);
+    assert_equal("SHR.U by 64 clears aligned strlen mask", 0, cpu.GetGR(20));
+    cpu.SetGR(20, 0x8000000000000000ULL);
+    cpu.SetGR(10, 63);
+    cpu.SetGRNaT(10, true);
+    authenticShr.Execute(cpu, memory);
+    assert_equal("SHR.U by 63", 1, cpu.GetGR(20));
+    assert_true("SHR.U propagates count NaT", cpu.GetGRNaT(20));
+    cpu.SetGRNaT(10, false);
     
     // Test SHRA (arithmetic)
     cpu.SetGR(5, 0x8000000000000000ULL);  // Negative number
@@ -3936,6 +3976,9 @@ void test_shift_operations() {
     shra.SetOperands(7, 5, 6);
     shra.Execute(cpu, memory);
     assert_equal("SHRA", 0xF800000000000000ULL, cpu.GetGR(7));
+    cpu.SetGR(6, 64);
+    shra.Execute(cpu, memory);
+    assert_equal("SHRA by 64 sign extends", ~0ULL, cpu.GetGR(7));
     
     // Test SHLADD
     cpu.SetGR(8, 10);

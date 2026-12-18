@@ -295,7 +295,9 @@ enum class InstructionType {
 
     // The X-unit performance hint is architecturally distinct from nop.x,
     // even though this emulator models its execution as a no-op.
-    X_HINT
+    X_HINT,
+    FETCHADD8_ACQ,
+    FETCHADD8_REL
 };
 
 enum class CompareCompleter : uint8_t {

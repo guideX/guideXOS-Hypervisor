@@ -1823,16 +1823,27 @@ void InstructionEx::Execute(CPUState& cpu, IMemory& memory, bool ignorePredicate
             break;
             
         case InstructionType::SHR:
-            // shr rDst = rSrc1, rSrc2 (logical right shift)
-            cpu.SetGR(dst_, cpu.GetGR(src1_) >> (cpu.GetGR(src2_) & 0x3F));
+            // Register counts above 63 produce zero, including a count of 64.
+            {
+                const uint64_t source = cpu.GetGR(src1_);
+                const uint64_t count = hasImmediate_ ? immediate_ : cpu.GetGR(src2_);
+                const bool nat = cpu.GetGRNaT(src1_) ||
+                    (!hasImmediate_ && cpu.GetGRNaT(src2_));
+                cpu.SetGR(dst_, count > 63 ? 0 : source >> count);
+                cpu.SetGRNaT(dst_, nat);
+            }
             break;
             
         case InstructionType::SHRA:
             // shra rDst = rSrc1, rSrc2 (arithmetic right shift)
             {
-                int64_t val = static_cast<int64_t>(cpu.GetGR(src1_));
-                int shift = static_cast<int>(cpu.GetGR(src2_) & 0x3F);
+                const int64_t val = static_cast<int64_t>(cpu.GetGR(src1_));
+                const uint64_t count = hasImmediate_ ? immediate_ : cpu.GetGR(src2_);
+                const bool nat = cpu.GetGRNaT(src1_) ||
+                    (!hasImmediate_ && cpu.GetGRNaT(src2_));
+                const int shift = count > 63 ? 63 : static_cast<int>(count);
                 cpu.SetGR(dst_, static_cast<uint64_t>(val >> shift));
+                cpu.SetGRNaT(dst_, nat);
             }
             break;
 
@@ -2339,6 +2350,21 @@ void InstructionEx::Execute(CPUState& cpu, IMemory& memory, bool ignorePredicate
                 writeIa64Data(cpu, memory, address,
                               reinterpret_cast<const uint8_t*>(&newValue), sizeof(newValue));
                 cpu.SetGR(dst_, static_cast<uint64_t>(oldValue));
+                cpu.SetGRNaT(dst_, false);
+            }
+            break;
+
+        case InstructionType::FETCHADD8_ACQ:
+        case InstructionType::FETCHADD8_REL:
+            {
+                const uint64_t address = cpu.GetGR(src1_);
+                uint64_t oldValue = 0;
+                readIa64Data(cpu, memory, address,
+                             reinterpret_cast<uint8_t*>(&oldValue), sizeof(oldValue));
+                const uint64_t newValue = oldValue + immediate_;
+                writeIa64Data(cpu, memory, address,
+                              reinterpret_cast<const uint8_t*>(&newValue), sizeof(newValue));
+                cpu.SetGR(dst_, oldValue);
                 cpu.SetGRNaT(dst_, false);
             }
             break;
@@ -3663,6 +3689,13 @@ std::string InstructionEx::GetDisassembly() const {
         case InstructionType::FETCHADD4_REL:
             oss << "fetchadd4.rel r" << static_cast<int>(dst_)
                 << " = [r" << static_cast<int>(src1_) << "], "
+                << static_cast<int64_t>(immediate_);
+            break;
+
+        case InstructionType::FETCHADD8_ACQ:
+        case InstructionType::FETCHADD8_REL:
+            oss << (type_ == InstructionType::FETCHADD8_ACQ ? "fetchadd8.acq r" : "fetchadd8.rel r")
+                << static_cast<int>(dst_) << " = [r" << static_cast<int>(src1_) << "], "
                 << static_cast<int64_t>(immediate_);
             break;
 

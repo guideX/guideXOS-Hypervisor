@@ -294,22 +294,24 @@ bool MTypeDecoder::decode(uint64_t raw_instruction, formats::MFormat& result) {
                     return true;
                 }
 
-                // M17/M18 fetchadd4 use the same major opcode as ordinary
+                // M17/M18 fetchadd use the same major opcode as ordinary
                 // loads/stores.  The retained Binutils table identifies the
                 // acquire form as x6=0x12 and the release form as x6=0x16.
                 // M17 INC3 is split into i2b at bits 13:14 and sign at bit
                 // 15.  Its architectural values are {-16,-8,-4,-1,1,4,8,16};
                 // bit 36 is the M ordering field, not the immediate sign.
-                if (x == 1 && m == 0 && (x6 == 0x12 || x6 == 0x16)) {
+                if (x == 1 && m == 0 && (x6 == 0x12 || x6 == 0x13 ||
+                                         x6 == 0x16 || x6 == 0x17)) {
                     const uint8_t i2b = formats::extractBits(raw_instruction, 13, 2);
                     const bool negative =
                         formats::extractBits(raw_instruction, 15, 1) != 0;
                     const int32_t magnitude =
                         i2b == 3 ? 1 : (1 << (4 - i2b));
                     result.operation = formats::MFormat::MemOp::FETCHADD;
-                    result.size = formats::MFormat::Size::SIZE_4;
+                    result.size = (x6 & 1) ? formats::MFormat::Size::SIZE_8
+                                           : formats::MFormat::Size::SIZE_4;
                     result.has_imm = true;
-                    result.release = x6 == 0x16;
+                    result.release = (x6 & 4) != 0;
                     result.imm9 = static_cast<int16_t>(
                         negative ? -magnitude : magnitude);
                     return true;
@@ -569,13 +571,15 @@ bool MTypeDecoder::toInstruction(const formats::MFormat& fmt, InstructionEx& ins
             return true;
         }
         else if (fmt.operation == formats::MFormat::MemOp::FETCHADD) {
-            if (fmt.size != formats::MFormat::Size::SIZE_4 || !fmt.has_imm) {
+            if ((fmt.size != formats::MFormat::Size::SIZE_4 &&
+                 fmt.size != formats::MFormat::Size::SIZE_8) || !fmt.has_imm) {
                 return false;
             }
-
-            instr = InstructionEx(fmt.release ? InstructionType::FETCHADD4_REL
-                                              : InstructionType::FETCHADD4_ACQ,
-                                  UnitType::M_UNIT);
+            const bool eight = fmt.size == formats::MFormat::Size::SIZE_8;
+            const auto type = eight
+                ? (fmt.release ? InstructionType::FETCHADD8_REL : InstructionType::FETCHADD8_ACQ)
+                : (fmt.release ? InstructionType::FETCHADD4_REL : InstructionType::FETCHADD4_ACQ);
+            instr = InstructionEx(type, UnitType::M_UNIT);
             instr.SetPredicate(fmt.qp);
             instr.SetOperands(fmt.r1, fmt.r3, 0);  // r1 = [r3], inc3
             instr.SetImmediate(fmt.imm9);
