@@ -40,8 +40,10 @@ inline constexpr const char* kArchName = "AArch64";
 inline constexpr std::size_t kSerializedStateV1Size = 4 + 4 + 31 * 8 + 8 + 8 + 4 + 4;
 inline constexpr std::size_t kSerializedStateV2Size = 320;
 inline constexpr std::size_t kSerializedStateSize = 400;
+inline constexpr std::size_t kSerializedStateV4Size = 488;
 inline constexpr uint32_t kStateMagic = 0x41363431u; // "A641"
 inline constexpr uint32_t kStateVersion = 3u;
+inline constexpr uint32_t kStateVersionDebug = 4u;
 
 // ISAState implementation holding an AArch64 architectural snapshot.
 class AArch64State : public ia64::ISAState {
@@ -53,7 +55,9 @@ public:
     std::unique_ptr<ia64::ISAState> clone() const override;
     void serialize(uint8_t* buffer) const override;
     void deserialize(const uint8_t* buffer) override;
-    size_t getStateSize() const override { return kSerializedStateSize; }
+    size_t getStateSize() const override {
+        return debug_.isReset() ? kSerializedStateSize : kSerializedStateV4Size;
+    }
     std::string toString() const override;
     void reset() override;
 
@@ -78,6 +82,7 @@ public:
     uint64_t mairEl1() const { return mairEl1_; }
 
 private:
+    AArch64DebugState debug_{};
     uint64_t x_[31] = {};
     uint64_t spEl0_ = 0;
     uint64_t spEl1_ = 0;

@@ -17,7 +17,7 @@ namespace aarch64 {
 class AArch64ISAPlugin;
 
 inline constexpr uint64_t kDefaultSnapshotMaxRamBytes = 256ULL * 1024ULL * 1024ULL;
-inline constexpr uint64_t kSnapshotFixedBytes = 128u + 400u + 24u;
+inline constexpr uint64_t kSnapshotFixedBytes = 128u + 488u + 24u;
 
 struct AArch64SnapshotLimits {
     uint64_t maxRamBytes = kDefaultSnapshotMaxRamBytes;
@@ -50,6 +50,8 @@ public:
     static constexpr uint32_t kCpuCheckpointVersion = 3;
     static constexpr uint64_t kHeaderBytes = 128;
     static constexpr uint64_t kCpuCheckpointBytes = 400;
+    static constexpr uint32_t kDebugCpuCheckpointVersion = 4;
+    static constexpr uint64_t kDebugCpuCheckpointBytes = 488;
     static constexpr uint64_t kRegionRecordBytes = 24;
 
     // Capture writes a complete, portable byte vector on success. The output

@@ -707,6 +707,7 @@ add_test(NAME AArch64CacheMaintenanceTests COMMAND test_aarch64_cache_maintenanc
 add_test(NAME AArch64SctlrProfileTests COMMAND test_aarch64_sctlr_profile)
 add_test(NAME AArch64CpacrProfileTests COMMAND test_aarch64_cpacr_profile)
 add_test(NAME AArch64UndefinedFeatureTests COMMAND test_aarch64_undefined_features)
+add_test(NAME AArch64DebugStateFoundationTests COMMAND test_aarch64_debug_state)
 set_tests_properties(AArch64DeviceSnapshotTests PROPERTIES TIMEOUT 60)
 set_tests_properties(AArch64GenericTimerTests PROPERTIES TIMEOUT 120)
 set_tests_properties(AArch64GICv3Tests PROPERTIES TIMEOUT 120)
@@ -942,6 +943,15 @@ add_executable(test_aarch64_tlb
 
 # AARCH64-8: production CPU-plus-physical-RAM snapshot envelope, bounded
 # persistence, transactional restore, cold-TLB reconstruction, and replay.
+add_executable(test_aarch64_debug_state
+    tests/test_aarch64_debug_state.cpp
+    src/aarch64/AArch64ExecutionSnapshot.cpp
+    src/aarch64/AArch64DeviceState.cpp
+    src/aarch64/AArch64DeviceSnapshot.cpp
+    ${AARCH64_SOURCES}
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
 add_executable(test_aarch64_snapshot
     tests/test_aarch64_snapshot.cpp
     src/aarch64/AArch64ExecutionSnapshot.cpp
@@ -1163,6 +1173,7 @@ add_executable(test_aarch64_cache_maintenance
 )
 
 if(WIN32)
+    target_link_libraries(test_aarch64_debug_state PRIVATE ws2_32 bcrypt psapi)
     target_link_libraries(test_aarch64_snapshot PRIVATE ws2_32)
     target_link_libraries(test_aarch64_device_snapshot PRIVATE ws2_32 bcrypt psapi)
     target_link_libraries(test_aarch64_pl011 PRIVATE ws2_32 bcrypt)
@@ -1191,6 +1202,7 @@ else()
 endif()
 
 if(MSVC)
+    target_compile_options(test_aarch64_debug_state PRIVATE /W4)
     target_compile_options(test_aarch64_snapshot PRIVATE /W4)
     target_compile_options(test_aarch64_device_snapshot PRIVATE /W4)
     target_compile_options(test_aarch64_pl011 PRIVATE /W4)
@@ -1208,6 +1220,7 @@ if(MSVC)
     target_compile_options(test_aarch64_cache_maintenance PRIVATE /W4)
     target_compile_options(test_aarch64_cpacr_profile PRIVATE /W4)
 else()
+    target_compile_options(test_aarch64_debug_state PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(test_aarch64_snapshot PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(test_aarch64_device_snapshot PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(test_aarch64_pl011 PRIVATE -Wall -Wextra -Wpedantic)

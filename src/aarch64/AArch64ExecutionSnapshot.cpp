@@ -16,10 +16,6 @@ namespace {
 
 constexpr std::array<uint8_t, 8> kMagic{{'G', 'X', 'A', '6', '4', 'S', 'N', 'P'}};
 constexpr uint64_t kCpuOffset = AArch64ExecutionSnapshot::kHeaderBytes;
-constexpr uint64_t kRegionTableOffset = kCpuOffset +
-    AArch64ExecutionSnapshot::kCpuCheckpointBytes;
-constexpr uint64_t kRamOffset = kRegionTableOffset +
-    AArch64ExecutionSnapshot::kRegionRecordBytes;
 constexpr uint64_t kDigestOffset = 88;
 constexpr uint64_t kDigestBytes = 32;
 constexpr uint32_t kRegionRam = 1;
@@ -201,20 +197,31 @@ bool validateSnapshot(const std::vector<uint8_t>& snapshot,
         setError(error, "snapshot CPU count is unsupported");
         return false;
     }
-    if (getU32LE(snapshot.data() + 28) != AArch64ExecutionSnapshot::kCpuCheckpointVersion) {
+    const uint32_t cpuVersion = getU32LE(snapshot.data() + 28);
+    if (cpuVersion != AArch64ExecutionSnapshot::kCpuCheckpointVersion &&
+        cpuVersion != AArch64ExecutionSnapshot::kDebugCpuCheckpointVersion) {
         setError(error, "snapshot CPU checkpoint version is unsupported");
         return false;
     }
 
     const uint64_t cpuOffset = getU64LE(snapshot.data() + 32);
     const uint64_t cpuBytes = getU64LE(snapshot.data() + 40);
+    const uint64_t expectedCpuBytes = cpuVersion == 3
+        ? AArch64ExecutionSnapshot::kCpuCheckpointBytes
+        : AArch64ExecutionSnapshot::kDebugCpuCheckpointBytes;
+    if (cpuBytes != expectedCpuBytes) {
+        setError(error, "snapshot section boundaries or lengths are inconsistent: CPU checkpoint length");
+        return false;
+    }
+    const uint64_t kRegionTableOffset = kCpuOffset + cpuBytes;
+    const uint64_t kRamOffset = kRegionTableOffset + AArch64ExecutionSnapshot::kRegionRecordBytes;
     const uint64_t regionOffset = getU64LE(snapshot.data() + 48);
     const uint32_t regionCount = getU32LE(snapshot.data() + 56);
     const uint32_t regionRecordBytes = getU32LE(snapshot.data() + 60);
     const uint64_t ramOffset = getU64LE(snapshot.data() + 64);
     const uint64_t ramBytes = getU64LE(snapshot.data() + 72);
     const uint64_t totalBytes = getU64LE(snapshot.data() + 80);
-    if (cpuOffset != kCpuOffset || cpuBytes != AArch64ExecutionSnapshot::kCpuCheckpointBytes ||
+    if (cpuOffset != kCpuOffset ||
         regionOffset != kRegionTableOffset || regionCount != 1 ||
         regionRecordBytes != AArch64ExecutionSnapshot::kRegionRecordBytes ||
         ramOffset != kRamOffset || totalBytes != snapshot.size()) {
@@ -249,7 +256,7 @@ bool validateSnapshot(const std::vector<uint8_t>& snapshot,
 
     const size_t cpu = static_cast<size_t>(cpuOffset);
     if (getU32LE(snapshot.data() + cpu) != kStateMagic ||
-        getU32LE(snapshot.data() + cpu + 4) != AArch64ExecutionSnapshot::kCpuCheckpointVersion) {
+        getU32LE(snapshot.data() + cpu + 4) != cpuVersion) {
         setError(error, "embedded AArch64 CPU checkpoint identity is invalid");
         return false;
     }
@@ -279,7 +286,7 @@ bool validateSnapshot(const std::vector<uint8_t>& snapshot,
         info->architectureId = architectureId;
         info->executionProfileId = profileId;
         info->cpuCount = AArch64ExecutionSnapshot::kCpuCount;
-        info->cpuCheckpointVersion = AArch64ExecutionSnapshot::kCpuCheckpointVersion;
+        info->cpuCheckpointVersion = cpuVersion;
         info->cpuCheckpointBytes = cpuBytes;
         info->guestRamBytes = ramBytes;
         info->totalBytes = totalBytes;
@@ -351,22 +358,24 @@ bool AArch64ExecutionSnapshot::capture(const AArch64ISAPlugin& cpu,
                                 !ram->devices_.empty(), ram->data_.size(),
                                 limits.maxRamBytes, error)) return false;
 
-    const uint64_t ramBytes = static_cast<uint64_t>(ram->data_.size());
-    if (ramBytes > std::numeric_limits<uint64_t>::max() - kRamOffset) {
-        setError(error, "guest RAM length overflows snapshot size arithmetic");
-        return false;
-    }
-    const uint64_t totalBytes = kRamOffset + ramBytes;
-    if (totalBytes > limits.maxSnapshotBytes || totalBytes > std::numeric_limits<size_t>::max()) {
-        setError(error, "snapshot exceeds the configured total byte limit");
-        return false;
-    }
-
     try {
         const std::vector<uint8_t> cpuRecord = cpu.serialize_state();
-        if (cpuRecord.size() != kCpuCheckpointBytes ||
-            getU32LE(cpuRecord.data() + 4) != kCpuCheckpointVersion) {
-            setError(error, "production CPU checkpoint is not the supported v3 record");
+        const uint32_t cpuVersion = cpuRecord.size() >= 8 ? getU32LE(cpuRecord.data() + 4) : 0;
+        if (!((cpuVersion == kCpuCheckpointVersion && cpuRecord.size() == kCpuCheckpointBytes) ||
+              (cpuVersion == kDebugCpuCheckpointVersion && cpuRecord.size() == kDebugCpuCheckpointBytes))) {
+            setError(error, "production CPU checkpoint has an unsupported layout");
+            return false;
+        }
+        const uint64_t kRegionTableOffset = kCpuOffset + cpuRecord.size();
+        const uint64_t kRamOffset = kRegionTableOffset + kRegionRecordBytes;
+        const uint64_t ramBytes = static_cast<uint64_t>(ram->data_.size());
+        if (ramBytes > std::numeric_limits<uint64_t>::max() - kRamOffset) {
+            setError(error, "guest RAM length overflows snapshot size arithmetic");
+            return false;
+        }
+        const uint64_t totalBytes = kRamOffset + ramBytes;
+        if (totalBytes > limits.maxSnapshotBytes || totalBytes > std::numeric_limits<size_t>::max()) {
+            setError(error, "snapshot exceeds the configured total byte limit");
             return false;
         }
         std::vector<uint8_t> bytes(static_cast<size_t>(totalBytes), 0);
@@ -376,9 +385,9 @@ bool AArch64ExecutionSnapshot::capture(const AArch64ISAPlugin& cpu,
         putU32LE(bytes.data() + 16, kArchitectureId);
         putU32LE(bytes.data() + 20, kExecutionProfileId);
         putU32LE(bytes.data() + 24, kCpuCount);
-        putU32LE(bytes.data() + 28, kCpuCheckpointVersion);
+        putU32LE(bytes.data() + 28, cpuVersion);
         putU64LE(bytes.data() + 32, kCpuOffset);
-        putU64LE(bytes.data() + 40, kCpuCheckpointBytes);
+        putU64LE(bytes.data() + 40, cpuRecord.size());
         putU64LE(bytes.data() + 48, kRegionTableOffset);
         putU32LE(bytes.data() + 56, 1);
         putU32LE(bytes.data() + 60, static_cast<uint32_t>(kRegionRecordBytes));
@@ -438,7 +447,7 @@ bool AArch64ExecutionSnapshot::restore(AArch64ISAPlugin& cpu,
     }
     std::vector<uint8_t> replacementRam;
     try {
-        const size_t offset = static_cast<size_t>(kRamOffset);
+        const size_t offset = static_cast<size_t>(kCpuOffset + info.cpuCheckpointBytes + kRegionRecordBytes);
         replacementRam.assign(snapshot.begin() + static_cast<std::ptrdiff_t>(offset), snapshot.end());
     } catch (const std::exception& exception) {
         setError(error, std::string("unable to stage replacement guest RAM: ") + exception.what());

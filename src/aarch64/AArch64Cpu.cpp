@@ -301,6 +301,7 @@ Cpu::Cpu(const Cpu& other) {
     effectiveTtbr1El1_ = other.effectiveTtbr1El1_;
     effectiveMairEl1_ = other.effectiveMairEl1_;
     exceptionVectorPending_ = other.exceptionVectorPending_;
+    debugState_ = other.debugState_;
     clearExclusiveMonitor();
     tlb_ = other.tlb_;
     lastFault_ = other.lastFault_;
@@ -322,6 +323,7 @@ Cpu& Cpu::operator=(const Cpu& other) {
     effectiveTtbr1El1_ = other.effectiveTtbr1El1_;
     effectiveMairEl1_ = other.effectiveMairEl1_;
     exceptionVectorPending_ = other.exceptionVectorPending_;
+    debugState_ = other.debugState_;
     clearExclusiveMonitor();
     tlb_ = other.tlb_;
     lastFault_ = other.lastFault_;
@@ -344,6 +346,7 @@ Cpu::Cpu(Cpu&& other) {
     effectiveTtbr1El1_ = other.effectiveTtbr1El1_;
     effectiveMairEl1_ = other.effectiveMairEl1_;
     exceptionVectorPending_ = other.exceptionVectorPending_;
+    debugState_ = other.debugState_;
     clearExclusiveMonitor();
     tlb_ = std::move(other.tlb_);
     lastFault_ = other.lastFault_;
@@ -365,6 +368,7 @@ Cpu& Cpu::operator=(Cpu&& other) {
     effectiveTtbr1El1_ = other.effectiveTtbr1El1_;
     effectiveMairEl1_ = other.effectiveMairEl1_;
     exceptionVectorPending_ = other.exceptionVectorPending_;
+    debugState_ = other.debugState_;
     clearExclusiveMonitor();
     tlb_ = std::move(other.tlb_);
     lastFault_ = other.lastFault_;
@@ -527,6 +531,7 @@ void Cpu::reset(uint64_t entryPoint, ExceptionLevel initialLevel) {
     effectiveTcrEl1_ = effectiveTtbr0El1_ =
         effectiveTtbr1El1_ = effectiveMairEl1_ = 0;
     exceptionVectorPending_ = false;
+    debugState_.reset();
     clearExclusiveMonitor();
     tlb_.reset();
     lastFault_ = Fault::None;

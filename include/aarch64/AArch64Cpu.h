@@ -79,6 +79,7 @@
 #include <thread>
 #include <vector>
 
+#include "aarch64/AArch64DebugState.h"
 #include "aarch64/AArch64MMU.h"
 #include "aarch64/AArch64TLB.h"
 
@@ -376,6 +377,18 @@ public:
     Cpu(Cpu&& other);
     Cpu& operator=(Cpu&& other);
 
+    // Internal state access returns a copy under the execution lock.
+    AArch64DebugState debugState() const {
+        std::lock_guard<std::recursive_mutex> lock(executionMutex_);
+        return debugState_;
+    }
+    bool setDebugState(const AArch64DebugState& state) {
+        std::lock_guard<std::recursive_mutex> lock(executionMutex_);
+        if (snapshotBoundaryActive_) return false;
+        debugState_ = state;
+        return true;
+    }
+
     // -- reset ------------------------------------------------------------
     void reset(uint64_t entryPoint = 0,
                ExceptionLevel initialLevel = ExceptionLevel::EL0);
@@ -579,6 +592,7 @@ private:
     uint64_t& activeSpRef();
     const uint64_t& activeSpRef() const;
 
+    AArch64DebugState debugState_{};
     uint64_t x_[31] = {}; // X0..X30. There is deliberately no x_[31].
     uint64_t spEl0_ = 0;
     uint64_t spEl1_ = 0;

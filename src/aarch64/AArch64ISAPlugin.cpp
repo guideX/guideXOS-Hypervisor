@@ -86,7 +86,8 @@ std::unique_ptr<ia64::ISAState> AArch64State::clone() const {
 
 void AArch64State::serialize(uint8_t* buffer) const {
     putU32LE(buffer + 0, kStateMagic);
-    putU32LE(buffer + 4, kStateVersion);
+    const bool extended = !debug_.isReset();
+    putU32LE(buffer + 4, extended ? kStateVersionDebug : kStateVersion);
     size_t offset = 8;
     for (unsigned i = 0; i < 31; ++i, offset += 8) {
         putU64LE(buffer + offset, x_[i]);
@@ -121,6 +122,29 @@ void AArch64State::serialize(uint8_t* buffer) const {
     putU64LE(buffer + offset, effectiveTtbr0El1_); offset += 8;
     putU64LE(buffer + offset, effectiveTtbr1El1_); offset += 8;
     putU64LE(buffer + offset, effectiveMairEl1_);
+    if (extended) {
+        putU32LE(buffer + 400, 88);
+        putU32LE(buffer + 404, AArch64DebugState::kRevision);
+        putU32LE(buffer + 408, 2);
+        putU32LE(buffer + 412, 2);
+        putU64LE(buffer + 416, debug_.mdscr());
+        size_t pos = 424;
+        for (size_t i = 0; i < 2; ++i) {
+            const auto& bp = debug_.breakpoint(i);
+            putU64LE(buffer + pos, bp.value); pos += 8;
+            putU32LE(buffer + pos, bp.control); pos += 4;
+        }
+        for (size_t i = 0; i < 2; ++i) {
+            const auto& wp = debug_.watchpoint(i);
+            putU64LE(buffer + pos, wp.value); pos += 8;
+            putU32LE(buffer + pos, wp.control); pos += 4;
+        }
+        putU32LE(buffer + 472, (debug_.osLocked() ? 1u : 0u) |
+                                    (debug_.doubleLocked() ? 2u : 0u));
+        putU32LE(buffer + 476, debug_.claims());
+        putU32LE(buffer + 480, debug_.receive());
+        putU32LE(buffer + 484, debug_.transmit());
+    }
 }
 
 void AArch64State::deserialize(const uint8_t* buffer) {
@@ -128,7 +152,8 @@ void AArch64State::deserialize(const uint8_t* buffer) {
         throw std::invalid_argument("AArch64State: bad magic");
     }
     const uint32_t version = getU32LE(buffer + 4);
-    if (version != 1u && version != 2u && version != kStateVersion) {
+    if (version != 1u && version != 2u && version != kStateVersion &&
+        version != kStateVersionDebug) {
         throw std::invalid_argument("AArch64State: unsupported version");
     }
 
@@ -188,10 +213,10 @@ void AArch64State::deserialize(const uint8_t* buffer) {
         offset += 8;
         const uint32_t stateFlags = getU32LE(buffer + offset);
         if ((version == 2u && stateFlags != 0u) ||
-            (version == 3u && (stateFlags & ~1u) != 0)) {
+            (version >= 3u && (stateFlags & ~1u) != 0)) {
             throw std::invalid_argument("AArch64State: reserved state flags are nonzero");
         }
-        exceptionVectorPending = version == 3u && (stateFlags & 1u) != 0;
+        exceptionVectorPending = version >= 3u && (stateFlags & 1u) != 0;
         if (!validV2Pstate(pstate)) {
             throw std::invalid_argument("AArch64State: invalid PSTATE mode or reserved bits");
         }
@@ -201,7 +226,7 @@ void AArch64State::deserialize(const uint8_t* buffer) {
         if ((vbar & 0x7FFu) != 0) {
             throw std::invalid_argument("AArch64State: VBAR_EL1 must be 2 KiB aligned");
         }
-        if (version == 3u) {
+        if (version >= 3u) {
             offset += 4; // v3 exception-vector flag word, parsed above
             sctlr = getU64LE(buffer + offset); offset += 8;
             tcr = getU64LE(buffer + offset); offset += 8;
@@ -225,12 +250,39 @@ void AArch64State::deserialize(const uint8_t* buffer) {
         }
     }
 
+    AArch64DebugState debug;
+    if (version == kStateVersionDebug) {
+        if (getU32LE(buffer + 400) != 88 ||
+            getU32LE(buffer + 404) != AArch64DebugState::kRevision ||
+            getU32LE(buffer + 408) != 2 || getU32LE(buffer + 412) != 2 ||
+            !debug.setMdscr(getU64LE(buffer + 416))) {
+            throw std::invalid_argument("AArch64State: invalid debug header or MDSCR");
+        }
+        size_t pos = 424;
+        for (size_t i = 0; i < 2; ++i) {
+            if (!debug.setBreakpoint(i, getU64LE(buffer + pos), getU32LE(buffer + pos + 8)))
+                throw std::invalid_argument("AArch64State: invalid breakpoint");
+            pos += 12;
+        }
+        for (size_t i = 0; i < 2; ++i) {
+            if (!debug.setWatchpoint(i, getU64LE(buffer + pos), getU32LE(buffer + pos + 8)))
+                throw std::invalid_argument("AArch64State: invalid watchpoint");
+            pos += 12;
+        }
+        const uint32_t locks = getU32LE(buffer + 472);
+        if ((locks & ~3u) != 0 || !debug.setClaims(getU32LE(buffer + 476)))
+            throw std::invalid_argument("AArch64State: invalid debug auxiliary state");
+        debug.setLockState((locks & 1u) != 0, (locks & 2u) != 0);
+        debug.setDccData(getU32LE(buffer + 480), getU32LE(buffer + 484));
+    }
+
     // Version 1-3 checkpoints produced before the fixed RES1 fields were
     // modeled contain zero in these positions. Upgrade their in-memory view
     // without changing the serialized v3 layout or the historical artifact.
     sctlr = normalizeSctlr(sctlr);
     effectiveSctlr = normalizeSctlr(effectiveSctlr);
 
+    debug_ = debug;
     for (unsigned i = 0; i < 31; ++i) x_[i] = x[i];
     spEl0_ = sp0;
     spEl1_ = sp1;
@@ -265,6 +317,7 @@ void AArch64State::reset() {
 }
 
 void AArch64State::capture(const Cpu& cpu) {
+    debug_ = cpu.debugState();
     for (unsigned i = 0; i < 31; ++i) {
         x_[i] = cpu.readX(i);
     }
@@ -315,6 +368,7 @@ void AArch64State::applyTo(Cpu& cpu) const {
     cpu.effectiveTtbr1El1_ = effectiveTtbr1El1_;
     cpu.effectiveMairEl1_ = effectiveMairEl1_;
     cpu.exceptionVectorPending_ = exceptionVectorPending_;
+    cpu.debugState_ = debug_;
     // Exclusive monitor state is intentionally derived and omitted from the
     // legacy v3 checkpoint. A restored CPU starts with a conservatively cold
     // local monitor, so a subsequent STXR can fail but cannot falsely succeed.
@@ -448,7 +502,7 @@ bool AArch64ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
     std::lock_guard<std::recursive_mutex> lock(cpu_.executionMutex_);
     if (cpu_.snapshotBoundaryActive_ &&
         (!cpu_.allowCoordinatedSnapshotCodec_ || cpu_.snapshotBoundaryOwner_ != std::this_thread::get_id())) return false;
-    if (data.size() != kSerializedStateSize && data.size() != kSerializedStateV2Size &&
+    if (data.size() != kSerializedStateSize && data.size() != kSerializedStateV4Size && data.size() != kSerializedStateV2Size &&
         data.size() != kSerializedStateV1Size) {
         return false;
     }
@@ -456,7 +510,8 @@ bool AArch64ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
     if ((version == 1u && data.size() != kSerializedStateV1Size) ||
         (version == 2u && data.size() != kSerializedStateV2Size) ||
         (version == 3u && data.size() != kSerializedStateSize) ||
-        (version < 1u || version > 3u)) return false;
+        (version == 4u && data.size() != kSerializedStateV4Size) ||
+        (version < 1u || version > 4u)) return false;
     AArch64State snapshot;
     try {
         snapshot.deserialize(data.data());
