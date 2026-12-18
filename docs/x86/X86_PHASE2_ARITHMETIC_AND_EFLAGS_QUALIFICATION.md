@@ -71,7 +71,7 @@ g++ -std=c++20 -I include tests/test_mmu.cpp src/mmu/mmu.cpp src/memory/memory.c
 
 | Gate | Result | Evidence |
 | --- | --- | --- |
-| A — Baseline preservation | Pass | Accepted X86-1 state, decode, MOV/NOP and VM tests retained. Original commit also built independently. |
+| A — Baseline preservation | Pass | Accepted X86-1 state, decode, MOV/NOP and VM tests retained. The archived accepted commit passed independently in Debug and Release. |
 | B — EFLAGS semantics | Pass | Mathematical oracle checks defined flags, preserved fields and deterministic AF policy. |
 | C — Instruction coverage | Pass | All forms in the coverage matrix, including accumulator, group and legacy unary encodings. |
 | D — Exhaustive and boundary coverage | Pass | 753,438 arithmetic cases and 8,287,819 active checks per configuration. |
@@ -106,3 +106,9 @@ The shared IA-64 and MMU sources were left unchanged. These results cover the na
 Memory execution, address-size override, LOCK execution, exception delivery, paging, privilege transitions and long mode remain outside this phase. Architectural checkpoints use identical separately loaded instruction memory. Full VM snapshots remain unqualified for IA-32.
 
 Recommended X86-3 scope is effective-address decoding and bounded memory operands, including segment selection, displacement and SIB handling, checked memory access, and precise failure behavior. Qualify these paths against independent fixtures before adding broader control flow or system execution.
+
+## Repository handoff
+
+The implementation and qualification commit is `7ec5b9540d4d267f874a17536315e889cd2d12f2`. A follow-up commit records this handoff. The configured upstream remains `origin/X86` using SSH. The ordinary push stalled on its first attempt. A retry with a connection timeout returned `git@github.com: Permission denied (publickey)` and `fatal: Could not read from remote repository.` No authentication settings were changed.
+
+The local branch is two commits ahead and zero behind the cached `origin/X86` after this status commit. The remote ref could not be refreshed, so these counts describe the cached tracking ref only. Remote synchronization remains blocked. The worktree is clean after the handoff commit.
