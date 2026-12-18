@@ -4,6 +4,7 @@
 #include "CPUContext.h"
 #include "memory.h"
 #include "InterruptController.h"
+#include "AcpiFixedHardware.h"
 #include <cstdint>
 #include <vector>
 #include <map>
@@ -202,6 +203,8 @@ struct VMStateSnapshot {
     // Device states
     ConsoleDeviceState consoleState;     // Console device state
     TimerDeviceState timerState;         // Timer device state
+    AcpiFixedState acpiFixed;
+    AcpiIoSapicState acpiIoSapic;
     InterruptControllerState interruptControllerState;  // Interrupt controller state
     std::vector<DeviceSnapshot> additionalDevices;  // Additional devices
     
@@ -340,6 +343,9 @@ struct VMStateSnapshotDelta {
     MemoryDelta memoryDelta;             // Only changed memory regions
     
     // Device deltas
+    bool acpiStateChanged = false;
+    AcpiFixedState newAcpiFixed{};
+    AcpiIoSapicState newAcpiIoSapic{};
     bool consoleStateChanged;
     ConsoleDeviceState newConsoleState;
     

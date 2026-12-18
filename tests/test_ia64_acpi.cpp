@@ -1,4 +1,5 @@
 #include "IA64AcpiFirmware.h"
+#include "AcpiFixedHardware.h"
 
 #include <algorithm>
 #include <array>
@@ -232,12 +233,14 @@ bool parsePublishedTables(std::span<const uint8_t> ram,
     }
 
     std::span<const uint8_t> madt;
-    constexpr size_t madtLength = kTestAcpiHeaderSize + 8 + 16;
+    constexpr size_t madtLength = kTestAcpiHeaderSize + 8 + 16 + 16;
     if (!tableHeader(ram, parsed.madtAddress, "APIC", madtLength, 1, &madt) ||
-        readLe32(madt, 36) != 0xFEE00000U || readLe32(madt, 40) != 1U ||
+        readLe32(madt, 36) != 0xFEE00000U || readLe32(madt, 40) != 0U ||
         madt[44] != 7 || madt[45] != 16 || madt[46] != 0 ||
         madt[47] != 0 || madt[48] != 0 || readLe32(madt, 52) != 1 ||
-        readLe32(madt, 56) != 0) {
+        readLe32(madt, 56) != 0 || madt[60] != 6 || madt[61] != 16 ||
+        madt[62] != 0 || madt[63] != 0 || readLe32(madt, 64) != 32 ||
+        readLe64(madt, 68) != 0xF0001000ULL) {
         return false;
     }
 
@@ -252,20 +255,27 @@ bool parsePublishedTables(std::span<const uint8_t> ram,
     if (legacyFacs == 0 || legacyDsdt == 0 ||
         parsed.facsAddress != legacyFacs || parsed.dsdtAddress != legacyDsdt ||
         parsed.facsAddress >= ram.size() || parsed.dsdtAddress >= ram.size() ||
-        readLe16(fadt, 46) != 0 || readLe32(fadt, 48) != 0 ||
-        readLe16(fadt, 109) != 0 || readLe32(fadt, 112) != 0) {
+        readLe16(fadt, 46) != 32 || readLe32(fadt, 48) != 0 ||
+        readLe16(fadt, 109) != 0 || readLe32(fadt, 112) != 0x20 ||
+        fadt[88] != 4 || fadt[89] != 2 || fadt[91] != 4) {
         return false;
     }
     for (size_t index = 44; index < 132; ++index) {
-        if (fadt[index] != 0) {
+        if (index != 46 && index != 88 && index != 89 && index != 91 &&
+            index != 112 && fadt[index] != 0) {
             return false;
         }
     }
-    for (size_t index = 148; index < fadt.size(); ++index) {
-        if (fadt[index] != 0) {
-            return false;
-        }
-    }
+    std::array<uint8_t, 96> expectedGas{};
+    auto gas = [&expectedGas](size_t offset, uint8_t width, uint64_t address) {
+        expectedGas[offset - 148 + 1] = width;
+        for (size_t i = 0; i < 8; ++i)
+            expectedGas[offset - 148 + 4 + i] = static_cast<uint8_t>(address >> (8 * i));
+    };
+    gas(148, 32, 0xF0000000ULL);
+    gas(172, 16, 0xF0000004ULL);
+    gas(208, 32, 0xF0000008ULL);
+    if (!std::equal(expectedGas.begin(), expectedGas.end(), fadt.begin() + 148)) return false;
 
     const auto facs = guestRange(ram, parsed.facsAddress, kTestFacsSize);
     if (facs.empty() || std::memcmp(facs.data(), "FACS", 4) != 0 ||
@@ -470,6 +480,14 @@ void testIndependentParserRejectsMalformedFirmware() {
     require(!parsePublishedTables(badDsdtChecksum, layout.configurationTableAddr),
             "the parser must reject a bad DSDT checksum");
 
+    for (size_t field : {size_t(148), size_t(149), size_t(150)}) {
+        auto malformedGas = baseline;
+        malformedGas[static_cast<size_t>(layout.fadtAddr) + field] = 0xff;
+        resetTableChecksum(malformedGas, layout.fadtAddr, kTestFadtSize);
+        require(!parsePublishedTables(malformedGas, layout.configurationTableAddr),
+                "the parser must reject unsupported GAS spaces, widths and offsets");
+    }
+
     auto unsupportedRevision = baseline;
     unsupportedRevision[static_cast<size_t>(layout.fadtAddr) + 8] = 4;
     resetTableChecksum(unsupportedRevision, layout.fadtAddr, kTestFadtSize);
@@ -503,6 +521,104 @@ void testBuilderRejectsUnsafeLayoutsAndAddresses() {
     std::cout << "testBuilderRejectsUnsafeLayoutsAndAddresses PASSED\n";
 }
 
+void testFixedRegistersAndSci() {
+    unsigned deliveries = 0;
+    ia64::AcpiIoSapic sapic([&](uint16_t destination, uint8_t vector) {
+        require(destination == 0 && vector == 0x40, "SCI destination and vector");
+        ++deliveries;
+        return true;
+    });
+    ia64::AcpiFixedHardware fixed([&](bool line) { sapic.SetLine(line); });
+    constexpr uint64_t base = 0xF0000000ULL, io = 0xF0001000ULL;
+    auto read = [](auto& device, uint64_t address, size_t size) {
+        uint8_t bytes[4]{};
+        require(device.Read(address, bytes, size), "valid register read");
+        return static_cast<uint32_t>(bytes[0]) | (static_cast<uint32_t>(bytes[1]) << 8) |
+               (static_cast<uint32_t>(bytes[2]) << 16) | (static_cast<uint32_t>(bytes[3]) << 24);
+    };
+    auto write = [](auto& device, uint64_t address, uint32_t value, size_t size) {
+        uint8_t bytes[4]{static_cast<uint8_t>(value), static_cast<uint8_t>(value >> 8),
+                         static_cast<uint8_t>(value >> 16), static_cast<uint8_t>(value >> 24)};
+        return device.Write(address, bytes, size);
+    };
+    require(read(fixed, base, 2) == 0 && read(fixed, base + 2, 2) == 0 &&
+            read(fixed, base + 4, 2) == 1 && read(fixed, base + 8, 4) == 0, "reset values");
+    require(!write(fixed, base + 8, 123, 4) && !write(fixed, base + 1, 1, 2) &&
+            !write(fixed, base + 6, 1, 2), "reject read-only, unaligned and unmapped writes");
+    uint8_t bytes[8]{};
+    require(!fixed.Read(base, bytes, 4) && !fixed.Read(base + 7, bytes, 4), "reject boundary reads");
+    require(write(fixed, base + 4, 0xffff, 2) && read(fixed, base + 4, 2) == 0x1c01,
+            "control masks and hardwired SCI_EN");
+    require(write(fixed, base + 2, 0xffff, 2) && read(fixed, base + 2, 2) == 0x0121 &&
+            read(fixed, base, 2) == 0, "enable mask and independent status");
+    require(write(fixed, base + 2, 0, 2), "disable events");
+    fixed.SignalEvent(0x100);
+    require(read(fixed, base, 2) == 0x100 && deliveries == 0, "disabled event remains pending");
+    require(write(sapic, io, 0x10, 4) && write(sapic, io + 0x10, 0xa040, 4),
+            "program level-triggered SCI");
+    require(write(fixed, base + 2, 0x100, 2) && deliveries == 1, "enabled event delivers SCI");
+    require(write(sapic, io + 0x40, 0x40, 4) && deliveries == 2, "level reasserts after EOI");
+    require(write(fixed, base, 0x100, 2) && !fixed.SciAsserted() &&
+            read(fixed, base + 2, 2) == 0x100, "W1C preserves enable");
+    require(write(sapic, io + 0x40, 0x40, 4) && deliveries == 2, "acknowledged line stays quiet");
+    require(write(fixed, base, 0xffff, 2) && read(fixed, base, 2) == 0, "repeated W1C");
+    fixed.Tick(1);
+    const auto fractional = fixed.State();
+    fixed.Tick(999999999);
+    require(read(fixed, base + 8, 4) == 3579545, "PM timer frequency");
+    fixed.Tick(4000000000ULL);
+    require(read(fixed, base + 8, 4) == (17897725U & 0xffffffU) &&
+            read(fixed, base, 2) == 1, "24-bit wrap and timer carry status");
+    require(fixed.Restore(fractional), "valid timer state restores");
+    fixed.Tick(999999999);
+    require(read(fixed, base + 8, 4) == 3579545, "fractional timer replay");
+    auto invalid = fixed.State(); invalid.counter = 0x1000000;
+    require(!fixed.Restore(invalid), "invalid timer state rejected");
+    std::cout << "testFixedRegistersAndSci PASSED\n";
+}
+
+void testVerifiedLegacyFirmwareUpgrade() {
+    ia64::EfiHandoffLayout layout{};
+    require(ia64::tryComputeEfiHandoffLayout(kTestMemorySize, layout), "upgrade layout");
+    TestGuestMemory memory(static_cast<size_t>(kTestMemorySize));
+    require(ia64::acpi::publishAcpiFirmwareTables(memory, layout), "publish new profile");
+    auto tables = ia64::acpi::buildAcpiFirmwareTables(layout);
+    require(tables.has_value(), "build new profile");
+    const uint64_t oldMadt = layout.acpiReclaimBase + 0x80;
+    auto rsdt = ia64::acpi::buildRsdt(oldMadt, layout.fadtAddr);
+    auto xsdt = ia64::acpi::buildXsdt(oldMadt, layout.fadtAddr);
+    memory.Write(layout.rsdtAddr, rsdt.bytes.data(), rsdt.bytes.size());
+    memory.Write(layout.xsdtAddr, xsdt.bytes.data(), xsdt.bytes.size());
+    std::array<uint8_t, 60> madt{};
+    std::copy_n(tables->madt.bytes.begin(), madt.size(), madt.begin());
+    auto checksum = [](auto& bytes) {
+        bytes[9] = 0;
+        bytes[9] = static_cast<uint8_t>(0U - independentChecksum(bytes));
+    };
+    madt[4] = 60;
+    madt[40] = 1; // legacy PCAT_COMPAT flag
+    checksum(madt);
+    memory.Write(oldMadt, madt.data(), madt.size());
+    auto legacy = tables->fadt.bytes;
+    legacy[24] = 1;
+    std::fill(legacy.begin() + 44, legacy.begin() + 132, 0);
+    std::fill(legacy.begin() + 148, legacy.end(), 0);
+    checksum(legacy);
+    memory.Write(layout.fadtAddr, legacy.data(), legacy.size());
+    std::array<uint8_t, ia64::acpi::kMadtSize> empty{};
+    memory.Write(layout.madtAddr, empty.data(), empty.size());
+    auto damaged = legacy;
+    damaged[9] ^= 1;
+    memory.Write(layout.fadtAddr, damaged.data(), damaged.size());
+    require(!ia64::acpi::upgradeLegacyAcpiFirmware(memory, layout), "reject altered legacy firmware");
+    memory.Write(layout.fadtAddr, legacy.data(), legacy.size());
+    require(ia64::acpi::upgradeLegacyAcpiFirmware(memory, layout), "upgrade verified legacy firmware");
+    const auto ram = std::span<const uint8_t>(memory.GetRawData(), memory.GetTotalSize());
+    require(parsePublishedTables(ram, layout.configurationTableAddr), "upgraded table chain");
+    require(!ia64::acpi::upgradeLegacyAcpiFirmware(memory, layout), "reject repeated migration");
+    std::cout << "testVerifiedLegacyFirmwareUpgrade PASSED\n";
+}
+
 } // namespace
 
 int main() {
@@ -510,6 +626,8 @@ int main() {
         testProductionFirmwarePathAndIndependentReadback();
         testIndependentParserRejectsMalformedFirmware();
         testBuilderRejectsUnsafeLayoutsAndAddresses();
+        testFixedRegistersAndSci();
+        testVerifiedLegacyFirmwareUpgrade();
         std::cout << "All ACPI firmware tests PASSED\n";
         return 0;
     } catch (const std::exception& error) {

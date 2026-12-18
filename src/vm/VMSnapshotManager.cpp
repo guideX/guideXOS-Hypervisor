@@ -277,6 +277,11 @@ VMStateSnapshotDelta VMSnapshotManager::computeDelta(
     const VMStateSnapshot& parent) {
 
     VMStateSnapshotDelta delta;
+    if (current.acpiFixed != parent.acpiFixed || current.acpiIoSapic != parent.acpiIoSapic) {
+        delta.acpiStateChanged = true;
+        delta.newAcpiFixed = current.acpiFixed;
+        delta.newAcpiIoSapic = current.acpiIoSapic;
+    }
     
     // Compute memory delta
     delta.memoryDelta = computeMemoryDelta(current.memoryState, parent.memoryState);
@@ -342,6 +347,10 @@ VMStateSnapshot VMSnapshotManager::applyDelta(
     const VMStateSnapshotDelta& delta) {
 
     VMStateSnapshot result = base;
+    if (delta.acpiStateChanged) {
+        result.acpiFixed = delta.newAcpiFixed;
+        result.acpiIoSapic = delta.newAcpiIoSapic;
+    }
     
     // Apply memory delta
     result.memoryState = applyMemoryDelta(base.memoryState, delta.memoryDelta);
@@ -413,6 +422,8 @@ std::string VMSnapshotManager::generateSnapshotId() {
 
 VMStateSnapshot VMSnapshotManager::captureFullSnapshot(const VirtualMachine& vm) const {
     VMStateSnapshot snapshot;
+    snapshot.acpiFixed = vm.getAcpiFixedHardware().State();
+    snapshot.acpiIoSapic = vm.getAcpiIoSapic().State();
     
     // Capture CPU states
     for (size_t i = 0; i < vm.getCPUCount(); ++i) {

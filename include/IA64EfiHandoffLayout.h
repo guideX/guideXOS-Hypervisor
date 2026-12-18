@@ -118,7 +118,8 @@ constexpr uint64_t kEfiAcpiNvsOffset = 0x4000ULL;
 constexpr uint64_t kEfiAcpiNvsSize = kEfiPageSize;
 constexpr uint64_t kEfiRsdpOffset = kEfiAcpiReclaimOffset;
 constexpr uint64_t kEfiRsdtOffset = 0x3040ULL;
-constexpr uint64_t kEfiMadtOffset = 0x3080ULL;
+// The fixed-hardware profile adds an I/O SAPIC entry to the MADT.
+constexpr uint64_t kEfiMadtOffset = 0x3300ULL;
 constexpr uint64_t kEfiXsdtOffset = 0x30C0ULL;
 constexpr uint64_t kEfiFadtOffset = 0x3100ULL;
 constexpr uint64_t kEfiDsdtOffset = 0x3200ULL;

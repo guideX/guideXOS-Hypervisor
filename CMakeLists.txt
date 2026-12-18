@@ -76,6 +76,7 @@ set(LIBC_SOURCES
 )
 
 set(IO_SOURCES
+    src/io/AcpiFixedHardware.cpp
     src/io/Console.cpp
     src/io/ConsoleOutputBuffer.cpp
     src/io/Timer.cpp
@@ -318,6 +319,7 @@ endif()
 add_executable(test_ia64_acpi
     tests/test_ia64_acpi.cpp
     src/vm/IA64AcpiFirmware.cpp
+    src/io/AcpiFixedHardware.cpp
 )
 
 if(MSVC)

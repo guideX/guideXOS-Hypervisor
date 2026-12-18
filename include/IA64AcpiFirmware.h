@@ -18,7 +18,8 @@ constexpr size_t kRsdtSize = kAcpiTableHeaderSize + 4 * kRsdtEntryCount;
 constexpr size_t kXsdtSize = kAcpiTableHeaderSize + 8 * kXsdtEntryCount;
 constexpr size_t kMadtHeaderSize = 44;
 constexpr size_t kProcessorLocalSapicSize = 16;
-constexpr size_t kMadtSize = kMadtHeaderSize + kProcessorLocalSapicSize;
+constexpr size_t kIoSapicSize = 16;
+constexpr size_t kMadtSize = kMadtHeaderSize + kProcessorLocalSapicSize + kIoSapicSize;
 constexpr size_t kFadtV3Size = 244;
 constexpr size_t kFacsSize = 64;
 constexpr size_t kDsdtAmlSize = 18;
@@ -96,5 +97,9 @@ buildAcpiFirmwareTables(const EfiHandoffLayout& layout);
 // It clears the two dedicated ACPI pages, writes every generated structure,
 // then publishes the ACPI 2.0 EFI configuration-table entry.
 bool publishAcpiFirmwareTables(IMemory& memory, const EfiHandoffLayout& layout);
+
+// Explicit migration for a verified pre-discovery R29 checkpoint. Only the
+// firmware tables are replaced. The checkpoint file is never modified.
+bool upgradeLegacyAcpiFirmware(IMemory& memory, const EfiHandoffLayout& layout);
 
 } // namespace ia64::acpi

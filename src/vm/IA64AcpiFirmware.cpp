@@ -1,4 +1,5 @@
 #include "IA64AcpiFirmware.h"
+#include "AcpiFixedHardware.h"
 
 #include <algorithm>
 #include <cstring>
@@ -12,10 +13,20 @@ namespace {
 constexpr uint32_t kFadtRevisionAcpi3 = 3;
 constexpr uint8_t kDsdtRevisionAcpi2 = 2;
 
+void put64(std::span<uint8_t> bytes, size_t offset, uint64_t value);
+
 void put32(std::span<uint8_t> bytes, size_t offset, uint32_t value) {
     for (size_t i = 0; i < sizeof(value); ++i) {
         bytes[offset + i] = static_cast<uint8_t>((value >> (i * 8)) & 0xFFU);
     }
+}
+
+void putGas(std::span<uint8_t> bytes, size_t offset, uint8_t width,
+            uint64_t address) {
+    bytes[offset] = 0; // System Memory
+    bytes[offset + 1] = width;
+    // Bit offset and ACPI 3 reserved access-size byte are zero.
+    put64(bytes, offset + 4, address);
 }
 
 void put64(std::span<uint8_t> bytes, size_t offset, uint64_t value) {
@@ -48,6 +59,7 @@ void writeTableHeader(std::span<uint8_t> bytes,
 }
 
 void finishChecksum(std::span<uint8_t> bytes) {
+    bytes[9] = 0;
     bytes[9] = static_cast<uint8_t>(0U - checksum(bytes, bytes.size()));
 }
 
@@ -176,7 +188,8 @@ Madt buildMadt(uint8_t acpiProcessorId,
 
     writeTableHeader(bytes, "APIC", static_cast<uint32_t>(bytes.size()), 1);
     put32(bytes, 36, 0xFEE00000U);
-    put32(bytes, 40, 1U);
+    // No legacy 8259 PIC is present. Route the SCI through the I/O SAPIC.
+    put32(bytes, 40, 0);
 
     const size_t entry = kMadtHeaderSize;
     bytes[entry] = kMadtTypeProcessorLocalSapic;
@@ -187,11 +200,17 @@ Madt buildMadt(uint8_t acpiProcessorId,
     put32(bytes, entry + 8, flags);
     put32(bytes, entry + 12, uid);
 
+    const size_t io = entry + kProcessorLocalSapicSize;
+    bytes[io] = 6; // I/O SAPIC
+    bytes[io + 1] = kIoSapicSize;
+    put32(bytes, io + 4, kAcpiSciGsi);
+    put64(bytes, io + 8, kAcpiIoSapicBase);
+
     finishChecksum(bytes);
     return madt;
 }
 
-std::optional<Fadt> buildFadt(uint64_t facsAddress, uint64_t dsdtAddress) {
+static std::optional<Fadt> buildLegacyFadt(uint64_t facsAddress, uint64_t dsdtAddress) {
     if (!fitsLegacyAddress(facsAddress) || !fitsLegacyAddress(dsdtAddress)) {
         return std::nullopt;
     }
@@ -212,6 +231,24 @@ std::optional<Fadt> buildFadt(uint64_t facsAddress, uint64_t dsdtAddress) {
     // The current IA-64 model has no ACPI fixed PM blocks, SCI, SMI command
     // port, reset register, or sleep-control hardware. The zero-initialized
     // fields leave each of those capabilities unadvertised.
+    finishChecksum(bytes);
+    return fadt;
+}
+
+std::optional<Fadt> buildFadt(uint64_t facsAddress, uint64_t dsdtAddress) {
+    auto fadt = buildLegacyFadt(facsAddress, dsdtAddress);
+    if (!fadt) return std::nullopt;
+    auto bytes = std::span<uint8_t>(fadt->bytes);
+    put32(bytes, 24, 2); // fixed-hardware firmware revision
+    bytes[46] = static_cast<uint8_t>(kAcpiSciGsi);
+    // ACPI-only platform, no SMI command or optional PM/GPE blocks.
+    put32(bytes, 112, 1U << 5); // sleep button is not a fixed event
+    bytes[88] = 4;  // PM1 event status + enable
+    bytes[89] = 2;  // PM1 control
+    bytes[91] = 4;  // PM timer
+    putGas(bytes, 148, 32, kAcpiFixedBase);
+    putGas(bytes, 172, 16, kAcpiFixedBase + 4);
+    putGas(bytes, 208, 32, kAcpiFixedBase + 8);
     finishChecksum(bytes);
     return fadt;
 }
@@ -284,7 +321,7 @@ buildAcpiFirmwareTables(const EfiHandoffLayout& layout) {
 }
 
 bool publishAcpiFirmwareTables(IMemory& memory, const EfiHandoffLayout& layout) {
-    if (layout.end > memory.GetTotalSize() ||
+    if (memory.GetTotalSize() > kAcpiFixedBase || layout.end > memory.GetTotalSize() ||
         layout.configurationTableAddr > memory.GetTotalSize() ||
         kEfiConfigurationTableEntrySize * 2 >
             memory.GetTotalSize() - layout.configurationTableAddr) {
@@ -310,6 +347,43 @@ bool publishAcpiFirmwareTables(IMemory& memory, const EfiHandoffLayout& layout) 
     const auto entry = buildEfiConfigurationTableEntry(layout.rsdpAddr);
     memory.Write(layout.configurationTableAddr + kEfiConfigurationTableEntrySize,
                  entry.data(), entry.size());
+    return true;
+}
+
+bool upgradeLegacyAcpiFirmware(IMemory& memory, const EfiHandoffLayout& layout) {
+    if (memory.GetTotalSize() > kAcpiFixedBase || !validLayout(layout)) return false;
+    const uint64_t oldMadtAddress = layout.acpiReclaimBase + 0x80;
+    const auto legacyFadt = buildLegacyFadt(layout.facsAddr, layout.dsdtAddr);
+    const auto tables = buildAcpiFirmwareTables(layout);
+    if (!legacyFadt || !tables) return false;
+    std::array<uint8_t, kFadtV3Size> oldFadt{};
+    memory.Read(layout.fadtAddr, oldFadt.data(), oldFadt.size());
+    if (oldFadt != legacyFadt->bytes) return false;
+    auto oldRsdt = buildRsdt(oldMadtAddress, layout.fadtAddr);
+    auto oldXsdt = buildXsdt(oldMadtAddress, layout.fadtAddr);
+    const auto oldRsdp = buildRsdp(layout.rsdtAddr, layout.xsdtAddr);
+    auto legacyMadt = buildMadt(0, 0, 0, kMadtFlagEnabled, 0);
+    constexpr size_t legacyMadtSize = kMadtHeaderSize + kProcessorLocalSapicSize;
+    auto legacyBytes = std::span<uint8_t>(legacyMadt.bytes).first(legacyMadtSize);
+    put32(legacyBytes, 4, legacyMadtSize);
+    put32(legacyBytes, 40, 1); // original PCAT_COMPAT flag
+    finishChecksum(legacyBytes);
+    auto matches = [&memory](uint64_t address, std::span<const uint8_t> expected) {
+        std::vector<uint8_t> actual(expected.size());
+        memory.Read(address, actual.data(), actual.size());
+        return std::equal(actual.begin(), actual.end(), expected.begin());
+    };
+    const std::array<uint8_t, kMadtSize> empty{};
+    if (!matches(layout.rsdpAddr, oldRsdp.bytes) ||
+        !matches(layout.rsdtAddr, oldRsdt.bytes) ||
+        !matches(layout.xsdtAddr, oldXsdt.bytes) ||
+        !matches(oldMadtAddress, legacyBytes) ||
+        !matches(layout.madtAddr, empty)) return false;
+    // Publish the new MADT first and the root pointers after the FADT.
+    memory.Write(layout.madtAddr, tables->madt.bytes.data(), tables->madt.bytes.size());
+    memory.Write(layout.fadtAddr, tables->fadt.bytes.data(), tables->fadt.bytes.size());
+    memory.Write(layout.rsdtAddr, tables->rsdt.bytes.data(), tables->rsdt.bytes.size());
+    memory.Write(layout.xsdtAddr, tables->xsdt.bytes.data(), tables->xsdt.bytes.size());
     return true;
 }
 

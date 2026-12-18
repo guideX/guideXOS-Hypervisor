@@ -5,6 +5,7 @@
 #include "decoder.h"
 #include "logger.h"
 #include "memory.h"
+#include "IA64AcpiFirmware.h"
 
 #include <algorithm>
 #include <array>
@@ -44,6 +45,10 @@ struct Options {
     std::string oraclePath;
     std::string checkpointWritePath;
     std::string checkpointReadPath;
+    bool upgradeAcpi = false;
+    std::string continuationCheckpointPath;
+    std::string acpiAccessLogPath;
+    std::string acpiStateLogPath;
     std::string guestIdentity =
         "artifact-c:size=13035024;sha256=81B843ACDD1F69456D5D1BF2C6FE7059ECB8730BAAD1405BFFA109872EF23B45;iso-size=4695296000;gzip-sha256=4C62D04431645C8F5F4CC30861DE30A153C47D5B487549B5CFCCF2DE03B8B94";
     std::string equivalenceLogPath;
@@ -187,6 +192,14 @@ bool parseOptions(int argc, char** argv, Options& options) {
             options.checkpointWritePath = argv[++i];
         } else if (argument == "--checkpoint-read" && i + 1 < argc) {
             options.checkpointReadPath = argv[++i];
+        } else if (argument == "--upgrade-acpi-fixed-hardware") {
+            options.upgradeAcpi = true;
+        } else if (argument == "--continuation-checkpoint" && i + 1 < argc) {
+            options.continuationCheckpointPath = argv[++i];
+        } else if (argument == "--acpi-access-log" && i + 1 < argc) {
+            options.acpiAccessLogPath = argv[++i];
+        } else if (argument == "--acpi-state-log" && i + 1 < argc) {
+            options.acpiStateLogPath = argv[++i];
         } else if (argument == "--guest-identity" && i + 1 < argc) {
             options.guestIdentity = argv[++i];
         } else if (argument == "--equivalence-log" && i + 1 < argc) {
@@ -244,7 +257,8 @@ bool parseOptions(int argc, char** argv, Options& options) {
         }
     }
     return !options.isoPath.empty() && options.cycles > 0 && options.memoryMiB >= 1 &&
-           options.handoffCycles > 0 && options.postCheckpointCycles > 0 &&
+           options.handoffCycles > 0 && (options.postCheckpointCycles > 0 ||
+               (!options.checkpointReadPath.empty() && !options.continuationCheckpointPath.empty())) &&
            std::all_of(options.dumpMemoryRanges.begin(), options.dumpMemoryRanges.end(),
                        [](const Options::MemoryRangeDump& dump) {
                            return dump.size != 0 && !dump.path.empty();
@@ -2818,6 +2832,53 @@ int main(int argc, char** argv) {
                           << checkpointError << "\"\n";
                 return 1;
             }
+            if (options.upgradeAcpi) {
+                ia64::EfiHandoffLayout layout;
+                if (!ia64::tryComputeEfiHandoffLayout(vm->getMemory().GetTotalSize(), layout) ||
+                    !ia64::acpi::upgradeLegacyAcpiFirmware(vm->getMemory(), layout)) {
+                    std::cerr << "[IA64-ACPI] legacy firmware verification or upgrade failed\n";
+                    return 1;
+                }
+                std::cerr << "[IA64-ACPI] verified legacy firmware upgraded to fixed-hardware revision 2\n";
+            }
+            std::ofstream acpiStateLog;
+            if (!options.acpiStateLogPath.empty()) {
+                acpiStateLog.open(options.acpiStateLogPath);
+                if (!acpiStateLog) return 1;
+            }
+            auto logAcpiState = [&](const char* label) {
+                if (!acpiStateLog.is_open()) return;
+                const auto fixed = vm->getAcpiFixedHardware().State();
+                const auto sapic = vm->getAcpiIoSapic().State();
+                const auto& cpu = vm->getCPUState(0);
+                acpiStateLog << label << " cycle=" << vm->getCyclesExecuted()
+                    << " ip=0x" << std::hex << vm->getIP(0) << " itc=0x" << cpu.GetAR(44)
+                    << " cfm=0x" << cpu.GetCFM() << " pfs=0x" << cpu.GetPFS()
+                    << " status=0x" << fixed.status << " enable=0x" << fixed.enable
+                    << " control=0x" << fixed.control << " timer=0x" << fixed.counter
+                    << " fraction=0x" << fixed.fraction << " selector=0x" << sapic.selector
+                    << " low=0x" << sapic.low << " high=0x" << sapic.high
+                    << " line=" << sapic.line << " remote_irr=" << sapic.remoteIrr << std::dec << "\n";
+            };
+            logAcpiState("restored");
+            std::ofstream acpiAccessLog;
+            if (!options.acpiAccessLogPath.empty()) {
+                acpiAccessLog.open(options.acpiAccessLogPath);
+                if (!acpiAccessLog) {
+                    std::cerr << "[IA64-ACPI] cannot open access log\n";
+                    return 1;
+                }
+                vm->getAcpiFixedHardware().SetAccessObserver(
+                    [&acpiAccessLog, vm](uint64_t address, size_t width, bool write, uint32_t value) {
+                        const auto* plugin = getPlugin(*vm);
+                        acpiAccessLog << "cycle=" << vm->getCyclesExecuted()
+                            << " ip=0x" << std::hex << vm->getIP(0) << std::dec
+                            << " slot=" << (plugin ? plugin->getCurrentSlot() : 0) << " "
+                            << (write ? "write" : "read") << " address=0x" << std::hex
+                            << address << " width=" << std::dec << width * 8
+                            << " value=0x" << std::hex << value << std::dec << "\n";
+                    });
+            }
             std::ostringstream restoredEfiDiagnostics;
             ia64::IA64ISAPlugin* restoredPlugin = getPlugin(*vm);
             if (restoredPlugin != nullptr) {
@@ -2878,6 +2939,24 @@ int main(int argc, char** argv) {
                                                                 options.probeCycleStart,
                                                                 options.probeCycleEnd,
                                                                 options.taskCopyCapturePath);
+            logAcpiState("continued");
+            if (!options.continuationCheckpointPath.empty()) {
+                std::string error;
+                for (unsigned i = 0; i < 4; ++i) {
+                    const auto* plugin = getPlugin(*vm);
+                    if (plugin && plugin->isAtBundleBoundary()) break;
+                    if (!vm->stepCPU(0)) break;
+                }
+                if (std::filesystem::exists(options.continuationCheckpointPath) ||
+                    !vm->writeDiagnosticCheckpoint(options.continuationCheckpointPath,
+                                                   options.guestIdentity, &error)) {
+                    std::cerr << "[IA64-CHECKPOINT] continuation-write-failed " << error << "\n";
+                } else {
+                    std::cerr << "[IA64-CHECKPOINT] continuation-written\n";
+                }
+                logAcpiState("checkpoint");
+            }
+            vm->getAcpiFixedHardware().SetAccessObserver({});
             const std::string restoreLog = options.equivalenceLogPath.empty()
                 ? std::string()
                 : options.equivalenceLogPath + ".restore.log";

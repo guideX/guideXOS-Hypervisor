@@ -14,7 +14,7 @@ class VirtualMachine;
  */
 class VMCheckpointCodec {
 public:
-    static constexpr uint32_t kFormatVersion = 1;
+    static constexpr uint32_t kFormatVersion = 2;
 
     static bool write(const VirtualMachine& vm,
                       const std::string& path,

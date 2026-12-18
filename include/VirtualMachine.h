@@ -8,6 +8,7 @@
 #include "VMMetadata.h"
 #include "VMBootStateMachine.h"
 #include "VMSnapshot.h"
+#include "AcpiFixedHardware.h"
 #include "CPUContext.h"
 #include "Watchpoint.h"
 #include "ICPUScheduler.h"
@@ -135,6 +136,8 @@ struct DebuggerSnapshot {
     };
 
     MemorySnapshot memory;
+    AcpiFixedState acpiFixed;
+    AcpiIoSapicState acpiIoSapic;
     std::vector<CPURecord> cpus;
     VMState vmState;
     int activeCPUIndex;
@@ -308,6 +311,10 @@ public:
      */
     IMemory& getMemory();
     const IMemory& getMemory() const;
+    AcpiFixedHardware& getAcpiFixedHardware() { return *acpiFixed_; }
+    AcpiIoSapic& getAcpiIoSapic() { return *acpiIoSapic_; }
+    const AcpiFixedHardware& getAcpiFixedHardware() const { return *acpiFixed_; }
+    const AcpiIoSapic& getAcpiIoSapic() const { return *acpiIoSapic_; }
 
     /**
      * Get CPU context (for advanced access)
@@ -634,8 +641,8 @@ public:
 
     /**
      * Write/read the optional, full-state on-disk diagnostic checkpoint.
-     * The checkpoint can only be written at the post-ExitBootServices kernel
-     * handoff boundary exposed by IA64ISAPlugin.
+     * The checkpoint can be written at an IA-64 bundle boundary after the
+     * ExitBootServices handoff has been consumed.
      */
     bool writeDiagnosticCheckpoint(const std::string& path,
                                    const std::string& guestIdentity,
@@ -660,6 +667,8 @@ private:
     std::unique_ptr<VirtualConsole> consoleDevice_;
     std::unique_ptr<VirtualTimer> timerDevice_;
     std::unique_ptr<FramebufferDevice> framebufferDevice_;
+    std::unique_ptr<AcpiIoSapic> acpiIoSapic_;
+    std::unique_ptr<AcpiFixedHardware> acpiFixed_;
 
     // ========================================================================
     // VM State

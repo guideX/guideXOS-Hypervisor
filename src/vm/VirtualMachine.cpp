@@ -103,10 +103,29 @@ try {
             return false;
         });
 
+    acpiIoSapic_ = std::make_unique<AcpiIoSapic>(
+        [this](uint16_t destination, uint8_t vector) {
+            for (CPUContext& context : cpus_) {
+                auto* ia64 = dynamic_cast<IA64ISAPlugin*>(context.isaPlugin.get());
+                if (!ia64 || !context.cpu) continue;
+                const auto lid = static_cast<uint16_t>(ia64->getCPUState().GetCR(IA64_CR_LID));
+                if (lid != destination) continue;
+                ia64->queueInterrupt(vector);
+                if (context.state == CPUExecutionState::WAITING)
+                    context.state = CPUExecutionState::RUNNING;
+                return true;
+            }
+            return false;
+        });
+    acpiFixed_ = std::make_unique<AcpiFixedHardware>(
+        [this](bool asserted) { acpiIoSapic_->SetLine(asserted); });
+
     memory_->RegisterDevice(consoleDevice_.get());
     memory_->RegisterDevice(timerDevice_.get());
     memory_->RegisterDevice(framebufferDevice_.get());
     memory_->RegisterDevice(processorInterruptBlock_.get());
+    memory_->RegisterDevice(acpiIoSapic_.get());
+    memory_->RegisterDevice(acpiFixed_.get());
         
     // Create CPU contexts with specified ISA
     if (!createCPUs(numCPUs, isaName)) {
@@ -997,6 +1016,8 @@ DebuggerControlFlowState VirtualMachine::inspectControlFlow() const {
 DebuggerSnapshot VirtualMachine::createSnapshot() const {
     DebuggerSnapshot snapshot;
     snapshot.memory = memory_->CreateSnapshot();
+    snapshot.acpiFixed = acpiFixed_->State();
+    snapshot.acpiIoSapic = acpiIoSapic_->State();
     snapshot.vmState = state_;
     snapshot.activeCPUIndex = activeCPUIndex_;
     snapshot.cyclesExecuted = cyclesExecuted_;
@@ -1024,6 +1045,8 @@ bool VirtualMachine::restoreSnapshot(const DebuggerSnapshot& snapshot) {
         return false;
     }
 
+    if (!acpiFixed_->Restore(snapshot.acpiFixed) || !acpiIoSapic_->Restore(snapshot.acpiIoSapic))
+        return false;
     memory_->RestoreSnapshot(snapshot.memory);
     for (size_t i = 0; i < cpus_.size(); ++i) {
         if (cpus_[i].cpu) {
@@ -1340,6 +1363,7 @@ if (!isValidCPUIndex(cpuIndex)) {
         if (timerDevice_) {
             timerDevice_->Tick(1);
         }
+        acpiFixed_->Tick(1);
 
         if (state_ == VMState::PAUSED) {
             return false;
@@ -1558,6 +1582,8 @@ VMStateSnapshot snapshot = snapshotManager_->resolveSnapshot(snapshotId);
 
 VMStateSnapshot VirtualMachine::captureVMSnapshot() const {
     VMStateSnapshot snapshot;
+    snapshot.acpiFixed = acpiFixed_->State();
+    snapshot.acpiIoSapic = acpiIoSapic_->State();
     
     // Capture CPU states
     for (size_t i = 0; i < cpus_.size(); ++i) {
@@ -1617,7 +1643,9 @@ VMStateSnapshot VirtualMachine::captureVMSnapshot() const {
 
 bool VirtualMachine::restoreVMSnapshot(const VMStateSnapshot& snapshot) {
     // Validate snapshot
-    if (snapshot.cpus.size() != cpus_.size()) {
+    if (snapshot.cpus.size() != cpus_.size() ||
+        !acpiFixed_->Restore(snapshot.acpiFixed) ||
+        !acpiIoSapic_->Restore(snapshot.acpiIoSapic)) {
         LOG_ERROR("Snapshot CPU count mismatch");
         return false;
     }

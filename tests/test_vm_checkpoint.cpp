@@ -240,6 +240,22 @@ int main() {
         vm->getMemory().loadBuffer(0x6000, expectedMemory);
         const std::filesystem::path roundTrip =
             std::filesystem::temp_directory_path() / "guidexos-checkpoint-rse-roundtrip.gxcp";
+        // Exercise the production MMIO router and retain a pending SCI in the
+        // checkpoint, including a nonzero fractional timer phase.
+        const auto parentSnapshot = vm->captureVMSnapshot();
+        auto& fixed = vm->getAcpiFixedHardware();
+        const uint8_t enablePower[2]{0, 1};
+        vm->getMemory().Write(0xF0000002ULL, enablePower, sizeof(enablePower));
+        fixed.SignalEvent(0x100);
+        fixed.Tick(1234);
+        const auto expectedFixed = fixed.State();
+        check(vm->getAcpiIoSapic().State().line, "production SCI line follows fixed event");
+        const auto currentSnapshot = vm->captureVMSnapshot();
+        const auto delta = ia64::VMSnapshotManager::computeDelta(currentSnapshot, parentSnapshot);
+        const auto applied = ia64::VMSnapshotManager::applyDelta(parentSnapshot, delta);
+        check(applied.acpiFixed == currentSnapshot.acpiFixed &&
+              applied.acpiIoSapic == currentSnapshot.acpiIoSapic,
+              "snapshot deltas preserve ACPI timer and SCI state");
         std::string roundTripError;
         check(vm->writeDiagnosticCheckpoint(roundTrip.string(), "test-identity", &roundTripError),
               "full checkpoint writer captures plugin state and guest RAM");
@@ -258,6 +274,13 @@ int main() {
               "full checkpoint restores physical GR state");
         check(sameRse(restoredCpu.GetRSEState(), rse),
               "full checkpoint restores RSE ring and partition state");
+        const auto restoredFixed = vm->getAcpiFixedHardware().State();
+        check(restoredFixed.counter == expectedFixed.counter &&
+              restoredFixed.fraction == expectedFixed.fraction &&
+              restoredFixed.status == expectedFixed.status &&
+              restoredFixed.enable == expectedFixed.enable &&
+              vm->getAcpiIoSapic().State().line,
+              "checkpoint restores ACPI timer phase and pending SCI");
         std::vector<uint8_t> checkpointMemory(expectedMemory.size(), 0);
         vm->getMemory().Read(0x6000, checkpointMemory.data(), checkpointMemory.size());
         check(checkpointMemory == expectedMemory,

@@ -24,14 +24,15 @@ namespace {
 
 constexpr char kMagic[] = "GXIA64VM";
 constexpr size_t kMagicSize = sizeof(kMagic) - 1;
-constexpr uint32_t kPayloadVersion = 1;
+constexpr uint32_t kPayloadVersion = 2;
 constexpr size_t kMaxHeaderString = 1U << 20;
 constexpr size_t kMaxPayloadBytes = (2ULL << 30);
 constexpr size_t kMaxPageEntries = 16U * 1024U * 1024U;
 constexpr size_t kMaxCpuCount = 64;
 constexpr size_t kMaxDeviceBytes = 256U * 1024U * 1024U;
 constexpr uint32_t kLittleEndianMarker = 0x01020304U;
-constexpr const char* kCheckpointBuildIdentity = "guideXOS-Hypervisor/IA64-checkpoint-v1";
+constexpr const char* kCheckpointBuildIdentity = "guideXOS-Hypervisor/IA64-checkpoint-v2";
+constexpr const char* kLegacyCheckpointBuildIdentity = "guideXOS-Hypervisor/IA64-checkpoint-v1";
 
 void setError(std::string* error, const std::string& message) {
     if (error != nullptr) *error = message;
@@ -326,7 +327,7 @@ bool readHeader(std::istream& input, Header& header, std::string* error) {
     }
     uint32_t headerSize = 0;
     if (!readU32(input, header.version) || !readU32(input, headerSize) ||
-        header.version != VMCheckpointCodec::kFormatVersion) {
+        (header.version != 1 && header.version != VMCheckpointCodec::kFormatVersion)) {
         setError(error, "unsupported checkpoint format version");
         return false;
     }
@@ -525,6 +526,12 @@ bool VMCheckpointCodec::write(const VirtualMachine& vm,
         payload.u32(static_cast<uint32_t>(schedulerState.numCPUs)); payload.u64(schedulerState.quantumSize);
         payload.u64(static_cast<uint64_t>(schedulerState.cpuBundleCounters.size()));
         for (uint64_t value : schedulerState.cpuBundleCounters) payload.u64(value);
+        const AcpiFixedState fixed = vm.acpiFixed_->State();
+        payload.u32(fixed.counter); payload.u32(fixed.fraction);
+        payload.u32(fixed.status); payload.u32(fixed.enable); payload.u32(fixed.control);
+        const AcpiIoSapicState sapic = vm.acpiIoSapic_->State();
+        payload.u32(sapic.selector); payload.u32(sapic.low); payload.u32(sapic.high);
+        payload.u8(sapic.line ? 1 : 0); payload.u8(sapic.remoteIrr ? 1 : 0);
 
         if (payload.data.size() > kMaxPayloadBytes) { setError(error, "checkpoint payload is too large"); return false; }
         Header header;
@@ -539,7 +546,7 @@ bool VMCheckpointCodec::write(const VirtualMachine& vm,
         header.framebufferBase = framebuffer.baseAddress; header.framebufferSize = framebuffer.framebuffer.size();
         header.checkpointCycles = vm.cyclesExecuted_; header.checkpointIP = vm.cpus_[0].cpu->getIP(); header.checkpointSlot = 0;
         header.guestIdentity = guestIdentity; header.architecture = "IA-64";
-        header.checkpointKind = "after-ExitBootServices-kernel-handoff";
+        header.checkpointKind = "after-ExitBootServices-kernel-continuation";
         header.buildIdentity = kCheckpointBuildIdentity;
         Writer headerBytes; writeHeader(headerBytes, header);
 
@@ -573,8 +580,9 @@ bool VMCheckpointCodec::read(VirtualMachine& vm,
         Header header;
         if (!readHeader(input, header, error)) return false;
         if (header.architecture != "IA-64" ||
-            header.buildIdentity != kCheckpointBuildIdentity ||
-            header.checkpointKind != "after-ExitBootServices-kernel-handoff" ||
+            header.buildIdentity != (header.version == 1 ? kLegacyCheckpointBuildIdentity : kCheckpointBuildIdentity) ||
+            (header.checkpointKind != "after-ExitBootServices-kernel-handoff" &&
+             header.checkpointKind != "after-ExitBootServices-kernel-continuation") ||
             (!expectedGuestIdentity.empty() && header.guestIdentity != expectedGuestIdentity)) {
             setError(error, "checkpoint guest identity or architecture mismatch"); return false;
         }
@@ -599,7 +607,8 @@ bool VMCheckpointCodec::read(VirtualMachine& vm,
         if (sha256(payload) != header.payloadHash) { setError(error, "checkpoint payload hash mismatch"); return false; }
 
         Reader reader(payload);
-        if (reader.u32() != kPayloadVersion || reader.u32() != header.cpuCount) {
+        const uint32_t payloadVersion = reader.u32();
+        if (payloadVersion != header.version || reader.u32() != header.cpuCount) {
             setError(error, "checkpoint payload version or CPU count mismatch"); return false;
         }
         std::vector<ParsedCPU> parsedCPUs;
@@ -669,6 +678,29 @@ bool VMCheckpointCodec::read(VirtualMachine& vm,
         if (!reader.valid() || bundleCounterCount > kMaxCpuCount) { setError(error, "invalid scheduler state"); return false; }
         schedulerState.cpuBundleCounters.reserve(static_cast<size_t>(bundleCounterCount));
         for (uint64_t i = 0; i < bundleCounterCount; ++i) schedulerState.cpuBundleCounters.push_back(reader.u64());
+        AcpiFixedState fixed;
+        AcpiIoSapicState sapic;
+        if (payloadVersion >= 2) {
+            fixed.counter = reader.u32(); fixed.fraction = reader.u32();
+            const uint32_t status = reader.u32(), enable = reader.u32(), control = reader.u32();
+            if (status > 0xffff || enable > 0xffff || control > 0xffff) {
+                setError(error, "invalid ACPI fixed register state"); return false;
+            }
+            fixed.status = static_cast<uint16_t>(status);
+            fixed.enable = static_cast<uint16_t>(enable);
+            fixed.control = static_cast<uint16_t>(control);
+            sapic.selector = reader.u32(); sapic.low = reader.u32(); sapic.high = reader.u32();
+            const uint8_t line = reader.u8(), irr = reader.u8();
+            if (line > 1 || irr > 1 || (line != 0) != ((fixed.status & fixed.enable) != 0)) {
+                setError(error, "invalid ACPI interrupt state"); return false;
+            }
+            sapic.line = line != 0; sapic.remoteIrr = irr != 0;
+        }
+        AcpiFixedHardware fixedValidator;
+        AcpiIoSapic sapicValidator;
+        if (!fixedValidator.Restore(fixed) || !sapicValidator.Restore(sapic)) {
+            setError(error, "invalid ACPI device state"); return false;
+        }
         const FramebufferDeviceState currentFramebuffer = vm.framebufferDevice_->createSnapshot();
         const bool vmStateValid = static_cast<uint32_t>(vmState) <= static_cast<uint32_t>(VMState::RESTORING);
         const bool bootStateValid = static_cast<uint32_t>(bootState) <= static_cast<uint32_t>(VMBootState::EMERGENCY_HALT);
@@ -708,6 +740,8 @@ bool VMCheckpointCodec::read(VirtualMachine& vm,
         vm.memory_->SetMMUEnabled(header.mmuEnabled);
         vm.consoleDevice_->restoreSnapshot(console);
         vm.timerDevice_->restoreSnapshot(timer);
+        vm.acpiFixed_->Restore(fixed);
+        vm.acpiIoSapic_->Restore(sapic);
         vm.interruptController_->restoreSnapshot(interrupts);
         if (!vm.framebufferDevice_->restoreSnapshot(framebuffer)) {
             setError(error, "framebuffer restore failed");
