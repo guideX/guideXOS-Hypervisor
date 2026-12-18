@@ -19,7 +19,11 @@ namespace ia64 {
 class ARM32ISAState final : public ISAState {
 public:
     static constexpr size_t kRegisterCount = 16;
-    static constexpr size_t kSerializedSize = 156;
+    static constexpr size_t kSerializedSize = 164;
+    static constexpr uint32_t kSctlrFixed = 0x00C50078U;
+    static constexpr uint32_t kSctlrV = 1U << 13;
+    static constexpr uint32_t kMidr = 0x000F0000U;
+    static constexpr uint32_t kMpidr = 0;
     static constexpr uint32_t kCpsrN = 1U << 31;
     static constexpr uint32_t kCpsrZ = 1U << 30;
     static constexpr uint32_t kCpsrC = 1U << 29;
@@ -47,6 +51,11 @@ public:
     bool hasSPSR() const;
     uint32_t getSPSR() const;
     void setSPSR(uint32_t value);
+    uint32_t getSCTLR() const { return sctlr_; }
+    uint32_t getVBAR() const { return vbar_; }
+    bool writeSCTLR(uint32_t value);
+    void writeVBAR(uint32_t value) { vbar_ = value & ~31U; }
+    uint32_t vectorBase() const { return (sctlr_ & kSctlrV) ? 0xFFFF0000U : vbar_; }
     bool flagN() const { return (cpsr_ & kCpsrN) != 0; }
     bool flagZ() const { return (cpsr_ & kCpsrZ) != 0; }
     bool flagC() const { return (cpsr_ & kCpsrC) != 0; }
@@ -72,6 +81,8 @@ private:
     std::array<uint32_t, 5> spsr_{};
     uint32_t pc_ = 0;
     uint32_t cpsr_ = 0;
+    uint32_t sctlr_ = kSctlrFixed;
+    uint32_t vbar_ = 0;
 };
 
 /** ARMv7-A A32 plugin for the implemented instruction subset. */
@@ -98,9 +109,10 @@ public:
     size_t getWordSize() const override { return 32; }
     bool isLittleEndian() const override { return true; }
     bool hasFeature(const std::string& feature) const override;
+    const std::string& lastSystemControlError() const { return systemControlError_; }
 
 private:
-    enum class Operation : uint8_t { MOV, ADD, SUB, CMP, AND, ORR, EOR, MRS, MSR, SVC, UDF, ExceptionReturn };
+    enum class Operation : uint8_t { MOV, ADD, SUB, CMP, AND, ORR, EOR, MRS, MSR, SVC, UDF, ExceptionReturn, MRC, MCR, ISB };
     struct DecodedInstruction {
         uint32_t raw = 0;
         uint32_t address = 0;
@@ -116,6 +128,7 @@ private:
         bool immediateCarry = false;
         bool savedStatus = false;
         uint8_t fieldMask = 0;
+        uint8_t coprocessor = 0, opc1 = 0, crn = 0, crm = 0, opc2 = 0;
     };
     struct FetchResult {
         bool ok = false;
@@ -139,10 +152,12 @@ private:
     enum class ExceptionClass { SupervisorCall, UndefinedInstruction };
     void enterException(ExceptionClass exception, uint32_t instructionAddress);
     bool returnFromException();
+    ISAExecutionResult executeSystemControl();
 
     ARM32ISAState state_;
     DecodedInstruction decoded_;
     bool decodedValid_ = false;
+    std::string systemControlError_;
 };
 
 } // namespace ia64

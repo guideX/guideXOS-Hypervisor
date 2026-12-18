@@ -54,6 +54,15 @@ void ARM32ISAState::reset() {
     spsr_.fill(0x1D3U);
     pc_ = 0;
     cpsr_ = 0x1D3U;
+    sctlr_ = kSctlrFixed;
+    vbar_ = 0;
+}
+
+bool ARM32ISAState::writeSCTLR(uint32_t value) {
+    // Preserve fixed ones and reject requests for unimplemented controls.
+    if (value & ~(kSctlrFixed | kSctlrV)) return false;
+    sctlr_ = kSctlrFixed | (value & kSctlrV);
+    return true;
 }
 
 bool ARM32ISAState::decodeMode(uint32_t bits, Mode& mode) {
@@ -139,8 +148,8 @@ std::unique_ptr<ISAState> ARM32ISAState::clone() const {
 void ARM32ISAState::serialize(uint8_t* buffer) const {
     if (!buffer) throw std::invalid_argument("ARM32 serialization buffer is null");
     buffer[0] = 'G'; buffer[1] = 'X'; buffer[2] = 'A'; buffer[3] = 'R';
-    buffer[4] = 2; buffer[5] = 0;
-    buffer[6] = 148; buffer[7] = 0;
+    buffer[4] = 3; buffer[5] = 0;
+    buffer[6] = 156; buffer[7] = 0;
     size_t offset = 8;
     auto put = [&](uint32_t value) { writeLE32(buffer + offset, value); offset += 4; };
     for (auto value : low_) put(value);
@@ -150,6 +159,8 @@ void ARM32ISAState::serialize(uint8_t* buffer) const {
     put(pc_);
     put(cpsr_);
     for (auto value : spsr_) put(value);
+    put(sctlr_);
+    put(vbar_);
 }
 
 void ARM32ISAState::deserialize(const uint8_t* buffer) {
@@ -166,7 +177,8 @@ void ARM32ISAState::deserialize(const uint8_t* buffer) {
             throw std::invalid_argument("Invalid ARM32 version 1 mode");
         restored.setCPSR(cpsr);
         for (size_t i = 0; i < 16; ++i) restored.writeRegister(i, readLE32(buffer + 8 + 4*i));
-    } else if (buffer[4] == 2 && buffer[6] == 148) {
+    } else if ((buffer[4] == 2 && buffer[6] == 148) ||
+               (buffer[4] == 3 && buffer[6] == 156)) {
         size_t offset = 8;
         auto get = [&]() { uint32_t value = readLE32(buffer + offset); offset += 4; return value; };
         for (auto& value : restored.low_) value = get();
@@ -178,6 +190,14 @@ void ARM32ISAState::deserialize(const uint8_t* buffer) {
         for (auto& value : restored.spsr_) {
             value = get();
             if (!validCPSR(value)) throw std::invalid_argument("Invalid ARM32 saved status");
+        }
+        if (buffer[4] == 3) {
+            const uint32_t sctlr = get();
+            const uint32_t vbar = get();
+            if ((sctlr & ~kSctlrV) != kSctlrFixed || (vbar & 31U))
+                throw std::invalid_argument("Invalid ARM32 system control state");
+            restored.sctlr_ = sctlr;
+            restored.vbar_ = vbar;
         }
     } else throw std::invalid_argument("Unsupported ARM32 architectural state format");
     *this = restored;
@@ -196,12 +216,13 @@ std::string ARM32ISAState::toString() const {
 ARM32ISAPlugin::ARM32ISAPlugin() = default;
 
 std::string ARM32ISAPlugin::getName() const { return "ARM32"; }
-std::string ARM32ISAPlugin::getVersion() const { return "ARMv7-A A32 exception subset 3"; }
+std::string ARM32ISAPlugin::getVersion() const { return "ARMv7-A A32 system control subset 4"; }
 
 void ARM32ISAPlugin::reset() {
     state_.reset();
     decoded_ = DecodedInstruction{};
     decodedValid_ = false;
+    systemControlError_.clear();
 }
 
 void ARM32ISAPlugin::setState(const ISAState& state) {
@@ -228,12 +249,13 @@ std::vector<uint8_t> ARM32ISAPlugin::serialize_state() const {
 }
 
 bool ARM32ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
-    if (data.size() != ARM32ISAState::kSerializedSize && data.size() != 76) {
+    if (data.size() != ARM32ISAState::kSerializedSize && data.size() != 156 && data.size() != 76) {
         return false;
     }
     if (data.size() < 8 ||
         !((data.size() == 76 && data[4] == 1 && data[6] == 68) ||
-          (data.size() == ARM32ISAState::kSerializedSize && data[4] == 2 && data[6] == 148)))
+          (data.size() == 156 && data[4] == 2 && data[6] == 148) ||
+          (data.size() == ARM32ISAState::kSerializedSize && data[4] == 3 && data[6] == 156)))
         return false;
     ARM32ISAState restored;
     try {
@@ -249,7 +271,7 @@ bool ARM32ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
 std::string ARM32ISAPlugin::dumpState() const { return state_.toString(); }
 
 bool ARM32ISAPlugin::hasFeature(const std::string& feature) const {
-    return feature == "A32" || feature == "ARM32-1" || feature == "ARM32-2" || feature == "ARM32-3" ||
+    return feature == "A32" || feature == "ARM32-1" || feature == "ARM32-2" || feature == "ARM32-3" || feature == "ARM32-4" ||
            feature == "ARMv7-A-data-processing-subset";
 }
 
@@ -269,11 +291,8 @@ ARM32ISAPlugin::FetchResult ARM32ISAPlugin::fetchInstruction(IMemory& memory,
         result.error = "misaligned A32 instruction address";
         return result;
     }
-    const uint64_t totalSize = static_cast<uint64_t>(memory.GetTotalSize());
-    if (address > totalSize || totalSize - address < 4) {
-        result.error = "A32 instruction fetch is outside guest memory";
-        return result;
-    }
+    // Read through IMemory so mapped ROM and device ranges outside the
+    // contiguous backing buffer can supply instructions. Read reports faults.
     uint8_t bytes[4]{};
     try {
         memory.Read(address, bytes, sizeof(bytes));
@@ -293,9 +312,31 @@ bool ARM32ISAPlugin::decodeInstruction(uint32_t raw, uint32_t address,
                                        DecodedInstruction& decoded,
                                        std::string& error) {
     const uint8_t condition = static_cast<uint8_t>(raw >> 28);
+    if (raw == 0xF57FF06FU) {
+        decoded = DecodedInstruction{};
+        decoded.raw = raw;
+        decoded.address = address;
+        decoded.condition = kConditionAL;
+        decoded.operation = Operation::ISB;
+        return true;
+    }
     if (condition == 0xFU) {
         error = "unconditional encoding space is unsupported";
         return false;
+    }
+    if ((raw & 0x0F000010U) == 0x0E000010U) {
+        decoded = DecodedInstruction{};
+        decoded.raw = raw;
+        decoded.address = address;
+        decoded.condition = condition;
+        decoded.operation = (raw & (1U << 20)) ? Operation::MRC : Operation::MCR;
+        decoded.opc1 = (raw >> 21) & 7U;
+        decoded.crn = (raw >> 16) & 15U;
+        decoded.rd = (raw >> 12) & 15U;
+        decoded.coprocessor = (raw >> 8) & 15U;
+        decoded.opc2 = (raw >> 5) & 7U;
+        decoded.crm = raw & 15U;
+        return true;
     }
     // A32 SVC A1, UDF A1 and the bounded MOVS PC, LR return form.
     if ((raw & 0x0F000000U) == 0x0F000000U ||
@@ -422,6 +463,9 @@ const char* ARM32ISAPlugin::operationName(Operation operation) {
         case Operation::SVC: return "SVC";
         case Operation::UDF: return "UDF";
         case Operation::ExceptionReturn: return "MOVS";
+        case Operation::MRC: return "MRC";
+        case Operation::MCR: return "MCR";
+        case Operation::ISB: return "ISB";
     }
     return "?";
 }
@@ -433,6 +477,13 @@ std::string ARM32ISAPlugin::formatDisassembly(const DecodedInstruction& decoded)
     };
     std::ostringstream out;
     out << operationName(decoded.operation) << conditions[decoded.condition];
+    if (decoded.operation == Operation::ISB) return out.str() + " SY";
+    if (decoded.operation == Operation::MRC || decoded.operation == Operation::MCR) {
+        out << " p" << unsigned(decoded.coprocessor) << ", " << unsigned(decoded.opc1)
+            << ", R" << unsigned(decoded.rd) << ", c" << unsigned(decoded.crn)
+            << ", c" << unsigned(decoded.crm) << ", " << unsigned(decoded.opc2);
+        return out.str();
+    }
     if (decoded.operation == Operation::SVC || decoded.operation == Operation::UDF) {
         out << " #0x" << std::hex << decoded.immediate;
         return out.str();
@@ -556,8 +607,7 @@ void ARM32ISAPlugin::advancePC(uint32_t instructionAddress) {
 void ARM32ISAPlugin::enterException(ExceptionClass exception, uint32_t instructionAddress) {
     using Mode = ARM32ISAState::Mode;
     struct Entry { Mode mode; uint32_t vectorOffset; };
-    // Fixed low vectors, A32 and little endian. A future vector controller can
-    // supply the base and execution-state configuration here.
+    // A32 and little endian remain fixed. SCTLR.V overrides VBAR.
     static constexpr Entry entries[] = {{Mode::Supervisor, 0x08U}, {Mode::Undefined, 0x04U}};
     const Entry entry = entries[static_cast<unsigned>(exception)];
     const uint32_t saved = state_.getCPSR();
@@ -567,7 +617,79 @@ void ARM32ISAPlugin::enterException(ExceptionClass exception, uint32_t instructi
     state_.setCPSR(next);
     state_.setSPSR(saved);
     state_.writeRegister(14, returnAddress);
-    state_.setPC(entry.vectorOffset);
+    state_.setPC(state_.vectorBase() + entry.vectorOffset);
+}
+
+ISAExecutionResult ARM32ISAPlugin::executeSystemControl() {
+    const auto& d = decoded_;
+    enum class Register { Midr, Mpidr, Sctlr, Vbar, Unsupported };
+    Register reg = Register::Unsupported;
+    const bool barrier = d.coprocessor == 15 && d.opc1 == 0 && d.crn == 7 &&
+        d.operation == Operation::MCR &&
+        ((d.crm == 5 && d.opc2 == 4) || (d.crm == 10 && (d.opc2 == 4 || d.opc2 == 5)));
+    if (barrier) {
+        if (d.rd == 15) {
+            systemControlError_ = "CP15 R15 operand is unpredictable and outside the bounded profile";
+            return ISAExecutionResult::EXCEPTION;
+        }
+        // CP15BEN is fixed enabled. Execution is synchronous and this subset
+        // has no pending memory operations or instruction prefetch state.
+        advancePC(d.address);
+        return ISAExecutionResult::CONTINUE;
+    }
+    if (d.coprocessor == 15 && d.opc1 == 0 && d.crm == 0) {
+        // Unallocated principal ID encodings map to MIDR (DDI 0406C.d B3).
+        if (d.crn == 0 && (d.opc2 == 0 || d.opc2 == 4 || d.opc2 == 6 || d.opc2 == 7))
+            reg = Register::Midr;
+        if (d.crn == 0 && d.opc2 == 5) reg = Register::Mpidr;
+        if (d.crn == 1 && d.opc2 == 0) reg = Register::Sctlr;
+        if (d.crn == 12 && d.opc2 == 0) reg = Register::Vbar;
+    }
+    // B3: all User-mode CP15 accesses are UNDEFINED, including unallocated
+    // selectors. PC/APSR operands are UNPREDICTABLE for CP15.
+    if (d.coprocessor == 15 && !state_.isPrivileged()) {
+        enterException(ExceptionClass::UndefinedInstruction, d.address);
+        return ISAExecutionResult::CONTINUE;
+    }
+    if (d.coprocessor == 15 && d.rd == 15) {
+        systemControlError_ = "CP15 R15 operand is unpredictable and outside the bounded profile";
+        return ISAExecutionResult::EXCEPTION;
+    }
+    // No Security, Generic Timer or implementation-defined c15 registers
+    // are modeled. These primary registers are unallocated in this profile.
+    if (d.coprocessor == 15 && (d.crn == 4 || d.crn == 14 || d.crn == 15)) {
+        enterException(ExceptionClass::UndefinedInstruction, d.address);
+        return ISAExecutionResult::CONTINUE;
+    }
+    if (reg == Register::Unsupported) {
+        systemControlError_ = "unsupported coprocessor or CP15 selector";
+        return ISAExecutionResult::EXCEPTION;
+    }
+    const bool read = d.operation == Operation::MRC;
+    if (!read && (reg == Register::Midr || reg == Register::Mpidr)) {
+        systemControlError_ = "write to read-only CP15 register is unpredictable";
+        return ISAExecutionResult::EXCEPTION;
+    }
+    if (read) {
+        uint32_t value = 0;
+        switch (reg) {
+            case Register::Midr: value = ARM32ISAState::kMidr; break;
+            case Register::Mpidr: value = ARM32ISAState::kMpidr; break;
+            case Register::Sctlr: value = state_.getSCTLR(); break;
+            case Register::Vbar: value = state_.getVBAR(); break;
+            case Register::Unsupported: return ISAExecutionResult::EXCEPTION;
+        }
+        state_.writeRegister(d.rd, value);
+    } else {
+        const uint32_t value = state_.readRegister(d.rd);
+        if (reg == Register::Sctlr && !state_.writeSCTLR(value)) {
+            systemControlError_ = "SCTLR requests an unsupported control setting";
+            return ISAExecutionResult::EXCEPTION;
+        }
+        if (reg == Register::Vbar) state_.writeVBAR(value);
+    }
+    advancePC(d.address);
+    return ISAExecutionResult::CONTINUE;
 }
 
 bool ARM32ISAPlugin::returnFromException() {
@@ -585,6 +707,7 @@ bool ARM32ISAPlugin::returnFromException() {
 }
 
 ISAExecutionResult ARM32ISAPlugin::execute(IMemory&, const ISADecodeResult& decodeResult) {
+    systemControlError_.clear();
     if (!decodeResult.valid || decodeResult.internalData != &decoded_ || !decodedValid_ ||
         decodeResult.instructionLength != 4 || decodeResult.instructionAddress != state_.getPC() ||
         decoded_.address != state_.getPC()) {
@@ -595,6 +718,13 @@ ISAExecutionResult ARM32ISAPlugin::execute(IMemory&, const ISADecodeResult& deco
         advancePC(decoded_.address);
         return ISAExecutionResult::CONTINUE;
     }
+
+    if (decoded_.operation == Operation::ISB) {
+        advancePC(decoded_.address);
+        return ISAExecutionResult::CONTINUE;
+    }
+    if (decoded_.operation == Operation::MRC || decoded_.operation == Operation::MCR)
+        return executeSystemControl();
 
     if (decoded_.operation == Operation::SVC || decoded_.operation == Operation::UDF) {
         enterException(decoded_.operation == Operation::SVC ? ExceptionClass::SupervisorCall :
@@ -665,7 +795,8 @@ ISAExecutionResult ARM32ISAPlugin::execute(IMemory&, const ISADecodeResult& deco
         case Operation::ORR: result = left | right; break;
         case Operation::EOR: result = left ^ right; break;
         case Operation::MRS: case Operation::MSR: case Operation::SVC:
-        case Operation::UDF: case Operation::ExceptionReturn: return ISAExecutionResult::EXCEPTION;
+        case Operation::UDF: case Operation::ExceptionReturn: case Operation::MRC:
+        case Operation::MCR: case Operation::ISB: return ISAExecutionResult::EXCEPTION;
     }
 
     if (decoded_.operation != Operation::CMP) {

@@ -16,6 +16,7 @@
 *.log
 
 /tools/codex_ia64_dump.exe
+/tools/__pycache__/
 
 /guideXOS.9378ceba
 /guideXOS.B8F4A8E1

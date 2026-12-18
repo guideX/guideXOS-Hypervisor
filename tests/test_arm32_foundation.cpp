@@ -172,11 +172,11 @@ void testStateAndSerialization() {
     state.setCPSR(0xB00001D3U);
     std::vector<uint8_t> encoded(state.getStateSize());
     state.serialize(encoded.data());
-    check(encoded.size() == 156 && encoded[0] == 'G' && encoded[1] == 'X' &&
-              encoded[2] == 'A' && encoded[3] == 'R' && encoded[4] == 2,
-          "state serialization uses the documented GXAR version 2 header");
+    check(encoded.size() == 164 && encoded[0] == 'G' && encoded[1] == 'X' &&
+              encoded[2] == 'A' && encoded[3] == 'R' && encoded[4] == 3,
+          "state serialization uses the documented GXAR version 3 header");
     ia64::ARM32ISAPlugin restored;
-    check(restored.deserialize_state(encoded), "version 2 state deserializes");
+    check(restored.deserialize_state(encoded), "version 3 state deserializes");
     check(restored.serialize_state() == encoded, "state serialization round-trips exactly");
     auto* restoredState = dynamic_cast<ia64::ARM32ISAState*>(&restored.getState());
     check(restoredState != nullptr && restoredState->readRegister(0) == 0xAABBCCDDU &&
@@ -187,7 +187,7 @@ void testStateAndSerialization() {
     check(restored.deserialize_state(std::vector<uint8_t>(encoded.begin(), encoded.end() - 1)) == false,
           "truncated state is rejected");
     auto badVersion = encoded;
-    badVersion[4] = 3;
+    badVersion[4] = 4;
     check(!restored.deserialize_state(badVersion), "unsupported serialization version is rejected");
     auto badPc = encoded;
     badPc[128] = 2;
@@ -309,8 +309,12 @@ int traceArm32BankedFixture();
 int traceArm32FoundationFixture();
 int runArm32ExceptionTests();
 int traceArm32ExceptionFixture(const std::string& name);
+int runArm32SystemControlTests();
+int traceArm32SystemControl(const std::string& name);
 
 int main(int argc, char** argv) {
+    if (argc > 1 && std::string(argv[1]) == "--system-control") return runArm32SystemControlTests();
+    if (argc > 2 && std::string(argv[1]) == "--trace-system-control") return traceArm32SystemControl(argv[2]);
     if (argc > 1 && std::string(argv[1]) == "--exceptions") return runArm32ExceptionTests();
     if (argc > 2 && std::string(argv[1]) == "--trace-exception")
         return traceArm32ExceptionFixture(argv[2]);
