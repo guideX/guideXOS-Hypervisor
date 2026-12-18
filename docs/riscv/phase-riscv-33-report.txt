@@ -1,0 +1,122 @@
+GuideXOS Hypervisor - Phase RISCV-33 Report
+Authentic Linux filesystem commands and interactive execution
+Date: 2026-12-17 (America/Los_Angeles)
+
+RESULT
+------
+Outcome A. Linux PID 1 received commands through UART0 and canonical N_TTY.
+The static U-mode interpreter enumerated /bin with openat/getdents64, read
+/etc/motd through openat/read to EOF, closed descriptors, and wrote observed
+bytes through Linux to UART0. Two clone/execve/exit/wait4 cycles returned 42
+(wait status 10752). PID 1 remained alive after quit.
+
+Repository and closeout
+-----------------------
+Repository: D:\dev\guideXOSHypervisor_RISCV
+Artifacts: E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv33-artifacts
+Branch: RISCV. Starting HEAD: 6bab4ad46dc13af533b7e6355c3f2446a935b231.
+Starting divergence: 2 ahead, 0 behind origin/RISCV. The tracked tree was
+clean. The existing untracked tests/fixtures/riscv_linux_execve/__pycache__/
+was preserved and excluded.
+Ending implementation HEAD: cfe10daef65f37234f848af8c524963422b06231.
+At this point RISCV was 3 ahead and 0 behind origin/RISCV.
+The subsequent documentation-only commit is the final branch HEAD.
+The report cannot contain its own commit hash. Use git log -1 to inspect it.
+No push, branch switch, reset, rebase, merge, stash, or clean was performed.
+
+Pinned inputs and fixture
+-------------------------
+Linux v6.12 commit adc218676eef25575469234709c2d87185ca223a
+Image: 60ccb1172ffbe4b49cbc4447e7ccb4b705b5d60a9e92d3f10cf02a0d46bbca2c
+vmlinux: 49a047dd85bac9e8da49f89907dfdcc845b8c9c564f9d6eb63ba76f68768d093
+config: 5dfc1dec7885ea79d1c6ca14262f7ff305d02ac37e74f01ee260cdd7317082ab
+source archive: efd408daeffacf42c89392b3eed88dc4d72920b39195cee8035f4114203284ad
+OpenSBI v1.8.1 commit 74434f255873d74e56cc50aa762d1caf24c099f8
+firmware: cc4410ef1a24fd5f9cbb9019f82802351b829187de75b756c45b60479245d7a3
+The accepted kernel and firmware were not rebuilt. The source archive is the
+authoritative content check for 62 unreadable extracted symlink entries.
+New /init ELF: 6ddd28136e66deb0f6899fd9166be45e51cfb5320424eeeb5d733fef2df3dbb7
+Unchanged /bin/child ELF: 035b5c35bf26ff9d7aa2702f12dc8bf18b7e15516ca19a6352a5568f4886b25f
+Uncompressed newc: 18c7f257819c8c96b52aeca1ceff89a4ddc520cd148f0738ba7303368b77ca54 (23392 bytes)
+FDT: bb23b67561de4ad94969ca0a0bbc0369378ad5b5940d59717f18082ebcdbf0b1
+Initrd physical range: 0x81400000 to 0x81405b60, exclusive. Linux reserved
+0x6000 bytes. FDT is at 0x82200000. Manifest records file hashes, modes,
+ownership, device numbers, timestamps, ELF identity and archive order.
+The fixture includes /init, /bin/child, /etc/motd, /etc/empty, /dev/console
+(5:1), /dev/ttyS0 (4:64), and parent directories. Timestamps, UID and GID are zero.
+
+Execution and evidence
+----------------------
+The sequence was help, run, ls /bin, cat /etc/motd, unknown, run, cat /etc/motd,
+an overlong line with a run suffix, then quit. A partial run and partial cat
+were held before LF while Linux waited. The 64-byte overlong prefix and its
+completed suffix were rejected. 130 UART bytes were accepted and consumed,
+with zero rejected bytes. Commands were parsed by U-mode instructions.
+The /bin open returned fd 4. getdents64 returned 80 bytes of records containing
+., .. and child, then zero. The guest validated boundaries, printed child,
+and closed fd 4. Each MOTD open returned fd 4, followed by reads of 8, 8, 8,
+8, 7, and 0 bytes. Read-only user-memory samples matched the archive bytes;
+the adjacent sentinel remained intact. Each fd was closed before the output
+write. The guest wrote the actual buffered bytes and UART TX was observed.
+The observed file bytes were `guideXOS RISC-V Linux filesystem ready\n`.
+The first read buffer began at user address 0x112d0. Directory and file
+samples, parser PCs, syscall returns, and UART correlation are recorded in
+the per-configuration filesystem, command, user-buffer and console evidence.
+Startup controls returned -2 for /etc/missing, -21 for reading /bin, -9 for
+an invalid getdents64 descriptor, and zero for empty and zero-length reads.
+Isolated parser tests reject truncated, unaligned and unterminated records.
+The two child PIDs were 21 and 22, each executing the unchanged child ELF.
+Unknown and filesystem commands created no children. PID 1 returned from
+sched_yield after acknowledging quit.
+
+Accounting
+----------
+Debug and Release matched across 38 evidence files.
+Post-handoff retirements: 89999989; steps: 90012826.
+U/S/M: 2475 / 85585115 / 4412399.
+Traps: 12707; interrupts: 4178; SBI calls:
+4378; machine/supervisor timer interrupts: 1938 /
+1933; external interrupts: 307.
+PLIC source-10 claims/completions: 307/307. UART RBR reads: 132, including
+2 empty polls. The retained task-switch record count was 512. The retained
+user syscall count was 89. SRET/MRET: 2342/10365. Five COW store faults
+were observed. The largest supervisor handler lifetime was 173969 instructions.
+No dropped trap events, unmatched returns, privilege mismatches, panic or
+architectural fault. PLIC claims and completions matched. The test ceiling
+was 130 million retirements and 140 million steps, with separate limits for
+privilege, handler lifetime and work, scheduler, interrupts, input, output,
+syscalls, filesystem samples and repeated state.
+
+Validation
+----------
+The 35 accepted build targets plus the two new C++ targets built in both
+configurations. Debug used -g -O2 for the bounded authentic executions.
+Debug: 62 registered CTests; focused 36/36 passed. Total Test time (real) = 1192.64 sec.
+  New fixture, observer and authentic integration passed. RISCV-32 authentic baseline passed at 89166222 retirements (89178740 steps).
+  EFI/SAL and all three direct IA-64 regressions passed.
+Release: 62 registered CTests; focused 36/36 passed. Total Test time (real) = 1162.61 sec.
+  New fixture, observer and authentic integration passed. RISCV-32 authentic baseline passed at 89166222 retirements (89178740 steps).
+  EFI/SAL and all three direct IA-64 regressions passed.
+
+Initial diagnostic runs failed on an FDT profile expectation and a CMake
+fixture input path. The initial FDT profile check and focused fixture path were corrected in the
+test harness/CMake. The final runs above used the corrected configuration.
+The initramfs contract was extended to validate the new bounded layout.
+No CPU, MMU, PMP, interrupt, device, Linux, OpenSBI, or IA-64 implementation
+was changed. No QEMU was used. The full CTest inventory was not executed.
+
+Historical preservation
+-----------------------
+Pre/post comparison preserved 1,845 historical files and 8,247 directories,
+the RISCV-31 snapshot (1,020 files, 1,377 directories), and RISCV-32
+(920 files, 1,393 directories). All pinned inputs matched. The documented
+RISCV-28 LastTest.log replacement remains an exception. No unexpected changes
+were found. The unreadable source symlinks were not individually hashed.
+
+Scope and next phase
+-------------------
+This proves bounded read-only access to a RAM-backed initramfs. It does not
+establish persistent storage, disk mounting, durability, general traversal,
+POSIX compliance, a shell, or a distribution. RISCV-34 can extend the
+read-only syscall evidence to file metadata and controlled error handling
+while preserving the existing machine and command limits.

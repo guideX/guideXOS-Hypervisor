@@ -1106,3 +1106,21 @@ Validation and next target:
   changed. No QEMU run was made.
 - Full results are in phase-riscv-32-report.txt and under
   E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv32-artifacts.
+
+--- Phase RISCV-33: authentic Linux filesystem commands ---
+
+- Decoder and RV64 execution coverage remain unchanged. The accepted Linux
+  v6.12/OpenSBI v1.8.1 platform ran a separate static PID 1 interpreter.
+- Real canonical UART input caused Linux openat/getdents64 to enumerate /bin,
+  and openat/read to load /etc/motd into U-mode memory through EOF. The guest
+  validated directory record bounds and wrote observed bytes to UART0. Two
+  run commands still executed and reaped the unchanged child ELF with status
+  10752. PID 1 remained alive after quit.
+- Debug and Release matched across 38 evidence files at 89,999,989
+  post-handoff retirements. Both passed the 36-test focused selection, the
+  new fixture and observer tests, the authentic integration, the RISCV-32
+  baseline and three direct IA-64 regressions. The historical audit passed.
+- The initramfs contract was extended for the new read-only fixture layout.
+  No CPU, MMU, PMP, device, Linux, OpenSBI or IA-64 implementation changed.
+- Full results are in phase-riscv-33-report.txt and under
+  E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv33-artifacts.
