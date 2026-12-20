@@ -96,3 +96,9 @@ The shared CPU execution, VM checkpoint, RISC-V decoder and RISC-V fetch/decode 
 The profile excludes device accesses, segment overrides, LOCK execution, alignment-check exception delivery and architectural exception injection. Memory permissions use the existing guest MMU. A read-modify-write instruction is qualified for the single-threaded ordinary RAM path. Device side effects and concurrent atomic operations are outside this scope.
 
 X86-4 should add bounded control flow and stack operations, including conditional branches, JMP, CALL and RET. Qualify target and stack faults, instruction boundaries and checkpoint continuation against Unicorn before extending system execution.
+
+## Git handoff
+
+The implementation and qualification commit is `04b31f4a712f311b7ebb37836ce50dfe511d8534`. The configured upstream remains `origin/X86` over SSH. The ordinary push stalled and returned `fatal: Could not read from remote repository.` after its SSH process was stopped. A connection-timeout retry also stalled. A verbose retry reached `Trying private key: C:\Users\guideX/.ssh/github_leon2` and timed out after 30 seconds. Authentication configuration and the remote URL were unchanged.
+
+The local commits are retained. The remote tracking ref could not be refreshed, so the reported divergence is cached. After this handoff status commit, the expected worktree is clean and the branch is two commits ahead of the cached `origin/X86`.
