@@ -38,3 +38,17 @@ GXAR v4 is 180 bytes. The v3 payload through offset 163 is retained with the upd
 | N | PENDING | Final qualification and synchronization |
 
 Acceptance requires completion of the pending qualification gates. ARM32-6 should follow successful qualification and can address a bounded translation and permission model.
+
+## Qualification status
+
+The assertion-enabled Release build completed. The initial run passed three
+of five ARM32 suites. Exception tests reported 578 checks with one failure.
+The new memory suite reported 201 checks with 61 failures, cascading from
+the missing BIC instruction in the workload. BIC support was added afterward
+and requires a fresh qualification run. The initial QEMU runner stopped
+before comparison because the production trace failed.
+
+The inherited NaT failure and nine downstream failures remain documented in
+ARM32-4 evidence. A fresh downstream comparison is outstanding. The ordinary
+SSH push returned Permission denied (publickey). No remote or credential
+configuration was changed. The phase marker remains unchanged.
