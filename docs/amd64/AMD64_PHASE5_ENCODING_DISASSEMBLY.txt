@@ -1,0 +1,213 @@
+
+D:\dev\guideXOSHypervisor_AMD64\build-amd64-debug\amd64\phase5_encoding\encodings.bin:     file format binary
+
+
+Disassembly of section .data:
+
+0000000000000000 <.data>:
+   0:	00 d0                                           	add    al,dl
+   2:	00 94 4b 34 12 00 00                            	add    BYTE PTR [rbx+rcx*2+0x1234],dl
+   9:	02 84 4b 34 12 00 00                            	add    al,BYTE PTR [rbx+rcx*2+0x1234]
+  10:	45 00 f8                                        	add    r8b,r15b
+  13:	66 01 d0                                        	add    ax,dx
+  16:	66 01 94 4b 34 12 00 00                         	add    WORD PTR [rbx+rcx*2+0x1234],dx
+  1e:	66 03 84 4b 34 12 00 00                         	add    ax,WORD PTR [rbx+rcx*2+0x1234]
+  26:	66 45 01 f8                                     	add    r8w,r15w
+  2a:	01 d0                                           	add    eax,edx
+  2c:	01 94 4b 34 12 00 00                            	add    DWORD PTR [rbx+rcx*2+0x1234],edx
+  33:	03 84 4b 34 12 00 00                            	add    eax,DWORD PTR [rbx+rcx*2+0x1234]
+  3a:	45 01 f8                                        	add    r8d,r15d
+  3d:	48 01 d0                                        	add    rax,rdx
+  40:	48 01 94 4b 34 12 00 00                         	add    QWORD PTR [rbx+rcx*2+0x1234],rdx
+  48:	48 03 84 4b 34 12 00 00                         	add    rax,QWORD PTR [rbx+rcx*2+0x1234]
+  50:	4d 01 f8                                        	add    r8,r15
+  53:	00 ec                                           	add    ah,ch
+  55:	00 e0                                           	add    al,ah
+  57:	08 d0                                           	or     al,dl
+  59:	08 94 4b 34 12 00 00                            	or     BYTE PTR [rbx+rcx*2+0x1234],dl
+  60:	0a 84 4b 34 12 00 00                            	or     al,BYTE PTR [rbx+rcx*2+0x1234]
+  67:	45 08 f8                                        	or     r8b,r15b
+  6a:	66 09 d0                                        	or     ax,dx
+  6d:	66 09 94 4b 34 12 00 00                         	or     WORD PTR [rbx+rcx*2+0x1234],dx
+  75:	66 0b 84 4b 34 12 00 00                         	or     ax,WORD PTR [rbx+rcx*2+0x1234]
+  7d:	66 45 09 f8                                     	or     r8w,r15w
+  81:	09 d0                                           	or     eax,edx
+  83:	09 94 4b 34 12 00 00                            	or     DWORD PTR [rbx+rcx*2+0x1234],edx
+  8a:	0b 84 4b 34 12 00 00                            	or     eax,DWORD PTR [rbx+rcx*2+0x1234]
+  91:	45 09 f8                                        	or     r8d,r15d
+  94:	48 09 d0                                        	or     rax,rdx
+  97:	48 09 94 4b 34 12 00 00                         	or     QWORD PTR [rbx+rcx*2+0x1234],rdx
+  9f:	48 0b 84 4b 34 12 00 00                         	or     rax,QWORD PTR [rbx+rcx*2+0x1234]
+  a7:	4d 09 f8                                        	or     r8,r15
+  aa:	08 ec                                           	or     ah,ch
+  ac:	08 e0                                           	or     al,ah
+  ae:	10 d0                                           	adc    al,dl
+  b0:	10 94 4b 34 12 00 00                            	adc    BYTE PTR [rbx+rcx*2+0x1234],dl
+  b7:	12 84 4b 34 12 00 00                            	adc    al,BYTE PTR [rbx+rcx*2+0x1234]
+  be:	45 10 f8                                        	adc    r8b,r15b
+  c1:	66 11 d0                                        	adc    ax,dx
+  c4:	66 11 94 4b 34 12 00 00                         	adc    WORD PTR [rbx+rcx*2+0x1234],dx
+  cc:	66 13 84 4b 34 12 00 00                         	adc    ax,WORD PTR [rbx+rcx*2+0x1234]
+  d4:	66 45 11 f8                                     	adc    r8w,r15w
+  d8:	11 d0                                           	adc    eax,edx
+  da:	11 94 4b 34 12 00 00                            	adc    DWORD PTR [rbx+rcx*2+0x1234],edx
+  e1:	13 84 4b 34 12 00 00                            	adc    eax,DWORD PTR [rbx+rcx*2+0x1234]
+  e8:	45 11 f8                                        	adc    r8d,r15d
+  eb:	48 11 d0                                        	adc    rax,rdx
+  ee:	48 11 94 4b 34 12 00 00                         	adc    QWORD PTR [rbx+rcx*2+0x1234],rdx
+  f6:	48 13 84 4b 34 12 00 00                         	adc    rax,QWORD PTR [rbx+rcx*2+0x1234]
+  fe:	4d 11 f8                                        	adc    r8,r15
+ 101:	10 ec                                           	adc    ah,ch
+ 103:	10 e0                                           	adc    al,ah
+ 105:	18 d0                                           	sbb    al,dl
+ 107:	18 94 4b 34 12 00 00                            	sbb    BYTE PTR [rbx+rcx*2+0x1234],dl
+ 10e:	1a 84 4b 34 12 00 00                            	sbb    al,BYTE PTR [rbx+rcx*2+0x1234]
+ 115:	45 18 f8                                        	sbb    r8b,r15b
+ 118:	66 19 d0                                        	sbb    ax,dx
+ 11b:	66 19 94 4b 34 12 00 00                         	sbb    WORD PTR [rbx+rcx*2+0x1234],dx
+ 123:	66 1b 84 4b 34 12 00 00                         	sbb    ax,WORD PTR [rbx+rcx*2+0x1234]
+ 12b:	66 45 19 f8                                     	sbb    r8w,r15w
+ 12f:	19 d0                                           	sbb    eax,edx
+ 131:	19 94 4b 34 12 00 00                            	sbb    DWORD PTR [rbx+rcx*2+0x1234],edx
+ 138:	1b 84 4b 34 12 00 00                            	sbb    eax,DWORD PTR [rbx+rcx*2+0x1234]
+ 13f:	45 19 f8                                        	sbb    r8d,r15d
+ 142:	48 19 d0                                        	sbb    rax,rdx
+ 145:	48 19 94 4b 34 12 00 00                         	sbb    QWORD PTR [rbx+rcx*2+0x1234],rdx
+ 14d:	48 1b 84 4b 34 12 00 00                         	sbb    rax,QWORD PTR [rbx+rcx*2+0x1234]
+ 155:	4d 19 f8                                        	sbb    r8,r15
+ 158:	18 ec                                           	sbb    ah,ch
+ 15a:	18 e0                                           	sbb    al,ah
+ 15c:	20 d0                                           	and    al,dl
+ 15e:	20 94 4b 34 12 00 00                            	and    BYTE PTR [rbx+rcx*2+0x1234],dl
+ 165:	22 84 4b 34 12 00 00                            	and    al,BYTE PTR [rbx+rcx*2+0x1234]
+ 16c:	45 20 f8                                        	and    r8b,r15b
+ 16f:	66 21 d0                                        	and    ax,dx
+ 172:	66 21 94 4b 34 12 00 00                         	and    WORD PTR [rbx+rcx*2+0x1234],dx
+ 17a:	66 23 84 4b 34 12 00 00                         	and    ax,WORD PTR [rbx+rcx*2+0x1234]
+ 182:	66 45 21 f8                                     	and    r8w,r15w
+ 186:	21 d0                                           	and    eax,edx
+ 188:	21 94 4b 34 12 00 00                            	and    DWORD PTR [rbx+rcx*2+0x1234],edx
+ 18f:	23 84 4b 34 12 00 00                            	and    eax,DWORD PTR [rbx+rcx*2+0x1234]
+ 196:	45 21 f8                                        	and    r8d,r15d
+ 199:	48 21 d0                                        	and    rax,rdx
+ 19c:	48 21 94 4b 34 12 00 00                         	and    QWORD PTR [rbx+rcx*2+0x1234],rdx
+ 1a4:	48 23 84 4b 34 12 00 00                         	and    rax,QWORD PTR [rbx+rcx*2+0x1234]
+ 1ac:	4d 21 f8                                        	and    r8,r15
+ 1af:	20 ec                                           	and    ah,ch
+ 1b1:	20 e0                                           	and    al,ah
+ 1b3:	28 d0                                           	sub    al,dl
+ 1b5:	28 94 4b 34 12 00 00                            	sub    BYTE PTR [rbx+rcx*2+0x1234],dl
+ 1bc:	2a 84 4b 34 12 00 00                            	sub    al,BYTE PTR [rbx+rcx*2+0x1234]
+ 1c3:	45 28 f8                                        	sub    r8b,r15b
+ 1c6:	66 29 d0                                        	sub    ax,dx
+ 1c9:	66 29 94 4b 34 12 00 00                         	sub    WORD PTR [rbx+rcx*2+0x1234],dx
+ 1d1:	66 2b 84 4b 34 12 00 00                         	sub    ax,WORD PTR [rbx+rcx*2+0x1234]
+ 1d9:	66 45 29 f8                                     	sub    r8w,r15w
+ 1dd:	29 d0                                           	sub    eax,edx
+ 1df:	29 94 4b 34 12 00 00                            	sub    DWORD PTR [rbx+rcx*2+0x1234],edx
+ 1e6:	2b 84 4b 34 12 00 00                            	sub    eax,DWORD PTR [rbx+rcx*2+0x1234]
+ 1ed:	45 29 f8                                        	sub    r8d,r15d
+ 1f0:	48 29 d0                                        	sub    rax,rdx
+ 1f3:	48 29 94 4b 34 12 00 00                         	sub    QWORD PTR [rbx+rcx*2+0x1234],rdx
+ 1fb:	48 2b 84 4b 34 12 00 00                         	sub    rax,QWORD PTR [rbx+rcx*2+0x1234]
+ 203:	4d 29 f8                                        	sub    r8,r15
+ 206:	28 ec                                           	sub    ah,ch
+ 208:	28 e0                                           	sub    al,ah
+ 20a:	30 d0                                           	xor    al,dl
+ 20c:	30 94 4b 34 12 00 00                            	xor    BYTE PTR [rbx+rcx*2+0x1234],dl
+ 213:	32 84 4b 34 12 00 00                            	xor    al,BYTE PTR [rbx+rcx*2+0x1234]
+ 21a:	45 30 f8                                        	xor    r8b,r15b
+ 21d:	66 31 d0                                        	xor    ax,dx
+ 220:	66 31 94 4b 34 12 00 00                         	xor    WORD PTR [rbx+rcx*2+0x1234],dx
+ 228:	66 33 84 4b 34 12 00 00                         	xor    ax,WORD PTR [rbx+rcx*2+0x1234]
+ 230:	66 45 31 f8                                     	xor    r8w,r15w
+ 234:	31 d0                                           	xor    eax,edx
+ 236:	31 94 4b 34 12 00 00                            	xor    DWORD PTR [rbx+rcx*2+0x1234],edx
+ 23d:	33 84 4b 34 12 00 00                            	xor    eax,DWORD PTR [rbx+rcx*2+0x1234]
+ 244:	45 31 f8                                        	xor    r8d,r15d
+ 247:	48 31 d0                                        	xor    rax,rdx
+ 24a:	48 31 94 4b 34 12 00 00                         	xor    QWORD PTR [rbx+rcx*2+0x1234],rdx
+ 252:	48 33 84 4b 34 12 00 00                         	xor    rax,QWORD PTR [rbx+rcx*2+0x1234]
+ 25a:	4d 31 f8                                        	xor    r8,r15
+ 25d:	30 ec                                           	xor    ah,ch
+ 25f:	30 e0                                           	xor    al,ah
+ 261:	38 d0                                           	cmp    al,dl
+ 263:	38 94 4b 34 12 00 00                            	cmp    BYTE PTR [rbx+rcx*2+0x1234],dl
+ 26a:	3a 84 4b 34 12 00 00                            	cmp    al,BYTE PTR [rbx+rcx*2+0x1234]
+ 271:	45 38 f8                                        	cmp    r8b,r15b
+ 274:	66 39 d0                                        	cmp    ax,dx
+ 277:	66 39 94 4b 34 12 00 00                         	cmp    WORD PTR [rbx+rcx*2+0x1234],dx
+ 27f:	66 3b 84 4b 34 12 00 00                         	cmp    ax,WORD PTR [rbx+rcx*2+0x1234]
+ 287:	66 45 39 f8                                     	cmp    r8w,r15w
+ 28b:	39 d0                                           	cmp    eax,edx
+ 28d:	39 94 4b 34 12 00 00                            	cmp    DWORD PTR [rbx+rcx*2+0x1234],edx
+ 294:	3b 84 4b 34 12 00 00                            	cmp    eax,DWORD PTR [rbx+rcx*2+0x1234]
+ 29b:	45 39 f8                                        	cmp    r8d,r15d
+ 29e:	48 39 d0                                        	cmp    rax,rdx
+ 2a1:	48 39 94 4b 34 12 00 00                         	cmp    QWORD PTR [rbx+rcx*2+0x1234],rdx
+ 2a9:	48 3b 84 4b 34 12 00 00                         	cmp    rax,QWORD PTR [rbx+rcx*2+0x1234]
+ 2b1:	4d 39 f8                                        	cmp    r8,r15
+ 2b4:	38 ec                                           	cmp    ah,ch
+ 2b6:	38 e0                                           	cmp    al,ah
+ 2b8:	fe c0                                           	inc    al
+ 2ba:	fe 84 4b 34 12 00 00                            	inc    BYTE PTR [rbx+rcx*2+0x1234]
+ 2c1:	41 fe c7                                        	inc    r15b
+ 2c4:	fe c8                                           	dec    al
+ 2c6:	fe 8c 4b 34 12 00 00                            	dec    BYTE PTR [rbx+rcx*2+0x1234]
+ 2cd:	41 fe cf                                        	dec    r15b
+ 2d0:	f6 d0                                           	not    al
+ 2d2:	f6 94 4b 34 12 00 00                            	not    BYTE PTR [rbx+rcx*2+0x1234]
+ 2d9:	41 f6 d7                                        	not    r15b
+ 2dc:	f6 d8                                           	neg    al
+ 2de:	f6 9c 4b 34 12 00 00                            	neg    BYTE PTR [rbx+rcx*2+0x1234]
+ 2e5:	41 f6 df                                        	neg    r15b
+ 2e8:	84 d0                                           	test   al,dl
+ 2ea:	84 94 4b 34 12 00 00                            	test   BYTE PTR [rbx+rcx*2+0x1234],dl
+ 2f1:	45 84 f8                                        	test   r8b,r15b
+ 2f4:	66 ff c0                                        	inc    ax
+ 2f7:	66 ff 84 4b 34 12 00 00                         	inc    WORD PTR [rbx+rcx*2+0x1234]
+ 2ff:	66 41 ff c7                                     	inc    r15w
+ 303:	66 ff c8                                        	dec    ax
+ 306:	66 ff 8c 4b 34 12 00 00                         	dec    WORD PTR [rbx+rcx*2+0x1234]
+ 30e:	66 41 ff cf                                     	dec    r15w
+ 312:	66 f7 d0                                        	not    ax
+ 315:	66 f7 94 4b 34 12 00 00                         	not    WORD PTR [rbx+rcx*2+0x1234]
+ 31d:	66 41 f7 d7                                     	not    r15w
+ 321:	66 f7 d8                                        	neg    ax
+ 324:	66 f7 9c 4b 34 12 00 00                         	neg    WORD PTR [rbx+rcx*2+0x1234]
+ 32c:	66 41 f7 df                                     	neg    r15w
+ 330:	66 85 d0                                        	test   ax,dx
+ 333:	66 85 94 4b 34 12 00 00                         	test   WORD PTR [rbx+rcx*2+0x1234],dx
+ 33b:	66 45 85 f8                                     	test   r8w,r15w
+ 33f:	ff c0                                           	inc    eax
+ 341:	ff 84 4b 34 12 00 00                            	inc    DWORD PTR [rbx+rcx*2+0x1234]
+ 348:	41 ff c7                                        	inc    r15d
+ 34b:	ff c8                                           	dec    eax
+ 34d:	ff 8c 4b 34 12 00 00                            	dec    DWORD PTR [rbx+rcx*2+0x1234]
+ 354:	41 ff cf                                        	dec    r15d
+ 357:	f7 d0                                           	not    eax
+ 359:	f7 94 4b 34 12 00 00                            	not    DWORD PTR [rbx+rcx*2+0x1234]
+ 360:	41 f7 d7                                        	not    r15d
+ 363:	f7 d8                                           	neg    eax
+ 365:	f7 9c 4b 34 12 00 00                            	neg    DWORD PTR [rbx+rcx*2+0x1234]
+ 36c:	41 f7 df                                        	neg    r15d
+ 36f:	85 d0                                           	test   eax,edx
+ 371:	85 94 4b 34 12 00 00                            	test   DWORD PTR [rbx+rcx*2+0x1234],edx
+ 378:	45 85 f8                                        	test   r8d,r15d
+ 37b:	48 ff c0                                        	inc    rax
+ 37e:	48 ff 84 4b 34 12 00 00                         	inc    QWORD PTR [rbx+rcx*2+0x1234]
+ 386:	49 ff c7                                        	inc    r15
+ 389:	48 ff c8                                        	dec    rax
+ 38c:	48 ff 8c 4b 34 12 00 00                         	dec    QWORD PTR [rbx+rcx*2+0x1234]
+ 394:	49 ff cf                                        	dec    r15
+ 397:	48 f7 d0                                        	not    rax
+ 39a:	48 f7 94 4b 34 12 00 00                         	not    QWORD PTR [rbx+rcx*2+0x1234]
+ 3a2:	49 f7 d7                                        	not    r15
+ 3a5:	48 f7 d8                                        	neg    rax
+ 3a8:	48 f7 9c 4b 34 12 00 00                         	neg    QWORD PTR [rbx+rcx*2+0x1234]
+ 3b0:	49 f7 df                                        	neg    r15
+ 3b3:	48 85 d0                                        	test   rax,rdx
+ 3b6:	48 85 94 4b 34 12 00 00                         	test   QWORD PTR [rbx+rcx*2+0x1234],rdx
+ 3be:	4d 85 f8                                        	test   r8,r15
+ 3c1:	fe c4                                           	inc    ah
+ 3c3:	f6 df                                           	neg    bh

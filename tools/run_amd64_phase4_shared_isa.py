@@ -7,11 +7,11 @@ import sys
 
 root = Path(__file__).resolve().parents[1]
 build = Path(sys.argv[1]).resolve()
-out = build / "phase4-qualification"
+out = build / ("phase5-qualification" if len(sys.argv) > 2 else "phase4-qualification")
 out.mkdir(exist_ok=True)
 baseline = out / "baseline"
 baseline.mkdir(exist_ok=True)
-revision = "f508162b5af425162cee52fcbe70296f1c66661b"
+revision = sys.argv[2] if len(sys.argv) > 2 else "f508162b5af425162cee52fcbe70296f1c66661b"
 cache = (build / "CMakeCache.txt").read_text()
 compiler = re.search(r"^CMAKE_CXX_COMPILER:FILEPATH=(.+)$", cache, re.M)[1].strip()
 flags = ["-O3"] if "CMAKE_BUILD_TYPE:STRING=Release" in cache else ["-g"]

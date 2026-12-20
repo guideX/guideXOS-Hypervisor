@@ -483,6 +483,7 @@ void testIndependentNativeReference() {
 
 void runAMD64ControlTests();
 void runAMD64ImmediateTests();
+void runAMD64RegisterMemoryTests();
 
 int main() {
     const std::array<std::pair<const char*, void (*)()>, 7> tests = {{
@@ -533,6 +534,13 @@ int main() {
         std::cout << "[PASS] AMD64-4 immediate qualification\n";
     } catch (const std::exception& error) {
         std::cerr << "[FAIL] AMD64-4 immediate qualification: " << error.what() << '\n';
+        return 1;
+    }
+    try {
+        runAMD64RegisterMemoryTests();
+        std::cout << "[PASS] AMD64-5 register and memory integer qualification\n";
+    } catch (const std::exception& error) {
+        std::cerr << "[FAIL] AMD64-5 register and memory integer qualification: " << error.what() << '\n';
         return 1;
     }
     return 0;

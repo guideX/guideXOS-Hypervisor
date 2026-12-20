@@ -199,7 +199,8 @@ void updateArithmeticFlags(AMD64State& state,
     rhs &= mask;
     result &= mask;
     uint64_t flags = state.getRFLAGS();
-    const bool logical = operation == Op::OR || operation == Op::AND || operation == Op::XOR;
+    const bool logical = operation == Op::OR || operation == Op::AND || operation == Op::XOR ||
+                         operation == Op::TEST;
     if (logical) {
         setFlag(flags, 1ULL << 0, false);
         setFlag(flags, 1ULL << 11, false);
@@ -378,7 +379,7 @@ std::string AMD64ISAPlugin::dumpState() const {
 }
 
 bool AMD64ISAPlugin::hasFeature(const std::string& feature) const {
-    return feature == "amd64-4-immediate-integer" || feature == "amd64-3-control-flow-stack" || feature == "amd64-64bit-register-state" ||
+    return feature == "amd64-5-register-memory-integer" || feature == "amd64-4-immediate-integer" || feature == "amd64-3-control-flow-stack" || feature == "amd64-64bit-register-state" ||
            feature == "amd64-1-integer-subset" || feature == "amd64-2-memory-operands";
 }
 
@@ -509,12 +510,48 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
         return true;
     };
 
+    // Shared opcode groups are dispatched by their ModR/M extension.
+    if (opcode == 0xFE || opcode == 0xFF || opcode == 0xF6 || opcode == 0xF7) {
+        using Op = AMD64DecodedInstruction::Operation;
+        uint8_t modrm = 0;
+        if (!readByte(modrm)) return fail("truncated ModR/M byte or instruction fetch failed");
+        const unsigned group = (modrm >> 3) & 7U;
+        const bool incDec = (opcode == 0xFE || opcode == 0xFF) && group <= 1;
+        const bool negNot = (opcode == 0xF6 || opcode == 0xF7) && (group == 2 || group == 3);
+        const bool control = opcode == 0xFF && (group == 2 || group == 4 || group == 6);
+        if (!incDec && !negNot && !control) return fail("unsupported integer or stack/control opcode extension");
+        if (control && operandOverride) return fail("16-bit or operand-size-prefixed stack/control form is unsupported");
+        const unsigned width = control ? 64U : (opcode == 0xFE || opcode == 0xF6) ? 8U :
+            (rexPresent && (rex & 8U)) ? 64U : operandOverride ? 16U : 32U;
+        AMD64Operand operand;
+        if (!decodeRm(modrm, width, operand)) return fail(rmError);
+        const char* mnemonic;
+        if (control) {
+            instruction.operation = group == 2 ? Op::CALL : group == 4 ? Op::JMP : Op::PUSH;
+            instruction.source = operand;
+            mnemonic = group == 2 ? "call" : group == 4 ? "jmp" : "push";
+        } else {
+            instruction.operation = incDec ? (group == 0 ? Op::INC : Op::DEC) :
+                                              (group == 2 ? Op::NOT : Op::NEG);
+            instruction.destination = operand;
+            mnemonic = incDec ? (group == 0 ? "inc" : "dec") : (group == 2 ? "not" : "neg");
+        }
+        instruction.width = static_cast<uint8_t>(width);
+        instruction.disassembly = std::string(mnemonic) + " " + operandName(operand);
+        decoded_ = instruction;
+        result.valid = true;
+        result.instructionLength = instruction.length;
+        result.disassembly = instruction.disassembly;
+        result.internalData = &*decoded_;
+        return result;
+    }
+
     // Stack and near control transfers use the 64-bit default operand size.
     // The 66 form is deliberately outside this profile, including when REX.W is present.
     const bool shortJcc = opcode >= 0x70 && opcode <= 0x7F;
     const bool registerPushPop = opcode >= 0x50 && opcode <= 0x5F;
     const bool stackOrTransfer = registerPushPop || opcode == 0x68 || opcode == 0x6A ||
-        opcode == 0x8F || opcode == 0xFF || opcode == 0xE8 || opcode == 0xE9 ||
+        opcode == 0x8F || opcode == 0xE8 || opcode == 0xE9 ||
         opcode == 0xEB || opcode == 0x0F || shortJcc || opcode == 0xC2 || opcode == 0xC3;
     if (stackOrTransfer) {
         if (operandOverride) return fail("16-bit or operand-size-prefixed stack/control form is unsupported");
@@ -554,24 +591,17 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
             instruction.source = immediateOperand(value, 64);
             return finish("push " + operandName(instruction.source));
         }
-        if (opcode == 0x8F || opcode == 0xFF) {
+        if (opcode == 0x8F) {
             uint8_t modrm = 0;
             if (!readByte(modrm)) return fail("truncated ModR/M byte or instruction fetch failed");
             const unsigned group = (modrm >> 3) & 7U;
-            if ((opcode == 0x8F && group != 0) ||
-                (opcode == 0xFF && group != 2 && group != 4 && group != 6))
+            if (group != 0)
                 return fail("unsupported stack/control opcode extension");
             AMD64Operand operand;
             if (!decodeRm(modrm, 64, operand)) return fail(rmError);
-            if (opcode == 0x8F) {
-                instruction.operation = Op::POP;
-                instruction.destination = operand;
-                return finish("pop " + operandName(operand));
-            }
-            instruction.operation = group == 2 ? Op::CALL : group == 4 ? Op::JMP : Op::PUSH;
-            instruction.source = operand;
-            return finish(std::string(group == 2 ? "call " : group == 4 ? "jmp " : "push ") +
-                          operandName(operand));
+            instruction.operation = Op::POP;
+            instruction.destination = operand;
+            return finish("pop " + operandName(operand));
         }
         if (opcode == 0xC2 || opcode == 0xC3) {
             uint64_t adjustment = 0;
@@ -684,9 +714,9 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
     const bool wordMove = opcode == 0x89 || opcode == 0x8B;
     const bool immediateStore = opcode == 0xC6 || opcode == 0xC7;
     const bool lea = opcode == 0x8D;
-    const bool arithmetic = opcode == 0x01 || opcode == 0x03 || opcode == 0x29 || opcode == 0x2B ||
-                            opcode == 0x31 || opcode == 0x33 || opcode == 0x39 || opcode == 0x3B;
-    if (!byteMove && !wordMove && !immediateStore && !lea && !arithmetic)
+    const bool arithmetic = opcode <= 0x3B && (opcode & 7U) <= 3;
+    const bool test = opcode == 0x84 || opcode == 0x85;
+    if (!byteMove && !wordMove && !immediateStore && !lea && !arithmetic && !test)
         return fail("unsupported opcode " + formatImmediate(opcode));
 
     uint8_t modrm = 0;
@@ -695,10 +725,11 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
     const unsigned regField = (modrm >> 3) & 7U;
     if (lea && mod == 3) return fail("LEA requires a memory addressing operand");
     if (immediateStore && regField != 0) return fail("unsupported MOV immediate opcode extension");
-    const unsigned width = (byteMove || opcode == 0xC6) ? 8U :
+    const bool byteArithmetic = arithmetic && (opcode & 1U) == 0;
+    const unsigned width = (byteMove || opcode == 0xC6 || byteArithmetic || opcode == 0x84) ? 8U :
         ((rexPresent && (rex & 8U)) ? 64U : (operandOverride ? 16U : 32U));
-    if ((arithmetic || lea) && width == 16)
-        return fail("16-bit arithmetic and LEA are outside the supported subset");
+    if (lea && width == 16)
+        return fail("16-bit LEA is outside the supported subset");
     const unsigned regCode = regField + ((rexPresent && (rex & 4U)) ? 8U : 0U);
     const bool regHigh = width == 8 && !rexPresent && regField >= 4;
     AMD64Operand reg = regOperand(regHigh ? regCode - 4 : regCode, width, regHigh);
@@ -721,21 +752,20 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
         instruction.source = rm;
         mnemonic = "lea";
     } else {
-        const bool rmDestination = opcode == 0x88 || opcode == 0x89 || opcode == 0x01 ||
-            opcode == 0x29 || opcode == 0x31 || opcode == 0x39;
+        const bool rmDestination = opcode == 0x88 || opcode == 0x89 || test ||
+            (arithmetic && (opcode & 2U) == 0);
         instruction.destination = rmDestination ? rm : reg;
         instruction.source = rmDestination ? reg : rm;
         if (byteMove || wordMove) {
             instruction.operation = AMD64DecodedInstruction::Operation::MOV;
             mnemonic = "mov";
-        } else if (opcode == 0x01 || opcode == 0x03) {
-            instruction.operation = AMD64DecodedInstruction::Operation::ADD; mnemonic = "add";
-        } else if (opcode == 0x29 || opcode == 0x2B) {
-            instruction.operation = AMD64DecodedInstruction::Operation::SUB; mnemonic = "sub";
-        } else if (opcode == 0x31 || opcode == 0x33) {
-            instruction.operation = AMD64DecodedInstruction::Operation::XOR; mnemonic = "xor";
+        } else if (test) {
+            instruction.operation = Op::TEST;
+            mnemonic = "test";
         } else {
-            instruction.operation = AMD64DecodedInstruction::Operation::CMP; mnemonic = "cmp";
+            const unsigned group = opcode >> 3;
+            instruction.operation = groupOps[group];
+            mnemonic = groupNames[group];
         }
     }
     instruction.width = static_cast<uint8_t>(width);
@@ -816,6 +846,22 @@ ISAExecutionResult AMD64ISAPlugin::execute(IMemory& memory,
         } else if (instruction.operation == AMD64DecodedInstruction::Operation::MOV) {
             const uint64_t value = readOperand(instruction.source, state_, memory, nextRip);
             writeOperand(instruction.destination, state_, memory, nextRip, value);
+        } else if (instruction.operation == Op::INC || instruction.operation == Op::DEC ||
+                   instruction.operation == Op::NEG || instruction.operation == Op::NOT) {
+            const uint64_t lhs = readOperand(instruction.destination, state_, memory, nextRip);
+            const uint64_t mask = widthMask(instruction.width);
+            const uint64_t oldCarry = state_.getRFLAGS() & 1ULL;
+            const uint64_t value = (instruction.operation == Op::INC ? lhs + 1 :
+                                    instruction.operation == Op::DEC ? lhs - 1 :
+                                    instruction.operation == Op::NEG ? 0ULL - lhs : ~lhs) & mask;
+            writeOperand(instruction.destination, state_, memory, nextRip, value);
+            if (instruction.operation == Op::INC || instruction.operation == Op::DEC) {
+                const bool inc = instruction.operation == Op::INC;
+                updateArithmeticFlags(state_, inc ? Op::ADD : Op::SUB, instruction.width, lhs, 1, value, false);
+                state_.setRFLAGS((state_.getRFLAGS() & ~1ULL) | oldCarry);
+            } else if (instruction.operation == Op::NEG) {
+                updateArithmeticFlags(state_, Op::SUB, instruction.width, 0, lhs, value, false);
+            }
         } else if (instruction.operation != AMD64DecodedInstruction::Operation::NOP) {
             const uint64_t lhs = readOperand(instruction.destination, state_, memory, nextRip);
             const uint64_t rhs = readOperand(instruction.source, state_, memory, nextRip);
@@ -830,13 +876,14 @@ ISAExecutionResult AMD64ISAPlugin::execute(IMemory& memory,
                 case Op::CMP: result = lhs - rhs; break;
                 case Op::SBB: result = lhs - rhs - static_cast<uint64_t>(carryIn); break;
                 case Op::OR: result = lhs | rhs; break;
-                case Op::AND: result = lhs & rhs; break;
+                case Op::AND:
+                case Op::TEST: result = lhs & rhs; break;
                 case Op::XOR: result = lhs ^ rhs; break;
                 default: throw std::logic_error("unsupported arithmetic operation");
             }
             result &= mask;
             // The checked ordinary-RAM write completes before flags are changed.
-            if (instruction.operation != Op::CMP)
+            if (instruction.operation != Op::CMP && instruction.operation != Op::TEST)
                 writeOperand(instruction.destination, state_, memory, nextRip, result);
             updateArithmeticFlags(state_, instruction.operation, instruction.width, lhs, rhs, result, carryIn);
         }

@@ -1,0 +1,22 @@
+{
+  "test_syscall_dispatcher": {
+    "baseline": {
+      "exit": 3,
+      "assertion": "Assertion failed: dispatcher.IsSyscallInstruction(syscallBreak), line 81"
+    },
+    "candidate": {
+      "exit": 3,
+      "assertion": "Assertion failed: dispatcher.IsSyscallInstruction(syscallBreak), line 81"
+    }
+  },
+  "test_debugger": {
+    "baseline": {
+      "exit": 3,
+      "assertion": "Assertion failed: controlFlow.currentSlot == 1, line 40"
+    },
+    "candidate": {
+      "exit": 3,
+      "assertion": "Assertion failed: controlFlow.currentSlot == 1, line 40"
+    }
+  }
+}
