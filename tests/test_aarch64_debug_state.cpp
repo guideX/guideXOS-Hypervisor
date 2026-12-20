@@ -139,6 +139,7 @@ void testMachineAndExecution() {
     put32(ram, 0x1010, 0xd5380501); // MRS X1, ID_AA64DFR0_EL1
     auto d = configured();
     d.setLockState(false, false);
+    d.setMdscr(0x7001); // Keep monitor events disabled during the memory fixture.
     CHECK(d.setBreakpoint(0, 0x1000, 0x1e7));
     CHECK(d.setWatchpoint(0, 0x2000, 0x1fff));
     CHECK(a.cpu().setDebugState(d));

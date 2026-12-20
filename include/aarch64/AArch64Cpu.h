@@ -565,6 +565,8 @@ private:
     Fault executeSystemRegister(const Decoded& decoded);
     Fault executeTlbi(const Decoded& decoded);
     Fault executePstateImmediate(const Decoded& decoded);
+    // 0 = no event, 1 = address match, 2 = unsupported enabled mode.
+    unsigned instructionBreakpointEvent() const noexcept;
     bool acceptPendingIrq();
     void takeIrqException();
     void takeSynchronousException(uint8_t exceptionClass, uint32_t iss,

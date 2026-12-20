@@ -403,6 +403,15 @@ void AArch64ISAPlugin::reset() {
     instructionDecodedPending_ = false;
 }
 
+ia64::ISAExecutionResult AArch64ISAPlugin::step(ia64::IMemory& memory) {
+    std::lock_guard<std::recursive_mutex> lock(cpu_.executionMutex_);
+    if (cpu_.snapshotBoundaryActive_) return ia64::ISAExecutionResult::EXCEPTION;
+    instructionDecodedPending_ = false;
+    const Fault fault = cpu_.step(memory);
+    state_.capture(cpu_);
+    return faultToResult(fault);
+}
+
 ia64::ISADecodeResult AArch64ISAPlugin::decode(ia64::IMemory& memory) {
     std::lock_guard<std::recursive_mutex> lock(cpu_.executionMutex_);
     if (cpu_.snapshotBoundaryActive_) {

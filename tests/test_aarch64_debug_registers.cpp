@@ -109,7 +109,10 @@ void semantics() {
     CHECK(r.instructionsRetired == 1 && m.cpu().pc() == 0x1004);
     const auto before = m.plugin.serialize_state();
     r = m.run(insn(false, 0, 2, 2, 1), 0x8000);
-    CHECK(r.fault == Fault::UnsupportedFeature && r.instructionsRetired == 0 && m.cpu().pc() == 0x1000);
+    CHECK(r.fault == Fault::None && r.instructionsRetired == 1 && m.cpu().pc() == 0x1004);
+    CHECK(m.read(0, 2, 2) == 0x8000);
+    m.write(0, 2, 2, 0);
+    m.cpu().writeX(2, 0);
     m.cpu().setPc(0x1004);
     m.cpu().writeX(1, 0);
     CHECK(m.plugin.serialize_state() == before);

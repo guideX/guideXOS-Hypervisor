@@ -708,6 +708,7 @@ add_test(NAME AArch64SctlrProfileTests COMMAND test_aarch64_sctlr_profile)
 add_test(NAME AArch64CpacrProfileTests COMMAND test_aarch64_cpacr_profile)
 add_test(NAME AArch64UndefinedFeatureTests COMMAND test_aarch64_undefined_features)
 add_test(NAME AArch64DebugRegisterAccessTests COMMAND test_aarch64_debug_registers)
+add_test(NAME AArch64InstructionBreakpointTests COMMAND test_aarch64_instruction_breakpoints)
 add_test(NAME AArch64DebugStateFoundationTests COMMAND test_aarch64_debug_state)
 set_tests_properties(AArch64DeviceSnapshotTests PROPERTIES TIMEOUT 60)
 set_tests_properties(AArch64GenericTimerTests PROPERTIES TIMEOUT 120)
@@ -951,6 +952,16 @@ add_executable(test_aarch64_debug_registers
     ${ALL_SOURCES}
     ${HEADERS}
 )
+add_executable(test_aarch64_instruction_breakpoints
+    tests/test_aarch64_instruction_breakpoints.cpp
+    src/aarch64/AArch64ExecutionSnapshot.cpp
+    ${AARCH64_SOURCES}
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
+if(WIN32)
+    target_link_libraries(test_aarch64_instruction_breakpoints PRIVATE ws2_32 bcrypt psapi)
+endif()
 if(WIN32)
     target_link_libraries(test_aarch64_debug_registers PRIVATE ws2_32 bcrypt psapi)
 endif()

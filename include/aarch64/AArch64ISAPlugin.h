@@ -119,6 +119,7 @@ public:
 
     // -- decode / execute -----------------------------------------------
     ia64::ISADecodeResult decode(ia64::IMemory& memory) override;
+    ia64::ISAExecutionResult step(ia64::IMemory& memory) override;
     size_t getInstructionLength(ia64::IMemory& memory, uint64_t address) override;
     ia64::ISAExecutionResult execute(ia64::IMemory& memory,
                                      const ia64::ISADecodeResult& decodeResult) override;

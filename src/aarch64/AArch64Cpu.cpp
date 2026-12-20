@@ -2313,9 +2313,8 @@ Fault Cpu::executeSystemRegister(const Decoded& decoded) {
         case DebugRegister::Mdscr:
             value = debugState_.mdscr();
             if (!isRead) {
-                // Step and monitor event delivery are outside this profile.
-                // Refuse activation before changing any architectural state.
-                constexpr uint64_t eventEnable = (UINT64_C(1) << 15) | 1;
+                // Software step remains outside this profile.
+                constexpr uint64_t eventEnable = 1;
                 if (source & eventEnable & ~value) {
                     lastError_ = "MDSCR debug event activation requires debug exception delivery";
                     return Fault::UnsupportedFeature;
@@ -2662,6 +2661,24 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
     std::lock_guard<std::recursive_mutex> lock(executionMutex_);
     lastStepRetired_ = false;
     if (snapshotBoundaryActive_) return Fault::SnapshotBoundary;
+    // Fetch and translation faults precede instruction address breakpoints.
+    // Both the VM's split decode/execute path and Cpu::step enter here.
+    if (decoded.fault != Fault::InvalidFetch && decoded.fault != Fault::UnalignedPC &&
+        decoded.fault != Fault::TranslationFault) {
+        const unsigned event = instructionBreakpointEvent();
+        if (event) {
+            if (event == 2) {
+                lastFault_ = Fault::UnsupportedFeature;
+                lastError_ = "linked or context breakpoint execution is outside this profile";
+                return lastFault_;
+            }
+            const bool lower = ((pstate_ & kPstateElMask) >> 2) == 0;
+            takeSynchronousException(lower ? 0x30 : 0x31, 0x22, pc_);
+            lastFault_ = Fault::None;
+            lastError_.clear();
+            return Fault::None;
+        }
+    }
     if (!decoded.valid) {
         if (decoded.hasMemoryAbort) {
             if (decoded.memoryAbortInstruction && exceptionVectorPending_) {
@@ -3934,6 +3951,40 @@ Fault Cpu::executeDecoded(const Decoded& decoded) {
     if (snapshotBoundaryActive_) return Fault::SnapshotBoundary;
     DenyMemory deny;
     return executeDecoded(decoded, deny);
+}
+
+unsigned Cpu::instructionBreakpointEvent() const noexcept {
+    constexpr uint64_t mde = UINT64_C(1) << 15;
+    constexpr uint64_t kde = UINT64_C(1) << 13;
+    if (!(debugState_.mdscr() & mde) || debugState_.osLocked() ||
+        debugState_.doubleLocked()) return 0;
+    const unsigned el = (pstate_ & kPstateElMask) >> 2;
+    if (el > 1) return 0;
+    // PSTATE.D and KDE apply to events at the debug target EL (EL1).
+    if (el == 1 && (!(debugState_.mdscr() & kde) || (pstate_ & (1u << 9))))
+        return 0;
+    bool match = false;
+    for (size_t i = 0; i < AArch64DebugState::kBreakpoints; ++i) {
+        const auto& bp = debugState_.breakpoint(i);
+        const uint32_t c = bp.control;
+        if (!(c & 1) || !((c >> 1) & (1u << el))) continue;
+        // This VM models Non-secure EL0/EL1. SSC 01 selects Non-secure,
+        // 10 selects Secure, and 11 requires HMC for Non-secure.
+        const unsigned ssc = (c >> 14) & 3;
+        if (ssc == 2 || (ssc == 3 && !(c & (1u << 13)))) continue;
+        const unsigned type = (c >> 20) & 15;
+        if (type == 0) {
+            if (bp.value == pc_) match = true;
+        } else if (type == 1) {
+            // Linked address matching needs a context comparator.
+            if (bp.value == pc_) return 2;
+        } else if (type == 2) {
+            // Context matches require context-aware execution support.
+            return 2;
+        }
+        // Type 3 has linking enabled and cannot generate a standalone event.
+    }
+    return match ? 1 : 0;
 }
 
 Fault Cpu::step(ia64::IMemory& memory) {
