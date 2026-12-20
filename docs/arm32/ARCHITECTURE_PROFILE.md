@@ -46,6 +46,17 @@ SCTLR.V selects high vectors at 0xFFFF0000. Otherwise the single modeled VBAR su
 
 ## System control
 
+ARM32-5 extends the system control subset with writable SCTLR.A (reset zero),
+bounded single transfers and synchronous abort delivery. The ARM32-4
+restrictions below describe the earlier baseline where applicable. See the
+[ARM32-5 contract and limits](ARM32-5-CLOSEOUT.md) for current behavior.
+DFSR/DFAR and IFSR/IFAR use CP15 opc1=0, CRm=c0, with CRn=c5/c6
+and opc2=0/1 for status or 0/2 for addresses. Access is privileged.
+Guest translation and permission faults remain unimplemented.
+
+GXAR v4 appends the four fault registers to the v3 payload. The 180-byte
+format accepts v1–v3 with deterministic zero fault-register defaults.
+
 CP15 supports MIDR and MPIDR reads, SCTLR and VBAR reads and writes, and the deprecated CP15 ISB, DSB and DMB operations. The exact A32 ISB SY instruction is also supported. MIDR is synthetic 0x000F0000 and MPIDR is zero. No additional feature registers advertise unimplemented facilities.
 
 SCTLR resets to 0x00C50078. V is the only mutable field. The fixed-one bits are 23, 22, 18, 16, 6, 5, 4 and 3. Requests to set other bits stop execution without changing architectural state. MMU, caches, alignment controls, endian changes and Thumb exception entry are unimplemented. User CP15 accesses except the enabled legacy barriers enter Undefined Instruction. Unallocated primary registers also enter Undefined Instruction. Unknown privileged selectors in allocated primary registers and unpredictable register operands or read-only writes stop execution. Control changes take effect at instruction boundaries.

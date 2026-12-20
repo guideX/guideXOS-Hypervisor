@@ -1,0 +1,8 @@
+{
+  "qualification": "pending",
+  "cpu": "cortex-a15",
+  "machine": "virt-11.0",
+  "fixture": "tests/fixtures/arm32/a32_memory_fault.S",
+  "reproduce": "python tools/arm32_memory_qemu_reference.py --runner build-arm32-release/bin/test_arm32_foundation.exe",
+  "note": "Replace this record only with actual QEMU observations."
+}

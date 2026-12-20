@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <vector>
+#include "ARM32MemoryAccess.h"
 
 namespace ia64 {
 
@@ -42,6 +43,10 @@ namespace ia64 {
 class IMemory {
 public:
     virtual ~IMemory() = default;
+
+    // Providers may reject instruction fetches or non-atomic device writes
+    // before any access occurs. Ordinary flat memory supports both.
+    virtual bool AllowsARM32Access(const ARM32Access&) const { return true; }
 
     // ========================================================================
     // Typed Memory Access (Template Methods - Can't be pure virtual)

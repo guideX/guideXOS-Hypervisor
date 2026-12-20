@@ -114,6 +114,7 @@ public:
     // IMemory interface implementation
     void Read(uint64_t address, uint8_t* dest, size_t size) const override;
     void Write(uint64_t address, const uint8_t* src, size_t size) override;
+    bool AllowsARM32Access(const ARM32Access& access) const override;
     void loadBuffer(uint64_t address, const uint8_t* buffer, size_t size) override;
     void loadBuffer(uint64_t address, const std::vector<uint8_t>& buffer) override;
     size_t GetTotalSize() const override { return data_.size(); }

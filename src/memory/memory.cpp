@@ -6,6 +6,23 @@
 
 namespace ia64 {
 
+bool Memory::AllowsARM32Access(const ARM32Access& access) const {
+    const uint64_t start = access.address;
+    const uint64_t end = start + access.width;
+    for (const auto* device : devices_) {
+        if (!device) continue;
+        const uint64_t base = device->GetBaseAddress();
+        const uint64_t size = device->GetSize();
+        if (size > UINT64_MAX - base) return false;
+        const uint64_t limit = base + size;
+        if (start >= limit || end <= base) continue;
+        if (start < base || end > limit) return false;
+        if (access.kind == ARM32AccessKind::Fetch && !device->AllowsARM32Fetch()) return false;
+        if (access.kind == ARM32AccessKind::Write && !device->AllowsARM32AtomicWrite()) return false;
+    }
+    return true;
+}
+
 Memory::Memory(size_t size, bool enableMMU, size_t pageSize)
     : data_(size, 0)
     , mmu_(std::make_unique<MMU>(pageSize, enableMMU))

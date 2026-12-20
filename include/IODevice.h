@@ -13,6 +13,8 @@ public:
     virtual size_t GetSize() const = 0;
     virtual bool Read(uint64_t address, uint8_t* data, size_t size) const = 0;
     virtual bool Write(uint64_t address, const uint8_t* data, size_t size) = 0;
+    virtual bool AllowsARM32Fetch() const { return false; }
+    virtual bool AllowsARM32AtomicWrite() const { return false; }
 
     bool HandlesRange(uint64_t address, size_t size) const {
         if (size == 0) {

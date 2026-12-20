@@ -1,0 +1,8 @@
+{
+  "baseline": "5f359504b4d399442c933f3e9817ea4a110d9f03",
+  "qualification": "pending",
+  "authenticated_prior_evidence": "ARM32-4-shared-comparison.json",
+  "prior_outcomes": 92,
+  "prior_matching": 92,
+  "note": "A fresh isolated comparison is required before acceptance. Prior evidence is not a new run."
+}

@@ -40,6 +40,35 @@ void writeLE32(uint8_t* bytes, uint32_t value) {
 
 } // namespace
 
+ARM32AccessStatus accessARM32Memory(IMemory& memory, const ARM32Access& access,
+                                   bool alignmentCheck, uint32_t& value) {
+    const unsigned width = access.width;
+    if ((width != 1 && width != 2 && width != 4) ||
+        (access.kind == ARM32AccessKind::Fetch && width != 4))
+        return ARM32AccessStatus::Unsupported;
+    if ((access.address & (width - 1U)) &&
+        (alignmentCheck || access.kind == ARM32AccessKind::Fetch))
+        return ARM32AccessStatus::AlignmentFault;
+    if (uint64_t(access.address) + width > (uint64_t(1) << 32))
+        return ARM32AccessStatus::Unsupported;
+    uint8_t bytes[4]{};
+    try {
+        if (!memory.AllowsARM32Access(access)) return ARM32AccessStatus::Unsupported;
+        if (access.kind == ARM32AccessKind::Write) {
+            writeLE32(bytes, value);
+            memory.Write(access.address, bytes, width);
+        } else {
+            memory.Read(access.address, bytes, width);
+            value = readLE32(bytes);
+        }
+    } catch (const ARM32ExternalAbort&) {
+        return ARM32AccessStatus::ExternalAbort;
+    } catch (...) {
+        return ARM32AccessStatus::BackingFailure;
+    }
+    return ARM32AccessStatus::Success;
+}
+
 ARM32ISAState::ARM32ISAState() {
     reset();
 }
@@ -56,12 +85,13 @@ void ARM32ISAState::reset() {
     cpsr_ = 0x1D3U;
     sctlr_ = kSctlrFixed;
     vbar_ = 0;
+    dfsr_ = dfar_ = ifsr_ = ifar_ = 0;
 }
 
 bool ARM32ISAState::writeSCTLR(uint32_t value) {
     // Preserve fixed ones and reject requests for unimplemented controls.
-    if (value & ~(kSctlrFixed | kSctlrV)) return false;
-    sctlr_ = kSctlrFixed | (value & kSctlrV);
+    if (value & ~(kSctlrFixed | kSctlrV | kSctlrA)) return false;
+    sctlr_ = kSctlrFixed | (value & (kSctlrV | kSctlrA));
     return true;
 }
 
@@ -148,8 +178,8 @@ std::unique_ptr<ISAState> ARM32ISAState::clone() const {
 void ARM32ISAState::serialize(uint8_t* buffer) const {
     if (!buffer) throw std::invalid_argument("ARM32 serialization buffer is null");
     buffer[0] = 'G'; buffer[1] = 'X'; buffer[2] = 'A'; buffer[3] = 'R';
-    buffer[4] = 3; buffer[5] = 0;
-    buffer[6] = 156; buffer[7] = 0;
+    buffer[4] = 4; buffer[5] = 0;
+    buffer[6] = 172; buffer[7] = 0;
     size_t offset = 8;
     auto put = [&](uint32_t value) { writeLE32(buffer + offset, value); offset += 4; };
     for (auto value : low_) put(value);
@@ -161,6 +191,7 @@ void ARM32ISAState::serialize(uint8_t* buffer) const {
     for (auto value : spsr_) put(value);
     put(sctlr_);
     put(vbar_);
+    put(dfsr_); put(dfar_); put(ifsr_); put(ifar_);
 }
 
 void ARM32ISAState::deserialize(const uint8_t* buffer) {
@@ -178,7 +209,8 @@ void ARM32ISAState::deserialize(const uint8_t* buffer) {
         restored.setCPSR(cpsr);
         for (size_t i = 0; i < 16; ++i) restored.writeRegister(i, readLE32(buffer + 8 + 4*i));
     } else if ((buffer[4] == 2 && buffer[6] == 148) ||
-               (buffer[4] == 3 && buffer[6] == 156)) {
+               (buffer[4] == 3 && buffer[6] == 156) ||
+               (buffer[4] == 4 && buffer[6] == 172)) {
         size_t offset = 8;
         auto get = [&]() { uint32_t value = readLE32(buffer + offset); offset += 4; return value; };
         for (auto& value : restored.low_) value = get();
@@ -191,13 +223,19 @@ void ARM32ISAState::deserialize(const uint8_t* buffer) {
             value = get();
             if (!validCPSR(value)) throw std::invalid_argument("Invalid ARM32 saved status");
         }
-        if (buffer[4] == 3) {
+        if (buffer[4] >= 3) {
             const uint32_t sctlr = get();
             const uint32_t vbar = get();
-            if ((sctlr & ~kSctlrV) != kSctlrFixed || (vbar & 31U))
+            if ((sctlr & ~(kSctlrV | (buffer[4] == 4 ? kSctlrA : 0U))) != kSctlrFixed || (vbar & 31U))
                 throw std::invalid_argument("Invalid ARM32 system control state");
             restored.sctlr_ = sctlr;
             restored.vbar_ = vbar;
+        }
+        if (buffer[4] == 4) {
+            restored.dfsr_ = get(); restored.dfar_ = get();
+            restored.ifsr_ = get(); restored.ifar_ = get();
+            if ((restored.dfsr_ & ~0x1C0FU) || (restored.ifsr_ & ~0x140FU))
+                throw std::invalid_argument("Invalid ARM32 fault status");
         }
     } else throw std::invalid_argument("Unsupported ARM32 architectural state format");
     *this = restored;
@@ -216,7 +254,7 @@ std::string ARM32ISAState::toString() const {
 ARM32ISAPlugin::ARM32ISAPlugin() = default;
 
 std::string ARM32ISAPlugin::getName() const { return "ARM32"; }
-std::string ARM32ISAPlugin::getVersion() const { return "ARMv7-A A32 system control subset 4"; }
+std::string ARM32ISAPlugin::getVersion() const { return "ARMv7-A A32 bounded memory subset 5"; }
 
 void ARM32ISAPlugin::reset() {
     state_.reset();
@@ -249,13 +287,14 @@ std::vector<uint8_t> ARM32ISAPlugin::serialize_state() const {
 }
 
 bool ARM32ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
-    if (data.size() != ARM32ISAState::kSerializedSize && data.size() != 156 && data.size() != 76) {
+    if (data.size() != ARM32ISAState::kSerializedSize && data.size() != 164 && data.size() != 156 && data.size() != 76) {
         return false;
     }
     if (data.size() < 8 ||
         !((data.size() == 76 && data[4] == 1 && data[6] == 68) ||
           (data.size() == 156 && data[4] == 2 && data[6] == 148) ||
-          (data.size() == ARM32ISAState::kSerializedSize && data[4] == 3 && data[6] == 156)))
+          (data.size() == 164 && data[4] == 3 && data[6] == 156) ||
+          (data.size() == ARM32ISAState::kSerializedSize && data[4] == 4 && data[6] == 172)))
         return false;
     ARM32ISAState restored;
     try {
@@ -281,7 +320,7 @@ uint32_t ARM32ISAPlugin::rotateRight(uint32_t value, unsigned amount) {
 }
 
 ARM32ISAPlugin::FetchResult ARM32ISAPlugin::fetchInstruction(IMemory& memory,
-                                                              uint64_t address) {
+                                                              uint64_t address, bool privileged) {
     FetchResult result;
     if (address > UINT32_MAX) {
         result.error = "instruction address exceeds ARM32 address space";
@@ -291,20 +330,14 @@ ARM32ISAPlugin::FetchResult ARM32ISAPlugin::fetchInstruction(IMemory& memory,
         result.error = "misaligned A32 instruction address";
         return result;
     }
-    // Read through IMemory so mapped ROM and device ranges outside the
-    // contiguous backing buffer can supply instructions. Read reports faults.
-    uint8_t bytes[4]{};
-    try {
-        memory.Read(address, bytes, sizeof(bytes));
-    } catch (const std::exception& error) {
-        result.error = std::string("A32 instruction fetch failed: ") + error.what();
-        return result;
-    } catch (...) {
-        result.error = "A32 instruction fetch failed";
-        return result;
-    }
-    result.ok = true;
-    result.word = readLE32(bytes);
+    uint32_t value = 0;
+    const auto status = accessARM32Memory(memory,
+        {static_cast<uint32_t>(address), 4, ARM32AccessKind::Fetch, privileged}, true, value);
+    result.externalAbort = status == ARM32AccessStatus::ExternalAbort;
+    result.ok = status == ARM32AccessStatus::Success;
+    result.word = value;
+    if (!result.ok) result.error = status == ARM32AccessStatus::Unsupported ?
+        "instruction fetch prohibited by backing provider" : "instruction backing read failed";
     return result;
 }
 
@@ -354,6 +387,44 @@ bool ARM32ISAPlugin::decodeInstruction(uint32_t raw, uint32_t address,
             decoded.immediate = ((raw >> 4) & 0xFFF0U) | (raw & 15U);
         } else {
             decoded.operation = Operation::ExceptionReturn;
+        }
+        return true;
+    }
+    // SUBS PC, LR, #4/#8 restores CPSR for abort retry.
+    if ((raw & 0x0FFFFFFFU) == 0x025EF004U ||
+        (raw & 0x0FFFFFFFU) == 0x025EF008U) {
+        decoded = DecodedInstruction{};
+        decoded.raw = raw; decoded.address = address; decoded.condition = condition;
+        decoded.operation = Operation::ExceptionReturn; decoded.immediate = raw & 255U;
+        return true;
+    }
+    const bool single = (raw & 0x0C000000U) == 0x04000000U;
+    const bool half = (raw & 0x0E0000F0U) == 0x000000B0U;
+    if (single || half) {
+        decoded = DecodedInstruction{};
+        auto& d = decoded;
+        d.raw = raw; d.address = address; d.condition = condition;
+        d.operation = (raw & (1U << 20)) ? Operation::Load : Operation::Store;
+        d.rn = (raw >> 16) & 15U; d.rd = (raw >> 12) & 15U;
+        d.rm = raw & 15U;
+        d.preIndex = (raw & (1U << 24)) != 0;
+        d.addOffset = (raw & (1U << 23)) != 0;
+        const bool w = (raw & (1U << 21)) != 0;
+        d.writeback = !d.preIndex || w;
+        d.width = half ? 2 : ((raw & (1U << 22)) ? 1 : 4);
+        d.immediateOperand = half ? (raw & (1U << 22)) != 0 : (raw & (1U << 25)) == 0;
+        if (!d.preIndex && w) {
+            error = "unprivileged transfer forms are unsupported"; return false;
+        }
+        if (d.rd == 15 || (d.writeback && (d.rn == 15 || d.rn == d.rd)) ||
+            (d.rn == 15 && (!d.preIndex || !d.immediateOperand || d.operation != Operation::Load)) ||
+            (!d.immediateOperand && (d.rm == 15 || (d.writeback && d.rm == d.rn)))) {
+            error = "unpredictable or unsupported transfer operands"; return false;
+        }
+        if (d.immediateOperand)
+            d.immediate = half ? (((raw >> 8) & 15U) << 4) | (raw & 15U) : raw & 0xFFFU;
+        else if ((half && (raw & 0xF00U)) || (!half && (raw & 0xFF0U))) {
+            error = "shifted or reserved transfer offset unsupported"; return false;
         }
         return true;
     }
@@ -466,6 +537,9 @@ const char* ARM32ISAPlugin::operationName(Operation operation) {
         case Operation::MRC: return "MRC";
         case Operation::MCR: return "MCR";
         case Operation::ISB: return "ISB";
+        case Operation::Load: return "LDR";
+        case Operation::Store: return "STR";
+        case Operation::PrefetchAbort: return "PREFETCH ABORT";
     }
     return "?";
 }
@@ -488,7 +562,14 @@ std::string ARM32ISAPlugin::formatDisassembly(const DecodedInstruction& decoded)
         out << " #0x" << std::hex << decoded.immediate;
         return out.str();
     }
-    if (decoded.operation == Operation::ExceptionReturn) return out.str() + " PC, LR";
+    if (decoded.operation == Operation::ExceptionReturn)
+        return decoded.immediate ? "SUBS PC, LR, #" + std::to_string(decoded.immediate) : out.str() + " PC, LR";
+    if (decoded.operation == Operation::Load || decoded.operation == Operation::Store) {
+        if (decoded.width == 1) out << "B";
+        if (decoded.width == 2) out << "H";
+        out << " R" << unsigned(decoded.rd) << ", [R" << unsigned(decoded.rn) << "]";
+        return out.str();
+    }
     if (decoded.operation == Operation::MRS) {
         out << " R" << unsigned(decoded.rd) << ", " << (decoded.savedStatus ? "SPSR" : "CPSR");
         return out.str();
@@ -521,8 +602,16 @@ ISADecodeResult ARM32ISAPlugin::decode(IMemory& memory) {
     const uint32_t address = state_.getPC();
     result.instructionAddress = address;
     result.instructionLength = 4;
-    const FetchResult fetched = fetchInstruction(memory, address);
+    const FetchResult fetched = fetchInstruction(memory, address, state_.isPrivileged());
     if (!fetched.ok) {
+        if (fetched.externalAbort) {
+            decoded_ = DecodedInstruction{};
+            decoded_.address = address; decoded_.condition = kConditionAL;
+            decoded_.operation = Operation::PrefetchAbort;
+            decodedValid_ = true; result.valid = true; result.internalData = &decoded_;
+            result.disassembly = "PREFETCH ABORT";
+            return result;
+        }
         result.disassembly = "FETCH ERROR: " + fetched.error;
         return result;
     }
@@ -542,7 +631,7 @@ ISADecodeResult ARM32ISAPlugin::decode(IMemory& memory) {
 }
 
 size_t ARM32ISAPlugin::getInstructionLength(IMemory& memory, uint64_t address) {
-    return fetchInstruction(memory, address).ok ? 4 : 0;
+    return fetchInstruction(memory, address, state_.isPrivileged()).ok ? 4 : 0;
 }
 
 bool ARM32ISAPlugin::conditionPassed(uint8_t condition, const ARM32ISAState& state) {
@@ -608,12 +697,14 @@ void ARM32ISAPlugin::enterException(ExceptionClass exception, uint32_t instructi
     using Mode = ARM32ISAState::Mode;
     struct Entry { Mode mode; uint32_t vectorOffset; };
     // A32 and little endian remain fixed. SCTLR.V overrides VBAR.
-    static constexpr Entry entries[] = {{Mode::Supervisor, 0x08U}, {Mode::Undefined, 0x04U}};
+    static constexpr Entry entries[] = {{Mode::Supervisor, 0x08U}, {Mode::Undefined, 0x04U},
+        {Mode::Abort, 0x0CU}, {Mode::Abort, 0x10U}};
     const Entry entry = entries[static_cast<unsigned>(exception)];
     const uint32_t saved = state_.getCPSR();
-    const uint32_t returnAddress = instructionAddress + 4U;
+    const bool abort = exception == ExceptionClass::PrefetchAbort || exception == ExceptionClass::DataAbort;
+    const uint32_t returnAddress = instructionAddress + (exception == ExceptionClass::DataAbort ? 8U : 4U);
     const uint32_t next = (saved & ~ARM32ISAState::kCpsrModeMask) |
-                          static_cast<uint32_t>(entry.mode) | (1U << 7);
+                          static_cast<uint32_t>(entry.mode) | (1U << 7) | (abort ? 1U << 8 : 0U);
     state_.setCPSR(next);
     state_.setSPSR(saved);
     state_.writeRegister(14, returnAddress);
@@ -622,7 +713,7 @@ void ARM32ISAPlugin::enterException(ExceptionClass exception, uint32_t instructi
 
 ISAExecutionResult ARM32ISAPlugin::executeSystemControl() {
     const auto& d = decoded_;
-    enum class Register { Midr, Mpidr, Sctlr, Vbar, Unsupported };
+    enum class Register { Midr, Mpidr, Sctlr, Vbar, Dfsr, Dfar, Ifsr, Ifar, Unsupported };
     Register reg = Register::Unsupported;
     const bool barrier = d.coprocessor == 15 && d.opc1 == 0 && d.crn == 7 &&
         d.operation == Operation::MCR &&
@@ -643,6 +734,10 @@ ISAExecutionResult ARM32ISAPlugin::executeSystemControl() {
             reg = Register::Midr;
         if (d.crn == 0 && d.opc2 == 5) reg = Register::Mpidr;
         if (d.crn == 1 && d.opc2 == 0) reg = Register::Sctlr;
+        if (d.crn == 5 && d.opc2 == 0) reg = Register::Dfsr;
+        if (d.crn == 5 && d.opc2 == 1) reg = Register::Ifsr;
+        if (d.crn == 6 && d.opc2 == 0) reg = Register::Dfar;
+        if (d.crn == 6 && d.opc2 == 2) reg = Register::Ifar;
         if (d.crn == 12 && d.opc2 == 0) reg = Register::Vbar;
     }
     // B3: all User-mode CP15 accesses are UNDEFINED, including unallocated
@@ -677,6 +772,10 @@ ISAExecutionResult ARM32ISAPlugin::executeSystemControl() {
             case Register::Mpidr: value = ARM32ISAState::kMpidr; break;
             case Register::Sctlr: value = state_.getSCTLR(); break;
             case Register::Vbar: value = state_.getVBAR(); break;
+            case Register::Dfsr: value = state_.getDFSR(); break;
+            case Register::Dfar: value = state_.getDFAR(); break;
+            case Register::Ifsr: value = state_.getIFSR(); break;
+            case Register::Ifar: value = state_.getIFAR(); break;
             case Register::Unsupported: return ISAExecutionResult::EXCEPTION;
         }
         state_.writeRegister(d.rd, value);
@@ -687,16 +786,20 @@ ISAExecutionResult ARM32ISAPlugin::executeSystemControl() {
             return ISAExecutionResult::EXCEPTION;
         }
         if (reg == Register::Vbar) state_.writeVBAR(value);
+        if (reg == Register::Dfsr) state_.writeDFSR(value);
+        if (reg == Register::Dfar) state_.writeDFAR(value);
+        if (reg == Register::Ifsr) state_.writeIFSR(value);
+        if (reg == Register::Ifar) state_.writeIFAR(value);
     }
     advancePC(d.address);
     return ISAExecutionResult::CONTINUE;
 }
 
-bool ARM32ISAPlugin::returnFromException() {
+bool ARM32ISAPlugin::returnFromException(uint32_t adjustment) {
     if (!state_.hasSPSR()) return false;
     // Read both operands from the exception bank before changing mode.
     const uint32_t saved = state_.getSPSR();
-    const uint32_t target = state_.readRegister(14);
+    const uint32_t target = state_.readRegister(14) - adjustment;
     ARM32ISAState::Mode mode;
     if ((saved & ~ARM32ISAState::kStatusMask) != 0 ||
         !ARM32ISAState::decodeMode(saved & ARM32ISAState::kCpsrModeMask, mode)) return false;
@@ -706,7 +809,36 @@ bool ARM32ISAPlugin::returnFromException() {
     return true;
 }
 
-ISAExecutionResult ARM32ISAPlugin::execute(IMemory&, const ISADecodeResult& decodeResult) {
+ISAExecutionResult ARM32ISAPlugin::executeMemory(IMemory& memory) {
+    const auto& d = decoded_;
+    const bool load = d.operation == Operation::Load;
+    const uint32_t base = d.rn == 15 ? d.address + 8U : state_.readRegister(d.rn);
+    const uint32_t offset = d.immediateOperand ? d.immediate : state_.readRegister(d.rm);
+    const uint32_t indexed = d.addOffset ? base + offset : base - offset;
+    const uint32_t address = d.preIndex ? indexed : base;
+    uint32_t value = load ? 0 : state_.readRegister(d.rd);
+    const auto status = accessARM32Memory(memory,
+        {address, d.width, load ? ARM32AccessKind::Read : ARM32AccessKind::Write,
+         state_.isPrivileged()}, state_.alignmentCheck(), value);
+    if (status == ARM32AccessStatus::AlignmentFault || status == ARM32AccessStatus::ExternalAbort) {
+        state_.recordDataFault(address, status == ARM32AccessStatus::AlignmentFault ? 1 : 8, !load);
+        enterException(ExceptionClass::DataAbort, d.address);
+        return ISAExecutionResult::CONTINUE;
+    }
+    if (status != ARM32AccessStatus::Success) {
+        systemControlError_ = status == ARM32AccessStatus::Unsupported ?
+            "unsupported memory access" : "data backing access failed";
+        return ISAExecutionResult::EXCEPTION;
+    }
+    // The supported single transfers perform writeback after the memory
+    // operation. Synchronous faults leave the destination and base unchanged.
+    if (load) state_.writeRegister(d.rd, value);
+    if (d.writeback) state_.writeRegister(d.rn, indexed);
+    advancePC(d.address);
+    return ISAExecutionResult::CONTINUE;
+}
+
+ISAExecutionResult ARM32ISAPlugin::execute(IMemory& memory, const ISADecodeResult& decodeResult) {
     systemControlError_.clear();
     if (!decodeResult.valid || decodeResult.internalData != &decoded_ || !decodedValid_ ||
         decodeResult.instructionLength != 4 || decodeResult.instructionAddress != state_.getPC() ||
@@ -714,6 +846,11 @@ ISAExecutionResult ARM32ISAPlugin::execute(IMemory&, const ISADecodeResult& deco
         return ISAExecutionResult::EXCEPTION;
     }
     decodedValid_ = false;
+    if (decoded_.operation == Operation::PrefetchAbort) {
+        state_.recordInstructionFault(decoded_.address, 8);
+        enterException(ExceptionClass::PrefetchAbort, decoded_.address);
+        return ISAExecutionResult::CONTINUE;
+    }
     if (!conditionPassed(decoded_.condition, state_)) {
         advancePC(decoded_.address);
         return ISAExecutionResult::CONTINUE;
@@ -725,6 +862,8 @@ ISAExecutionResult ARM32ISAPlugin::execute(IMemory&, const ISADecodeResult& deco
     }
     if (decoded_.operation == Operation::MRC || decoded_.operation == Operation::MCR)
         return executeSystemControl();
+    if (decoded_.operation == Operation::Load || decoded_.operation == Operation::Store)
+        return executeMemory(memory);
 
     if (decoded_.operation == Operation::SVC || decoded_.operation == Operation::UDF) {
         enterException(decoded_.operation == Operation::SVC ? ExceptionClass::SupervisorCall :
@@ -732,7 +871,7 @@ ISAExecutionResult ARM32ISAPlugin::execute(IMemory&, const ISADecodeResult& deco
         return ISAExecutionResult::CONTINUE;
     }
     if (decoded_.operation == Operation::ExceptionReturn)
-        return returnFromException() ? ISAExecutionResult::CONTINUE : ISAExecutionResult::EXCEPTION;
+        return returnFromException(decoded_.immediate) ? ISAExecutionResult::CONTINUE : ISAExecutionResult::EXCEPTION;
 
     if (decoded_.operation == Operation::MRS || decoded_.operation == Operation::MSR) {
         // A missing SPSR or an invalid requested state is an explicit profile
@@ -796,7 +935,8 @@ ISAExecutionResult ARM32ISAPlugin::execute(IMemory&, const ISADecodeResult& deco
         case Operation::EOR: result = left ^ right; break;
         case Operation::MRS: case Operation::MSR: case Operation::SVC:
         case Operation::UDF: case Operation::ExceptionReturn: case Operation::MRC:
-        case Operation::MCR: case Operation::ISB: return ISAExecutionResult::EXCEPTION;
+        case Operation::MCR: case Operation::ISB: case Operation::Load: case Operation::Store:
+        case Operation::PrefetchAbort: return ISAExecutionResult::EXCEPTION;
     }
 
     if (decoded_.operation != Operation::CMP) {
@@ -825,7 +965,7 @@ ISAExecutionResult ARM32ISAPlugin::step(IMemory& memory) {
 }
 
 std::string ARM32ISAPlugin::disassemble(IMemory& memory, uint64_t address) {
-    const FetchResult fetched = fetchInstruction(memory, address);
+    const FetchResult fetched = fetchInstruction(memory, address, state_.isPrivileged());
     if (!fetched.ok) return "<" + fetched.error + ">";
     DecodedInstruction decoded;
     std::string error;

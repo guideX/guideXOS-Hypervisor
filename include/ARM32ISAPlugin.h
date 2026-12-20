@@ -19,9 +19,10 @@ namespace ia64 {
 class ARM32ISAState final : public ISAState {
 public:
     static constexpr size_t kRegisterCount = 16;
-    static constexpr size_t kSerializedSize = 164;
+    static constexpr size_t kSerializedSize = 180;
     static constexpr uint32_t kSctlrFixed = 0x00C50078U;
     static constexpr uint32_t kSctlrV = 1U << 13;
+    static constexpr uint32_t kSctlrA = 1U << 1;
     static constexpr uint32_t kMidr = 0x000F0000U;
     static constexpr uint32_t kMpidr = 0;
     static constexpr uint32_t kCpsrN = 1U << 31;
@@ -53,6 +54,21 @@ public:
     void setSPSR(uint32_t value);
     uint32_t getSCTLR() const { return sctlr_; }
     uint32_t getVBAR() const { return vbar_; }
+    uint32_t getDFSR() const { return dfsr_; }
+    uint32_t getDFAR() const { return dfar_; }
+    uint32_t getIFSR() const { return ifsr_; }
+    uint32_t getIFAR() const { return ifar_; }
+    void writeDFSR(uint32_t v) { dfsr_ = v & 0x1C0FU; }
+    void writeDFAR(uint32_t v) { dfar_ = v; }
+    void writeIFSR(uint32_t v) { ifsr_ = v & 0x140FU; }
+    void writeIFAR(uint32_t v) { ifar_ = v; }
+    void recordDataFault(uint32_t address, uint32_t status, bool write) {
+        dfar_ = address; dfsr_ = status | (write ? 1U << 11 : 0);
+    }
+    void recordInstructionFault(uint32_t address, uint32_t status) {
+        ifar_ = address; ifsr_ = status;
+    }
+    bool alignmentCheck() const { return (sctlr_ & kSctlrA) != 0; }
     bool writeSCTLR(uint32_t value);
     void writeVBAR(uint32_t value) { vbar_ = value & ~31U; }
     uint32_t vectorBase() const { return (sctlr_ & kSctlrV) ? 0xFFFF0000U : vbar_; }
@@ -83,6 +99,7 @@ private:
     uint32_t cpsr_ = 0;
     uint32_t sctlr_ = kSctlrFixed;
     uint32_t vbar_ = 0;
+    uint32_t dfsr_ = 0, dfar_ = 0, ifsr_ = 0, ifar_ = 0;
 };
 
 /** ARMv7-A A32 plugin for the implemented instruction subset. */
@@ -112,7 +129,7 @@ public:
     const std::string& lastSystemControlError() const { return systemControlError_; }
 
 private:
-    enum class Operation : uint8_t { MOV, ADD, SUB, CMP, AND, ORR, EOR, MRS, MSR, SVC, UDF, ExceptionReturn, MRC, MCR, ISB };
+    enum class Operation : uint8_t { MOV, ADD, SUB, CMP, AND, ORR, EOR, MRS, MSR, SVC, UDF, ExceptionReturn, MRC, MCR, ISB, Load, Store, PrefetchAbort };
     struct DecodedInstruction {
         uint32_t raw = 0;
         uint32_t address = 0;
@@ -129,14 +146,17 @@ private:
         bool savedStatus = false;
         uint8_t fieldMask = 0;
         uint8_t coprocessor = 0, opc1 = 0, crn = 0, crm = 0, opc2 = 0;
+        uint8_t width = 4;
+        bool preIndex = true, addOffset = true, writeback = false;
     };
     struct FetchResult {
         bool ok = false;
         uint32_t word = 0;
+        bool externalAbort = false;
         std::string error;
     };
 
-    static FetchResult fetchInstruction(IMemory& memory, uint64_t address);
+    static FetchResult fetchInstruction(IMemory& memory, uint64_t address, bool privileged);
     static bool decodeInstruction(uint32_t raw, uint32_t address,
                                   DecodedInstruction& decoded, std::string& error);
     static bool conditionPassed(uint8_t condition, const ARM32ISAState& state);
@@ -149,9 +169,10 @@ private:
     void updateArithmeticFlags(uint32_t left, uint32_t right, uint32_t result,
                                bool subtraction, bool carry);
     void advancePC(uint32_t instructionAddress);
-    enum class ExceptionClass { SupervisorCall, UndefinedInstruction };
+    enum class ExceptionClass { SupervisorCall, UndefinedInstruction, PrefetchAbort, DataAbort };
     void enterException(ExceptionClass exception, uint32_t instructionAddress);
-    bool returnFromException();
+    bool returnFromException(uint32_t adjustment = 0);
+    ISAExecutionResult executeMemory(IMemory& memory);
     ISAExecutionResult executeSystemControl();
 
     ARM32ISAState state_;

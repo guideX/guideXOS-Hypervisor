@@ -56,6 +56,7 @@ const std::vector<uint32_t> nestedPC = {0,4,8,12,0x2008,0x2004,0x200c,16,0x2004,
 class HighVectorROM final : public ia64::IMemoryMappedDevice {
     std::array<uint8_t, 32> bytes_{};
 public:
+    bool AllowsARM32Fetch() const override { return true; }
     HighVectorROM() {
         auto handler = fixture("high_handler");
         check(handler.size() == 4, "independently assembled high handler");
@@ -185,7 +186,9 @@ void focused() {
             s.reset(); s.setPC(0x1000);
             auto before=p.serialize_state();
             auto result=run(transfer(true,crn,crm,op1,op2,0,cp));
-            if (crn == 4 || crn == 14 || crn == 15) {
+            if ((crn == 5 || crn == 6) && crm == 0 && op1 == 0 && op2 == 0) {
+                check(result == Result::CONTINUE && s.getPC() == 0x1004, "fault register selector");
+            } else if (crn == 4 || crn == 14 || crn == 15) {
                 check(result == Result::CONTINUE && s.getPC() == 4 && (s.getCPSR() & 31) == 0x1b,
                       "unallocated primary register undefined");
             } else {
@@ -207,7 +210,7 @@ void focused() {
     s.reset(); s.setPC(0x1000); auto before=p.serialize_state();
     check(run(transfer(true,1,0,0,0,0,14)) == Result::EXCEPTION &&
           p.serialize_state() == before, "other coprocessor cannot alias");
-    for (unsigned bit : {0U,1U,2U,7U,10U,11U,12U,17U,19U,24U,25U,28U,29U,30U,31U}) {
+    for (unsigned bit : {0U,2U,7U,10U,11U,12U,17U,19U,24U,25U,28U,29U,30U,31U}) {
         s.reset(); s.setPC(0x1000); s.writeRegister(0, State::kSctlrFixed | (1U << bit));
         before=p.serialize_state();
         check(run(transfer(false,1,0,0,0)) == Result::EXCEPTION &&
@@ -226,7 +229,7 @@ void snapshots() {
     auto& s = static_cast<State&>(p.getState());
     check(s.writeSCTLR(State::kSctlrV), "set V"); s.writeVBAR(0x1234567f);
     auto v3=p.serialize_state();
-    check(v3.size()==164 && v3[4]==3 && v3[6]==156, "v3 layout");
+    check(v3.size()==180 && v3[4]==4 && v3[6]==172, "v4 layout");
     for (size_t length=0; length<v3.size(); ++length) {
         std::vector<uint8_t> truncated(v3.begin(),v3.begin()+length);
         check(!p.deserialize_state(truncated) && p.serialize_state()==v3, "truncation atomic");
@@ -251,5 +254,114 @@ int runArm32SystemControlTests() {
 int traceArm32SystemControl(const std::string& name) {
     if (name != "system_control" && name != "high_vectors" && name != "relocated_nested") return 1;
     workload(name,true,false);
+    return failures ? 1 : 0;
+}
+
+namespace {
+class WorkloadRAM final : public ia64::IMemoryMappedDevice {
+public:
+    std::array<uint8_t, 4096> bytes{};
+    uint64_t GetBaseAddress() const override { return 0x40001000; }
+    size_t GetSize() const override { return bytes.size(); }
+    bool AllowsARM32AtomicWrite() const override { return true; }
+    bool Read(uint64_t a, uint8_t* p, size_t n) const override {
+        if (!HandlesRange(a,n)) return false;
+        std::copy_n(bytes.data() + (a - GetBaseAddress()), n, p); return true;
+    }
+    bool Write(uint64_t a, const uint8_t* p, size_t n) override {
+        if (!HandlesRange(a,n)) return false;
+        std::copy_n(p,n,bytes.data() + (a - GetBaseAddress())); return true;
+    }
+};
+class FaultMemory final : public ia64::Memory {
+public:
+    bool external = false;
+    FaultMemory() : Memory(8192,false) {}
+    void Read(uint64_t a, uint8_t* p, size_t n) const override {
+        if (external && a == 0x1000) throw ia64::ARM32ExternalAbort();
+        Memory::Read(a,p,n);
+    }
+    void Write(uint64_t a, const uint8_t* p, size_t n) override {
+        if (external && a == 0x1000) throw ia64::ARM32ExternalAbort();
+        Memory::Write(a,p,n);
+    }
+};
+int memoryWorkload(bool print, bool replay) {
+    auto code = fixture("memory_fault");
+    if (code.size() < 0x2020) return 1;
+    WorkloadRAM ram, restoredRam;
+    ia64::VirtualMachine vm(65536,1,"ARM32"), restored(65536,1,"ARM32");
+    if (!vm.init() || !restored.init()) return 1;
+    auto& mem = dynamic_cast<ia64::Memory&>(vm.getMemory());
+    auto& other = dynamic_cast<ia64::Memory&>(restored.getMemory());
+    mem.RegisterDevice(&ram); other.RegisterDevice(&restoredRam);
+    mem.loadBuffer(0,code); other.loadBuffer(0,code);
+    auto* p=plugin(vm); auto* q=plugin(restored);
+    if (!p || !q) return 1;
+    auto& s=static_cast<State&>(p->getState());
+    for (unsigned i=0; i<64; ++i) {
+        if (print) {
+            std::printf("TRACE {\"index\":%u,\"cpsr\":%u,\"sctlr\":%u,\"vbar\":%u,\"dfsr\":%u,\"dfar\":%u,\"registers\":[",
+                        i,s.getCPSR(),s.getSCTLR(),s.getVBAR(),s.getDFSR(),s.getDFAR());
+            for (unsigned r=0;r<16;++r) std::printf("%s%u",r?",":"",s.readRegister(r));
+            std::printf("],\"spsr\":%u}\n",s.hasSPSR()?s.getSPSR():0);
+        }
+        if (s.getPC()==0x80 && s.readRegister(7)==0x5a) {
+            if (replay) check(ram.bytes[0]==0x5a && ram.bytes[4]==0x5a &&
+                              ram.bytes[6]==0x5a && s.getDFSR()==1 &&
+                              s.getDFAR()==0x40001001, "workload signature and memory");
+            return 0;
+        }
+        if (replay) {
+            auto snapshot=mem.CreateSnapshot();
+            auto bytes=p->serialize_state();
+            other.RestoreSnapshot(snapshot); restoredRam.bytes=ram.bytes;
+            check(q->deserialize_state(bytes), "restore workload boundary");
+            check(vm.step() && restored.step(), "execute original and restored boundary");
+            check(p->serialize_state()==q->serialize_state() && ram.bytes==restoredRam.bytes,
+                  "restored architectural and device memory state");
+        } else if (!vm.step()) return 1;
+    }
+    return 1;
+}
+}
+
+int traceArm32Memory() { return memoryWorkload(true,false); }
+int runArm32MemoryTests() {
+    FaultMemory mem;
+    ia64::ARM32ISAPlugin p;
+    auto& s=static_cast<State&>(p.getState());
+    auto run=[&](uint32_t insn) {
+        word(mem,0x100,insn); s.setPC(0x100); return p.step(mem);
+    };
+    // STR r0,[r1,#1]! with alignment checking enabled.
+    s.writeSCTLR(State::kSctlrA); s.writeRegister(0,0x12345678); s.writeRegister(1,0x200);
+    auto saved=s.getCPSR();
+    check(run(0xe5a10001)==Result::CONTINUE && s.getPC()==0x10 &&
+          s.getSPSR()==saved && s.readRegister(14)==0x108 &&
+          s.getDFSR()==0x801 && s.getDFAR()==0x201 &&
+          (s.getCPSR() & 0x180)==0x180, "alignment store abort entry");
+    check(s.readRegister(1)==0x200, "fault suppresses writeback");
+    word(mem,0x10,0xe25ef008);
+    check(p.step(mem)==Result::CONTINUE && s.getPC()==0x100 && s.getCPSR()==saved,
+          "data abort retry");
+    s.writeSCTLR(0);
+    check(p.step(mem)==Result::CONTINUE && s.readRegister(1)==0x201, "retry succeeds unaligned");
+    s.reset(); s.setPC(0x1000); mem.external=true;
+    check(p.step(mem)==Result::CONTINUE && s.getPC()==0x0c && s.getIFSR()==8 &&
+          s.getIFAR()==0x1000 && s.readRegister(14)==0x1004, "explicit prefetch external abort");
+    word(mem,0x0c,0xe25ef004);
+    check(p.step(mem)==Result::CONTINUE && s.getPC()==0x1000, "prefetch retry");
+    mem.external=false;
+    s.reset(); s.writeRegister(1,0x1000); mem.external=true;
+    check(run(0xe5910000)==Result::CONTINUE && s.getDFSR()==8 &&
+          s.getDFAR()==0x1000 && s.getPC()==0x10, "explicit data external abort");
+    mem.external=false;
+    s.reset(); s.setPC(0x100); s.writeRegister(1,0xfffffff0);
+    auto before=p.serialize_state();
+    check(run(0xe5910000)==Result::EXCEPTION && s.getPC()==0x100 &&
+          p.serialize_state()==before, "backing failure is not a guest abort");
+    check(memoryWorkload(false,true)==0, "production workload");
+    std::cout << "ARM32 memory checks: " << checks << ", failures: " << failures << '\n';
     return failures ? 1 : 0;
 }
