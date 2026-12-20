@@ -1,0 +1,4 @@
+qemu-ppc64 version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+Copyright (c) 2003-2023 Fabrice Bellard and the QEMU Project developers
+0225e5c59d6366a325fff52a3b2b57beea5c19b758e753ac396220ee6c195fdc  ./extracted/usr/bin/qemu-ppc64-static
+e94a0792dcb65442162635e5c59edde797de30e883e3b6f41927cb9fcdd1dcb2  qemu-user-static_1%3a8.2.2+ds-0ubuntu1.20_amd64.deb

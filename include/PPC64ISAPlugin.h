@@ -593,7 +593,8 @@ enum class DecodedKind {
     SYNC,       // sync / lwsync (opcode 31 XO 598; exact encodings only)
     ISYNC,      // isync (XL-form, opcode 19 XO 150; exact encoding only)
     EIEIO,      // eieio (X-form, opcode 31 XO 854; exact encoding only)
-    UNSUPPORTED
+    UNSUPPORTED,
+    MFOCRF      // mfocrf (XFX-form, opcode 31, bit 11 = 1, XO 19)
 };
 
 struct DecodedInstruction {

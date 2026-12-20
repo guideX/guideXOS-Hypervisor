@@ -1058,10 +1058,6 @@ bool PPC64ISAPlugin::isUnimplementedValid(const DecodedInstruction& instr) {
     uint32_t word = instr.raw;
     uint8_t opcode = static_cast<uint8_t>((word >> 26) & 0x3F);
     uint16_t combined = static_cast<uint16_t>((word >> 1) & 0x3FFU);
-    if (opcode == OPCODE_XO && combined == XO_MFCR) {
-        // MFOCRF is a valid, deliberately unimplemented XFX form.
-        return ((word >> 20) & 1U) != 0U;
-    }
     if (opcode == OPCODE_XO && combined == XO_MTOCRF) {
         // MTCRF (L=0) is a valid instruction outside this phase's scope. Keep
         // it terminal as an unimplemented valid form, while malformed XFX
@@ -1846,8 +1842,8 @@ DecodedInstruction PPC64ISAPlugin::decodeWord(uint32_t word) {
                 // fields are nonoperands and are ignored by this profile.
                 instr.l = ((word >> 20) & 1U) != 0U;
                 instr.fxm = static_cast<uint8_t>((word >> 12) & 0xFFU);
-                instr.kind = instr.l ? DecodedKind::UNSUPPORTED : DecodedKind::MFCR;
-                instr.supported = !instr.l;
+                instr.kind = instr.l ? DecodedKind::MFOCRF : DecodedKind::MFCR;
+                instr.supported = true;
                 instr.oe = false;
                 instr.rc = false;
             } else if (combined == XO_MTOCRF) {
@@ -2264,6 +2260,11 @@ std::string PPC64ISAPlugin::disassembleDecoded(const DecodedInstruction& instr, 
             break;
         case DecodedKind::MFCR:
             out << "mfcr r" << static_cast<unsigned>(instr.rt);
+            break;
+        case DecodedKind::MFOCRF:
+            out << "mfocrf r" << static_cast<unsigned>(instr.rt)
+                << ",0x" << std::hex << std::setw(2) << std::setfill('0')
+                << static_cast<unsigned>(instr.fxm) << std::dec;
             break;
         case DecodedKind::MTOCRF:
             out << "mtocrf 0x" << std::hex << std::setw(2)
@@ -4183,6 +4184,24 @@ ISAExecutionResult PPC64ISAPlugin::executeDecoded(IMemory& memory,
         case DecodedKind::MFCR: {
             // CR is already packed in architectural field order.
             state_.gpr[instr.rt] = static_cast<uint64_t>(state_.cr);
+            state_.nip = cia + INSN_WIDTH;
+            return ISAExecutionResult::CONTINUE;
+        }
+        case DecodedKind::MFOCRF: {
+            // One-hot FXM selects the corresponding CR nibble in place.
+            // Zero-fill all other RT bits. For undefined masks, preserve RT
+            // deterministically, matching the MTOCRF undefined-mask policy.
+            const uint8_t fxm = instr.fxm;
+            if (fxm != 0U && (fxm & static_cast<uint8_t>(fxm - 1U)) == 0U) {
+                for (unsigned field = 0; field < 8U; ++field) {
+                    if (fxm == (0x80U >> field)) {
+                        const unsigned shift = 28U - 4U * field;
+                        state_.gpr[instr.rt] = static_cast<uint64_t>(
+                            state_.cr & (0xFU << shift));
+                        break;
+                    }
+                }
+            }
             state_.nip = cia + INSN_WIDTH;
             return ISAExecutionResult::CONTINUE;
         }

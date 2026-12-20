@@ -35,7 +35,8 @@ void testMfcrDecoder55() {
                     const auto a = PPC64ISAPlugin::decodeWord(mfcrWord55(rt, fxm, b20, b31));
                     CHECK(a.supported && a.kind == DecodedKind::MFCR && a.rt == rt);
                     const auto b = PPC64ISAPlugin::decodeWord(mfcrWord55(rt, fxm, b20, b31, 1));
-                    CHECK(!b.supported && b.kind != DecodedKind::MFCR);
+                    CHECK(b.supported && b.kind == DecodedKind::MFOCRF &&
+                          b.rt == rt && b.fxm == fxm);
                 }
     for (unsigned xo : {144U, 339U, 467U, 83U, 0U, 32U, 143U, 20U}) {
         const auto n = PPC64ISAPlugin::decodeWord((31U << 26U) | (3U << 21U) |
@@ -200,7 +201,7 @@ void testAuthenticMfcr55() {
         std::error_code ec; std::filesystem::create_directories(runDirectory, ec);
         CHECK(!ec);
         return runAuthenticLinux(kernel, fdt, elf, false, false, 0U, false,
-            false, true, false, 0U, kPower9SetupEntry43, true, true, false,
+            false, true, false, 0xC000000000BA0DB0ULL, kPower9SetupEntry43, true, true, false,
             true, true, true, true, 1'000'000ULL, true);
     };
     const auto a = replay("fresh-run-1");
@@ -229,10 +230,10 @@ void testAuthenticMfcr55() {
     CHECK(a.totalRetired == b.totalRetired && a.stopNip == b.stopNip &&
           a.stopWord == b.stopWord && a.stopClass == b.stopClass);
     CHECK(a.traceDigest == b.traceDigest && a.trace == b.trace);
-    CHECK(a.stopClass == "unsupported-or-invalid-instruction" &&
+    CHECK(a.stopClass == "explicit-authentic-frontier" &&
           (a.stopWord >> 26U) == 31U && ((a.stopWord >> 20U) & 1U) == 1U &&
           ((a.stopWord >> 1U) & 1023U) == 19U);
-    CHECK(!PPC64ISAPlugin::decodeWord(a.stopWord).supported);
+    CHECK(PPC64ISAPlugin::decodeWord(a.stopWord).kind == DecodedKind::MFOCRF);
     bool storedCr = false;
     for (size_t i = 0; i < a.phase55Following.size(); ++i) {
         if (a.phase55Following[i].find("instruction=stw r11,8(r1)") != std::string::npos) {

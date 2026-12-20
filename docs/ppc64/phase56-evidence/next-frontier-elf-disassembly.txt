@@ -1,0 +1,43 @@
+result=PASS
+kernel=E:\CodexArtifacts\guideXOS_Hypervisor\PPC64\Phase20R1\candidate\vmlinuz-7.2.14+deb14-powerpc64
+kernel_sha256=c3baf4467971e47dc8737780a17910349d6754b5c771b92d665ba12fccee50fd
+elf=ELF64 big-endian EM_PPC64 ET_EXEC
+entry=0xc000000000000000
+mmcr2_nip=0xc00000000003ad34
+mmcr2_word=0x7d31c3a6
+primary=31
+RS=r9
+spr_low5=17
+spr_high5=24
+spr=17|(24<<5)=785
+XO=467
+reserved_final_bit=0
+file_offset=0x4ad34
+containing_symbol=__setup_cpu_power9
+symbol_address=0xc00000000003ad00
+symbol_size=0xdc
+symbol_offset=0x34
+next_word=0x7d4000a6
+source_path=__setup_cpu_power9 -> init_PMU: MMCRA, MMCR0, MMCR1, MMCR2
+instruction_window_begin
+0xc00000000003ad2c: 0x7d5bc3a6
+0xc00000000003ad30: 0x7d3ec3a6
+0xc00000000003ad34: 0x7d31c3a6
+0xc00000000003ad38: 0x7d4000a6
+0xc00000000003ad3c: 0x794a27e1
+instruction_window_end
+next_frontier_nip=0xc000000000ba0db4
+next_frontier_word=0x7f3929d2
+next_frontier_primary=31
+next_frontier_XO=233
+next_frontier_decode=unrecognized
+next_frontier_symbol=__sort_r.isra.0
+next_frontier_symbol_address=0xc000000000ba0da0
+next_frontier_symbol_offset=0x14
+next_frontier_instruction_window_begin
+0xc000000000ba0dac: 0x7899f842 <decode unavailable>
+0xc000000000ba0db0: 0x7d708026 <decode unavailable>
+0xc000000000ba0db4: 0x7f3929d2 <decode unavailable>
+0xc000000000ba0db8: 0x91610008 <decode unavailable>
+0xc000000000ba0dbc: 0xf821ff51 <decode unavailable>
+next_frontier_instruction_window_end

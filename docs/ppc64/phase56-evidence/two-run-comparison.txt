@@ -1,0 +1,3 @@
+Full CPU views, interrupt snapshots, RAM fingerprints, trace and retirement counts compared.
+run1=0xf8e2c036ff604f2f
+run2=0xf8e2c036ff604f2f

@@ -1,0 +1,1 @@
+Keystone 0.9.2; Capstone 5.0.7; verified 288 encodings

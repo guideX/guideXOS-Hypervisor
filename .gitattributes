@@ -1,0 +1,2 @@
+docs/ppc64/phase56-evidence/** -text whitespace=cr-at-eol
+tests/fixtures/ppc64_phase56_qemu.csv -text whitespace=cr-at-eol

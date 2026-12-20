@@ -1378,6 +1378,15 @@ struct AuthenticReplay {
     std::vector<std::array<uint64_t, 32>> phase54MullwPrecedingGprs;
     std::vector<std::string> phase54MullwFollowingInstructions;
     std::vector<PPC64RegisterView> phase54MullwFollowingStates;
+    bool phase56MfocrfFetched = false, phase56MfocrfRetired = false;
+    uint64_t phase56TotalBefore = 0, phase56CyclesBefore = 0, phase56CyclesAfter = 0;
+    uint64_t phase56TimeBefore = 0, phase56TimeAfter = 0;
+    uint64_t phase56RamBefore = 0, phase56RamAfter = 0;
+    uint32_t phase56Word = 0;
+    uint16_t phase56LPID = 0;
+    PPC64RegisterView phase56Before{}, phase56After{};
+    PPC64VirtualInterruptSnapshot phase56InterruptBefore{}, phase56InterruptAfter{};
+    std::vector<std::string> phase56Preceding, phase56Following;
     bool phase55MfcrFetched = false;
     bool phase55MfcrRetired = false;
     uint64_t phase55MfcrTotalBefore = 0;
@@ -1432,7 +1441,8 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
                                  bool retireSRADI = false,
                                  bool retireExtsh = false,
                                  uint64_t phase51ExtraContinuationBudget = 0,
-                                 bool retireMfcr = false) {
+                                 bool retireMfcr = false,
+                                 bool captureMfocrf = false) {
     AuthenticReplay result;
     VirtualMachine vm(static_cast<size_t>(kLinuxRamSize), 1, "PPC64",
                       platformConfig());
@@ -2553,6 +2563,19 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
                 result.phase53DivwInterruptBefore =
                     vm.getPPC64InterruptSnapshot();
             }
+            if (captureMfocrf && following.kind == DecodedKind::MFOCRF &&
+                before.nip == 0xC000000000BA0DB0ULL && !result.phase56MfocrfFetched) {
+                result.phase56MfocrfFetched = true;
+                result.phase56Word = following.raw;
+                result.phase56Before = before;
+                result.phase56TotalBefore = result.prefixRetired + result.continuationRetired;
+                result.phase56LPID = cpu->getActiveLPID();
+                result.phase56CyclesBefore = vm.getCyclesExecuted();
+                result.phase56TimeBefore = vm.getPPC64Timebase();
+                result.phase56RamBefore = fingerprintRam(*memory);
+                result.phase56InterruptBefore = vm.getPPC64InterruptSnapshot();
+                result.phase56Preceding.assign(lastInstructions.begin(), lastInstructions.end());
+            }
             if (retireMfcr && !result.phase55MfcrFetched &&
                 before.nip == 0xC000000000721C58ULL) {
                 result.phase55EntrySeen = true;
@@ -2642,6 +2665,21 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
             }
             const bool retired = vm.step();
             const PPC64RegisterView after = vm.getPPC64RegisterView();
+            if (result.phase56MfocrfFetched && !result.phase56MfocrfRetired &&
+                before.nip == 0xC000000000BA0DB0ULL) {
+                result.phase56After = after;
+                result.phase56MfocrfRetired = retired && after.nip == before.nip + 4U;
+                result.phase56CyclesAfter = vm.getCyclesExecuted();
+                result.phase56TimeAfter = vm.getPPC64Timebase();
+                result.phase56RamAfter = fingerprintRam(*memory);
+                result.phase56InterruptAfter = vm.getPPC64InterruptSnapshot();
+            } else if (result.phase56MfocrfRetired && result.phase56Following.size() < 32U) {
+                std::ostringstream context;
+                context << "nip=" << hex(before.nip) << " raw=" << wordHex(following.raw)
+                    << " instruction=" << next.disassembly << " next=" << hex(after.nip)
+                    << " CR=" << wordHex(before.cr) << " XER=" << wordHex(before.xer);
+                result.phase56Following.push_back(context.str());
+            }
             if (result.phase55MfcrFetched && !result.phase55MfcrRetired &&
                 before.nip == 0xC000000000721C68ULL) {
                 result.phase55After = after;

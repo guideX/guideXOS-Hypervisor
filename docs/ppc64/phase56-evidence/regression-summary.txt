@@ -1,0 +1,7 @@
+Full Debug CTest (Phase 56 run separately): 70 registered, 59 passed, 6 unavailable, 4 failed and 1 timed out. Exit 8.
+The four failures came from regression relinking without the target-specific legacy decoder flags for Phases 28, 51, 52 and 53. Those variants were rebuilt with their original flags. The five affected tests, including Phase 19, passed on retry. Retry exit 0.
+Combined selection: 64 passed, 6 unavailable, 0 new failures. Unavailable: SyscallTests, DebuggerTests, ProfilerTests, FuzzerTests, VMIsolationTests and ELFValidationTests (known MinGW WinSock build limitations).
+Phase 56 Debug and Release: exit 0, 122853 checks each. Total including Phase 56: 65 passed, 6 unavailable, 71 registered.
+Phase 16: five additional runs, 1522 checks each, all exit 0. Historical exactRecovery intermittency was not observed.
+Supplementary IA-64 ISA test: exit 3 at test_isa_plugin.cpp:1551 (NaT serialization), the known baseline exception. PPC64 checkpoint round-trip and replay passed in Phase 33; VMCheckpointTests passed.
+The first attempted CTest run was stopped after an incorrect Phase 28 input path was detected. The corrected full run and targeted retries are recorded above.

@@ -1,0 +1,7 @@
+Keystone 0.9.2 and Capstone 5.0.7 (Python package capstone 5.0.9) verified 256 MFOCRF and 32 MFCR canonical encodings, plus the adjacent MULLD word.
+QEMU 8.2.2 linux-user, Ubuntu qemu-user-static 1:8.2.2+ds-0ubuntu1.20, -cpu power9. The ELFv2 probe ran 256 cases covering every RT and one-hot FXM pair. Captured RT, CR and XER matched expected bytes. The CSV fixture is derived from actual.bin and is consumed by the production VM test.
+Generate: python tools/ppc64_phase56_reference.py --output reference-encodings.csv
+Generate probe: python tools/ppc64_phase56_qemu_probe.py --directory qemu-probe
+Run qemu-ppc64-static -cpu power9 qemu-probe/probe.elf > qemu-probe/actual.bin in a Linux shell.
+Verify and regenerate fixture: python tools/ppc64_phase56_qemu_probe.py --directory qemu-probe --actual qemu-probe/actual.bin --fixture tests/fixtures/ppc64_phase56_qemu.csv
+Undefined FXM cases use the emulator policy and were not compared with QEMU.

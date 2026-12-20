@@ -1,0 +1,57 @@
+{
+  "mfocrf-authentic-state.txt": {
+    "debug_sha256": "1b2759fd6addd7de25aa4d3698b23664c7cbd3f9280ad07ca1531a39b20f6edb",
+    "release_sha256": "1b2759fd6addd7de25aa4d3698b23664c7cbd3f9280ad07ca1531a39b20f6edb",
+    "equal": true
+  },
+  "mfocrf-transfer-matrix.csv": {
+    "debug_sha256": "c76b7bac6a121b2656a461604eccf05d481e243a13faeba27c0e6757eee3858e",
+    "release_sha256": "c76b7bac6a121b2656a461604eccf05d481e243a13faeba27c0e6757eee3858e",
+    "equal": true
+  },
+  "mfocrf-preceding.txt": {
+    "debug_sha256": "a65b1e8480f86b2b9efc5393bebe516e8dbd518630e63a60b0c6aeb5cf093c17",
+    "release_sha256": "a65b1e8480f86b2b9efc5393bebe516e8dbd518630e63a60b0c6aeb5cf093c17",
+    "equal": true
+  },
+  "mfocrf-following.txt": {
+    "debug_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "release_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "equal": true
+  },
+  "continued-trace.txt": {
+    "debug_sha256": "2bfb0797e83eb090b57da38990b4f2fca87b98741d473beb47eba2f2963a6724",
+    "release_sha256": "2bfb0797e83eb090b57da38990b4f2fca87b98741d473beb47eba2f2963a6724",
+    "equal": true
+  },
+  "two-run-comparison.txt": {
+    "debug_sha256": "59ad6d3624679740fd65de5efe766eaa13df55e32dda117e4c1a9392fe49dea7",
+    "release_sha256": "59ad6d3624679740fd65de5efe766eaa13df55e32dda117e4c1a9392fe49dea7",
+    "equal": true
+  },
+  "next-frontier-elf-disassembly.txt": {
+    "debug_sha256": "e81b65e2b3b46a890133976eaaba4c6fc38c6b2a9fc8667db5648f4a5abfced0",
+    "release_sha256": "e81b65e2b3b46a890133976eaaba4c6fc38c6b2a9fc8667db5648f4a5abfced0",
+    "equal": true
+  },
+  "focused-checks.txt": {
+    "debug_sha256": "9fdbe2da84d3cd9ace702ea233fd2376fc027f0127107683dac2b6bc6b8cb412",
+    "release_sha256": "9fdbe2da84d3cd9ace702ea233fd2376fc027f0127107683dac2b6bc6b8cb412",
+    "equal": true
+  },
+  "kernel-sha256.txt": {
+    "debug_sha256": "1b1a4a872dc0642a6952c7fdd8a8344ad1617dfa0035ef9eccf9fdfc13168cd2",
+    "release_sha256": "1b1a4a872dc0642a6952c7fdd8a8344ad1617dfa0035ef9eccf9fdfc13168cd2",
+    "equal": true
+  },
+  "config-sha256.txt": {
+    "debug_sha256": "62a18908ccd83b8ee2f40a88bee1c63ad8319dec88357c78f25941ae30a43ba8",
+    "release_sha256": "62a18908ccd83b8ee2f40a88bee1c63ad8319dec88357c78f25941ae30a43ba8",
+    "equal": true
+  },
+  "fdt-sha256.txt": {
+    "debug_sha256": "5723f57315ac75046521b198bd8d3b4e103f4f65b913b418661170e13c405f47",
+    "release_sha256": "5723f57315ac75046521b198bd8d3b4e103f4f65b913b418661170e13c405f47",
+    "equal": true
+  }
+}
