@@ -495,7 +495,7 @@ void testFaultsAndProductionVM(const std::vector<uint8_t>& fixture) {
           "serialization and continuation reproduce the original final state");
 
     ia64::VirtualMachine unsupportedVM(1024 * 1024, 1, "LA64");
-    const uint32_t unsupportedWord = encodeRRR(0x001d8000u, 1, 2, 3); // mul.d remains unsupported
+    const uint32_t unsupportedWord = encodeRRR(0x001f0000u, 1, 2, 3); // mulw.d.w remains unsupported
     const std::array<uint8_t, 4> unsupportedBytes{{
         static_cast<uint8_t>(unsupportedWord), static_cast<uint8_t>(unsupportedWord >> 8),
         static_cast<uint8_t>(unsupportedWord >> 16), static_cast<uint8_t>(unsupportedWord >> 24)

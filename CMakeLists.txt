@@ -840,6 +840,41 @@ else()
 endif()
 add_test(NAME LoongArch64CompareQualification COMMAND test_loongarch64_compare)
 
+# LOONGARCH-6 multiplication, division and remainder qualification.
+add_executable(test_loongarch64_multiply_divide
+    tests/test_loongarch64_multiply_divide.cpp ${ALL_SOURCES} ${HEADERS})
+if(WIN32)
+    target_link_libraries(test_loongarch64_multiply_divide PRIVATE ws2_32)
+endif()
+set(LA64_PHASE6_EVIDENCE_DIR "${CMAKE_BINARY_DIR}/loongarch6-evidence" CACHE PATH "LOONGARCH-6 evidence")
+file(MAKE_DIRECTORY "${LA64_PHASE6_EVIDENCE_DIR}")
+file(TO_CMAKE_PATH "${LA64_PHASE6_EVIDENCE_DIR}" LA64_PHASE6_EVIDENCE_DIR)
+foreach(kind OPS REGISTERS PROBE PROGRAM)
+    if(kind STREQUAL "PROGRAM")
+        set(name workload)
+    else()
+        string(TOLOWER "${kind}" name)
+    endif()
+    if(kind STREQUAL "PROBE")
+        set(path "${CMAKE_SOURCE_DIR}/tests/fixtures/loongarch64/multiply-divide-probe.bin")
+    else()
+        set(path "${CMAKE_SOURCE_DIR}/tests/fixtures/loongarch64/multiply-divide-${name}.bin")
+    endif()
+    file(TO_CMAKE_PATH "${path}" LA64_MULDIV_${kind}_PATH)
+endforeach()
+target_compile_definitions(test_loongarch64_multiply_divide PRIVATE
+    LA64_MULDIV_OPS_PATH="${LA64_MULDIV_OPS_PATH}"
+    LA64_MULDIV_REGISTERS_PATH="${LA64_MULDIV_REGISTERS_PATH}"
+    LA64_MULDIV_PROBE_PATH="${LA64_MULDIV_PROBE_PATH}"
+    LA64_MULDIV_PROGRAM_PATH="${LA64_MULDIV_PROGRAM_PATH}"
+    LA64_PHASE6_EVIDENCE_DIR="${LA64_PHASE6_EVIDENCE_DIR}")
+if(MSVC)
+    target_compile_options(test_loongarch64_multiply_divide PRIVATE /W4 /UNDEBUG)
+else()
+    target_compile_options(test_loongarch64_multiply_divide PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
+endif()
+add_test(NAME LoongArch64MultiplyDivideQualification COMMAND test_loongarch64_multiply_divide)
+
 if(MSVC)
 else()
 endif()

@@ -68,3 +68,23 @@ The body stores integers 1 through 100 into an aligned guest array, loads and su
 | `memory-backed-qemu.S` | 676 | `94d472153f2bd3a874f53c266cc97c9d95d65c130b68b43862c1262d3d0ac299` |
 
 The complete linked disassembly, ELF, QEMU single-step trace, initial/final architectural state, 12 KiB initial/final memory images, and exact comparison results are preserved under `E:\CodexArtifacts\guideXOS_Hypervisor\phase-loongarch3-a6ec007-20261213`.
+
+## LOONGARCH-6 multiplication and division
+
+The multiply-divide assembly fixtures cover fourteen operations, three
+unsupported neighbors, and every register index in each operand position.
+The raw binaries were assembled with GNU Binutils 2.42. The workload body
+is linked at two placements with relaxation disabled. Its Python model is
+in `multiply-divide-workload-expected.py`.
+
+Set `TOOL_ROOT` to the extracted authenticated reference tool root and run
+`build-multiply-divide-fixtures.sh OUT` in Bash. The script writes linked
+ELFs, disassembly and symbols to `OUT/reference` and regenerates the small
+repository binaries. Run `run-multiply-divide-reference.sh OUT` in the
+same environment to collect QEMU 8.2.2 la464 and GDB 15.1 traces.
+Run `compare-multiply-divide-reference.py GUIDE_EVIDENCE OUT` to compare
+each boundary and memory image. Zero-divisor destinations are treated as
+unspecified and the guideXOS zero policy is checked separately.
+
+The qualification report records the tool hashes, results and external
+evidence location.

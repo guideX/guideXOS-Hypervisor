@@ -33,7 +33,21 @@ struct IntegerOperation {
 };
 
 // GNU opcode values, checked against independently assembled fixtures.
-constexpr std::array<IntegerOperation, 42> kIntegerOperations{{
+constexpr std::array<IntegerOperation, 56> kIntegerOperations{{
+    {0x001c0000u, 0xffff8000u, InstructionId::MulW, OperandFormat::RRR, "mul.w"},
+    {0x001c8000u, 0xffff8000u, InstructionId::MulhW, OperandFormat::RRR, "mulh.w"},
+    {0x001d0000u, 0xffff8000u, InstructionId::MulhWU, OperandFormat::RRR, "mulh.wu"},
+    {0x001d8000u, 0xffff8000u, InstructionId::MulD, OperandFormat::RRR, "mul.d"},
+    {0x001e0000u, 0xffff8000u, InstructionId::MulhD, OperandFormat::RRR, "mulh.d"},
+    {0x001e8000u, 0xffff8000u, InstructionId::MulhDU, OperandFormat::RRR, "mulh.du"},
+    {0x00200000u, 0xffff8000u, InstructionId::DivW, OperandFormat::RRR, "div.w"},
+    {0x00208000u, 0xffff8000u, InstructionId::ModW, OperandFormat::RRR, "mod.w"},
+    {0x00210000u, 0xffff8000u, InstructionId::DivWU, OperandFormat::RRR, "div.wu"},
+    {0x00218000u, 0xffff8000u, InstructionId::ModWU, OperandFormat::RRR, "mod.wu"},
+    {0x00220000u, 0xffff8000u, InstructionId::DivD, OperandFormat::RRR, "div.d"},
+    {0x00228000u, 0xffff8000u, InstructionId::ModD, OperandFormat::RRR, "mod.d"},
+    {0x00230000u, 0xffff8000u, InstructionId::DivDU, OperandFormat::RRR, "div.du"},
+    {0x00238000u, 0xffff8000u, InstructionId::ModDU, OperandFormat::RRR, "mod.du"},
     {0x00120000u, 0xffff8000u, InstructionId::Slt, OperandFormat::RRR, "slt"},
     {0x00128000u, 0xffff8000u, InstructionId::Sltu, OperandFormat::RRR, "sltu"},
     {0x02000000u, 0xffc00000u, InstructionId::Slti, OperandFormat::I12, "slti"},
@@ -96,23 +110,9 @@ uint64_t arithmeticRight(uint64_t value, unsigned count, unsigned width) {
 
 // Patterns are sourced from the GNU LoongArch opcode tables. They are used
 // only to classify known neighboring instruction families as unsupported.
-constexpr std::array<OpcodePattern, 17> kKnownRegisterOperations{{
-    {0x001c0000u, kRegisterRegisterMask}, // mul.w
-    {0x001c8000u, kRegisterRegisterMask}, // mulh.w
-    {0x001d0000u, kRegisterRegisterMask}, // mulh.wu
-    {0x001d8000u, kRegisterRegisterMask}, // mul.d
-    {0x001e0000u, kRegisterRegisterMask}, // mulh.d
-    {0x001e8000u, kRegisterRegisterMask}, // mulh.du
+constexpr std::array<OpcodePattern, 3> kKnownRegisterOperations{{
     {0x001f0000u, kRegisterRegisterMask}, // mulw.d.w
     {0x001f8000u, kRegisterRegisterMask}, // mulw.d.wu
-    {0x00200000u, kRegisterRegisterMask}, // div.w
-    {0x00208000u, kRegisterRegisterMask}, // mod.w
-    {0x00210000u, kRegisterRegisterMask}, // div.wu
-    {0x00218000u, kRegisterRegisterMask}, // mod.wu
-    {0x00220000u, kRegisterRegisterMask}, // div.d
-    {0x00228000u, kRegisterRegisterMask}, // mod.d
-    {0x00230000u, kRegisterRegisterMask}, // div.du
-    {0x00238000u, kRegisterRegisterMask}, // mod.du
     {0x00240000u, kRegisterRegisterMask}  // crc.w.b.w
 }};
 
@@ -134,6 +134,39 @@ uint64_t signExtend32(uint32_t value) {
         return 0xffffffff00000000ULL | static_cast<uint64_t>(value);
     }
     return static_cast<uint64_t>(value);
+}
+
+// Upper half of a 64 x 64 unsigned product using four 32-bit limbs.
+// Each intermediate sum fits in 64 bits.
+uint64_t multiplyHighUnsigned(uint64_t a, uint64_t b) {
+    const uint64_t a0 = static_cast<uint32_t>(a), a1 = a >> 32;
+    const uint64_t b0 = static_cast<uint32_t>(b), b1 = b >> 32;
+    const uint64_t low = a0 * b0;
+    const uint64_t mid = a1 * b0 + (low >> 32);
+    const uint64_t cross = a0 * b1 + static_cast<uint32_t>(mid);
+    return a1 * b1 + (mid >> 32) + (cross >> 32);
+}
+
+// Signed product differs from the unsigned product by these high-half
+// corrections modulo 2^64.
+uint64_t multiplyHighSigned(uint64_t a, uint64_t b) {
+    return multiplyHighUnsigned(a, b) - ((a >> 63) ? b : 0) - ((b >> 63) ? a : 0);
+}
+
+// Work in unsigned magnitudes, including the signed minimum. A zero divisor
+// produces zero for both operations. MIN / -1 wraps to MIN with remainder zero.
+uint64_t divideOrRemainder(uint64_t a, uint64_t b, bool word, bool isSigned, bool remainder) {
+    const uint64_t mask = word ? 0xffffffffULL : ~uint64_t{0};
+    const uint64_t sign = word ? (uint64_t{1} << 31) : (uint64_t{1} << 63);
+    a &= mask; b &= mask;
+    if (b == 0) return 0;
+    const bool negativeA = isSigned && (a & sign);
+    const bool negativeB = isSigned && (b & sign);
+    const uint64_t magnitudeA = negativeA ? (0 - a) & mask : a;
+    const uint64_t magnitudeB = negativeB ? (0 - b) & mask : b;
+    uint64_t result = remainder ? magnitudeA % magnitudeB : magnitudeA / magnitudeB;
+    if (remainder ? negativeA : (negativeA != negativeB)) result = (0 - result) & mask;
+    return word ? signExtend32(static_cast<uint32_t>(result)) : result;
 }
 
 int64_t signExtend12(uint32_t value) {
@@ -733,6 +766,35 @@ ia64::ISAExecutionResult ISAPlugin::execute(
     };
 
     switch (currentInstruction_.id) {
+    case InstructionId::MulW:
+        value = signExtend32(static_cast<uint32_t>(uint64_t{static_cast<uint32_t>(lhs)} * static_cast<uint32_t>(rhs)));
+        writeResult = true; break;
+    case InstructionId::MulhW: {
+        const uint64_t a = signExtend32(static_cast<uint32_t>(lhs));
+        const uint64_t b = signExtend32(static_cast<uint32_t>(rhs));
+        value = signExtend32(static_cast<uint32_t>((a * b) >> 32));
+        writeResult = true; break;
+    }
+    case InstructionId::MulhWU:
+        value = signExtend32(static_cast<uint32_t>((uint64_t{static_cast<uint32_t>(lhs)} * static_cast<uint32_t>(rhs)) >> 32));
+        writeResult = true; break;
+    case InstructionId::MulD: value = lhs * rhs; writeResult = true; break;
+    case InstructionId::MulhD: value = multiplyHighSigned(lhs, rhs); writeResult = true; break;
+    case InstructionId::MulhDU: value = multiplyHighUnsigned(lhs, rhs); writeResult = true; break;
+    case InstructionId::DivW: case InstructionId::ModW:
+    case InstructionId::DivWU: case InstructionId::ModWU:
+    case InstructionId::DivD: case InstructionId::ModD:
+    case InstructionId::DivDU: case InstructionId::ModDU: {
+        const auto id = currentInstruction_.id;
+        const bool word = id == InstructionId::DivW || id == InstructionId::ModW ||
+                          id == InstructionId::DivWU || id == InstructionId::ModWU;
+        const bool signedOp = id == InstructionId::DivW || id == InstructionId::ModW ||
+                              id == InstructionId::DivD || id == InstructionId::ModD;
+        const bool rem = id == InstructionId::ModW || id == InstructionId::ModWU ||
+                         id == InstructionId::ModD || id == InstructionId::ModDU;
+        value = divideOrRemainder(lhs, rhs, word, signedOp, rem);
+        writeResult = true; break;
+    }
     case InstructionId::Slt: value = signedLessThan(lhs, rhs); writeResult = true; break;
     case InstructionId::Sltu: value = lhs < rhs; writeResult = true; break;
     case InstructionId::Slti:

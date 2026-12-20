@@ -101,9 +101,12 @@ void decoderTests(const std::vector<uint8_t>& data) {
             }
         }
     }
-    for (size_t i = 40; i < 44; ++i)
-        check(loongarch64::decodeInstruction(word(data,i)).classification != loongarch64::DecodeClass::Supported,
-              "unsupported GNU neighbor");
+    constexpr std::array<Id,3> newlySupported{{Id::MulD, Id::DivD, Id::MulhD}};
+    for (size_t i = 0; i < newlySupported.size(); ++i)
+        check(loongarch64::decodeInstruction(word(data,40+i)).instruction.id == newlySupported[i],
+              "previously unsupported GNU neighbor");
+    check(loongarch64::decodeInstruction(word(data,43)).classification != loongarch64::DecodeClass::Supported,
+          "unsupported CSR neighbor");
     for (uint32_t raw : {0x00020000u,0x00080000u,0x002a0000u,0x0fffffffu,0x08000000u})
         check(loongarch64::decodeInstruction(raw).classification != loongarch64::DecodeClass::Supported,
               "unsupported adjacent encoding");

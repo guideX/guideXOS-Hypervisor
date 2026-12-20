@@ -157,9 +157,9 @@ void decoderTests(const std::vector<uint8_t>& data) {
         }
     }
     for (size_t i = 96; i < 102; ++i)
-        check((loongarch64::decodeInstruction(word(data, i)).classification ==
-               loongarch64::DecodeClass::Supported) == (i != 100),
-              "historical GNU control classification after LOONGARCH-5");
+        check(loongarch64::decodeInstruction(word(data, i)).classification ==
+              loongarch64::DecodeClass::Supported,
+              "historical GNU control classification after LOONGARCH-6");
     for (uint32_t raw : {0x00400000u, 0x00420000u, 0x00460000u, 0x004a0000u, 0x004e0000u})
         check(loongarch64::decodeInstruction(raw).classification !=
               loongarch64::DecodeClass::Supported, "unsupported shift neighbor");
