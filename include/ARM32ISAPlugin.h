@@ -129,7 +129,7 @@ public:
     const std::string& lastSystemControlError() const { return systemControlError_; }
 
 private:
-    enum class Operation : uint8_t { MOV, ADD, SUB, CMP, AND, ORR, EOR, MRS, MSR, SVC, UDF, ExceptionReturn, MRC, MCR, ISB, Load, Store, PrefetchAbort };
+    enum class Operation : uint8_t { MOV, ADD, SUB, CMP, AND, ORR, EOR, MRS, MSR, SVC, UDF, ExceptionReturn, MRC, MCR, ISB, Load, Store, PrefetchAbort, BIC };
     struct DecodedInstruction {
         uint32_t raw = 0;
         uint32_t address = 0;

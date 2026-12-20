@@ -469,6 +469,7 @@ bool ARM32ISAPlugin::decodeInstruction(uint32_t raw, uint32_t address,
         case 0x0: operation = Operation::AND; break;
         case 0xC: operation = Operation::ORR; break;
         case 0x1: operation = Operation::EOR; break;
+        case 0xE: operation = Operation::BIC; break;
         default:
             error = "unsupported A32 data-processing opcode";
             return false;
@@ -540,6 +541,7 @@ const char* ARM32ISAPlugin::operationName(Operation operation) {
         case Operation::Load: return "LDR";
         case Operation::Store: return "STR";
         case Operation::PrefetchAbort: return "PREFETCH ABORT";
+        case Operation::BIC: return "BIC";
     }
     return "?";
 }
@@ -933,6 +935,7 @@ ISAExecutionResult ARM32ISAPlugin::execute(IMemory& memory, const ISADecodeResul
         case Operation::AND: result = left & right; break;
         case Operation::ORR: result = left | right; break;
         case Operation::EOR: result = left ^ right; break;
+        case Operation::BIC: result = left & ~right; break;
         case Operation::MRS: case Operation::MSR: case Operation::SVC:
         case Operation::UDF: case Operation::ExceptionReturn: case Operation::MRC:
         case Operation::MCR: case Operation::ISB: case Operation::Load: case Operation::Store:
