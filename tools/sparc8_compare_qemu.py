@@ -56,10 +56,10 @@ class Remote:
 CASES = [
     ("nested", 0, 0x1000, 0x1004, 0, True, 4, None),
     ("restore_wrap", 7, 0x100c, 0x1010, 0, True, 1, None),
-    ("overflow_supervisor", 0, 0x1100, 0x1120, 0x80, True, 2, 0x2050),
-    ("overflow_user", 0, 0x1100, 0x1120, 0x80, False, 2, 0x2050),
-    ("underflow_supervisor", 7, 0x1104, 0x1120, 1, True, 2, 0x2060),
-    ("underflow_user", 7, 0x1104, 0x1120, 1, False, 2, 0x2060),
+    ("overflow_supervisor", 0, 0x1100, 0x1120, 0x80, True, 3, 0x2050),
+    ("overflow_user", 0, 0x1100, 0x1120, 0x80, False, 3, 0x2050),
+    ("underflow_supervisor", 7, 0x1104, 0x1120, 1, True, 3, 0x2060),
+    ("underflow_user", 7, 0x1104, 0x1120, 1, False, 3, 0x2060),
 ]
 
 

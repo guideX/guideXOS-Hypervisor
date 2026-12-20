@@ -91,9 +91,10 @@ aliases, immediate boundaries, faulting instructions and real handler
 instructions. The checked-in `.bin` is its linked text image. The QEMU
 comparison uses the debugger to establish initial state, then single-steps
 the guest. It compares PC/nPC, PSR, WIM, TBR, Y and all 32 visible registers
-at 19 checkpoints in six scenarios. Implementation/version bits in PSR are
+at 23 checkpoints in six scenarios. Implementation/version bits in PSR are
 excluded from comparison. Both trap types were exercised from user and
-supervisor mode, including a handler instruction after delivery.
+supervisor mode, including both handler instructions after delivery. The
+second instruction reads the saved PC or nPC into a global register.
 
 The fixture was assembled and checked with the following GNU commands.
 The Gaisler Windows distribution uses the `sparc-gaisler-elf-` prefix in
@@ -144,6 +145,20 @@ Of 14 direct targets per configuration, Debug had 9 passes, 3 test failures
 and 2 link failures. Release had 10 passes, 1 test failure, 1 stopped run
 and 2 link failures. The RISC-V decoder and IA-64 suite passed in both.
 
+### Requalification
+
+The recheck began at `9d8c859a05dc23e482a8aadd41235239d96d11d4`,
+the SPARC8-2 acceptance commit, with a clean tree and local tracking counts
+of 0 ahead and 0 behind. The SPARC8-1 commit remains its parent. GNU
+Binutils 2.42 reproduced the checked-in fixture from source. QEMU 11.0.0
+matched all 23 checkpoints, including execution of the saved-PC/nPC reads.
+Both ET-clear cases produced QEMU's fatal error-state diagnostic.
+The ordinary SSH push returned `Permission denied (publickey)`.
+Fresh Debug and Release builds of `ia64emu` and `test_sparc8_phase1` passed
+67,687 checks each, with zero failures. The broader regression and baseline
+results above are from the original acceptance run and were not repeated in
+this recheck.
+
 Focused builds used CMake/Ninja with MinGW GCC 15.2.0 and an external
 `-lws2_32` build setting for Windows. The focused targets are `ia64emu`
 and `test_sparc8_phase1`. The latter retains its original target name and
@@ -159,7 +174,7 @@ now runs both phases.
 | D — WIM | Pass | Candidate-window tests and no faulting destination write |
 | E — Trap entry | Pass | Both privilege levels, saved PC/nPC and executed handlers |
 | F — Error mode | Pass | ET-clear tests, repeat steps, reset and snapshots |
-| G — Reference | Pass | QEMU LEON3 matches 19 checkpoints across six scenarios |
+| G — Reference | Pass | QEMU LEON3 matches 23 checkpoints across six scenarios |
 | H — Lifecycle | Pass | Versioned snapshots, replay and separate VM instances |
 | I — Regressions | Pass with baseline limitations | Focused builds and tests pass; existing failures listed above |
 

@@ -310,10 +310,10 @@ int windowReferenceTrace() {
     const Scenario cases[] = {
         {"nested", 0, 0x1000, 0x1004, 0, true, 4},
         {"restore_wrap", 7, 0x100c, 0x1010, 0, true, 1},
-        {"overflow_supervisor", 0, 0x1100, 0x1120, 0x80, true, 2},
-        {"overflow_user", 0, 0x1100, 0x1120, 0x80, false, 2},
-        {"underflow_supervisor", 7, 0x1104, 0x1120, 0x01, true, 2},
-        {"underflow_user", 7, 0x1104, 0x1120, 0x01, false, 2}
+        {"overflow_supervisor", 0, 0x1100, 0x1120, 0x80, true, 3},
+        {"overflow_user", 0, 0x1100, 0x1120, 0x80, false, 3},
+        {"underflow_supervisor", 7, 0x1104, 0x1120, 0x01, true, 3},
+        {"underflow_user", 7, 0x1104, 0x1120, 0x01, false, 3}
     };
     for (const auto& item : cases) {
         s.reset();
