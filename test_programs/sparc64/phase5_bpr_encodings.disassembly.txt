@@ -1,0 +1,9 @@
+Disassembly of section .text:
+
+00000000 <.text>:
+   0:	02 c0 00 01 	brz,pn   %g0, 0x4
+   4:	24 da 00 00 	brlez,a   %o0, 0x10004
+   8:	06 e4 00 00 	brlz,pn   %l0, 0xfffe0008
+   c:	2a d6 3f ff 	brnz,a,pn   %i0, 0x20008
+  10:	0c f9 c0 00 	brgz  %g7, 0xffff0010
+  14:	2e ff ff ff 	brgez,a   %i7, 0x10

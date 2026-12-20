@@ -7,6 +7,7 @@
 #include <array>
 #include <cassert>
 #include <cstdint>
+#include <cstring>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -2020,10 +2021,15 @@ void testJmplQualification(const std::string& forwardPath, const std::string& ca
 }
 
 #include "sparc64_phase4_tests.inc"
+#include "sparc64_phase5_tests.inc"
 
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--phase5") {
+        testSPARC64Phase5(argv[2]);
+        return 0;
+    }
     if (argc == 3 && std::string(argv[1]) == "--phase4") {
         testSPARC64Phase4(argv[2]);
         return 0;

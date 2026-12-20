@@ -1,0 +1,98 @@
+Disassembly of section .text:
+
+00000000 <loop>:
+   0:	82 10 20 03 	mov  3, %g1
+   4:	84 10 20 00 	clr  %g2
+
+00000008 <loop_body>:
+   8:	84 00 80 01 	add  %g2, %g1, %g2
+   c:	82 20 60 01 	dec  %g1
+  10:	0c f8 7f fe 	brgz  %g1, 8 <loop_body>
+  14:	01 00 00 00 	nop
+  18:	01 00 00 00 	nop
+	...
+
+00000080 <signed>:
+  80:	82 10 20 01 	mov  1, %g1
+  84:	83 28 70 20 	sllx  %g1, 0x20, %g1
+  88:	80 a0 60 00 	cmp  %g1, 0
+  8c:	0a c0 40 03 	brnz,pn   %g1, 98 <positive>
+  90:	01 00 00 00 	nop
+  94:	00 00 00 00 	illtrap  0
+
+00000098 <positive>:
+  98:	86 10 20 01 	mov  1, %g3
+  9c:	87 28 f0 3f 	sllx  %g3, 0x3f, %g3
+  a0:	06 c8 c0 03 	brlz  %g3, ac <negative>
+  a4:	01 00 00 00 	nop
+  a8:	00 00 00 00 	illtrap  0
+
+000000ac <negative>:
+  ac:	02 48 00 03 	be  %icc, b8 <icc_taken>
+  b0:	01 00 00 00 	nop
+  b4:	00 00 00 00 	illtrap  0
+
+000000b8 <icc_taken>:
+  b8:	01 00 00 00 	nop
+	...
+
+00000100 <done_case>:
+ 100:	2a c8 40 04 	brnz,a   %g1, 110 <done_target>
+ 104:	00 00 00 00 	illtrap  0
+ 108:	01 00 00 00 	nop
+ 10c:	01 00 00 00 	nop
+
+00000110 <done_target>:
+ 110:	01 00 00 00 	nop
+	...
+
+00000140 <retry_case>:
+ 140:	0a c0 40 04 	brnz,pn   %g1, 150 <retry_target>
+ 144:	00 00 00 00 	illtrap  0
+ 148:	01 00 00 00 	nop
+ 14c:	01 00 00 00 	nop
+
+00000150 <retry_target>:
+ 150:	01 00 00 00 	nop
+	...
+
+00000180 <annul_case>:
+ 180:	22 c0 40 04 	brz,a,pn   %g1, 190 <annul_target>
+ 184:	00 00 00 00 	illtrap  0
+ 188:	01 00 00 00 	nop
+ 18c:	01 00 00 00 	nop
+
+00000190 <annul_target>:
+ 190:	01 00 00 00 	nop
+	...
+
+000001a0 <couple_case>:
+ 1a0:	0a c8 40 04 	brnz  %g1, 1b0 <couple_first>
+ 1a4:	0a c8 40 05 	brnz  %g1, 1b8 <couple_second>
+ 1a8:	01 00 00 00 	nop
+ 1ac:	01 00 00 00 	nop
+
+000001b0 <couple_first>:
+ 1b0:	01 00 00 00 	nop
+ 1b4:	01 00 00 00 	nop
+
+000001b8 <couple_second>:
+ 1b8:	01 00 00 00 	nop
+ 1bc:	00 00 00 00 	illtrap  0
+
+000001c0 <couple_annul_case>:
+ 1c0:	0a c8 40 04 	brnz  %g1, 1d0 <couple_annul_first>
+ 1c4:	22 c8 40 05 	brz,a   %g1, 1d8 <couple_annul_second>
+ 1c8:	01 00 00 00 	nop
+ 1cc:	01 00 00 00 	nop
+
+000001d0 <couple_annul_first>:
+ 1d0:	01 00 00 00 	nop
+ 1d4:	01 00 00 00 	nop
+
+000001d8 <couple_annul_second>:
+ 1d8:	01 00 00 00 	nop
+	...
+
+00000200 <trap_handler>:
+ 200:	83 f0 00 00 	retry

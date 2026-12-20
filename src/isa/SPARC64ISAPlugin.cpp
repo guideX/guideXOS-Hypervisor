@@ -29,6 +29,9 @@ constexpr const char* kBranchNames[16] = {
     "bn", "be", "ble", "bl", "bleu", "bcs", "bneg", "bvs",
     "ba", "bne", "bg", "bge", "bgu", "bcc", "bpos", "bvc"
 };
+constexpr const char* kRegisterBranchNames[8] = {
+    nullptr, "brz", "brlez", "brlz", nullptr, "brnz", "brgz", "brgez"
+};
 constexpr uint64_t kTStateWritableMask =
     (uint64_t{0xff} << 32) | (uint64_t{0xff} << 24) |
     (uint64_t{0xfff} << 8) | uint64_t{0x7};
@@ -139,6 +142,24 @@ uint64_t branchDisplacement(uint32_t word, unsigned bits) {
     return ((field ^ sign) - sign) << 2;
 }
 
+uint64_t registerBranchDisplacement(uint32_t word) {
+    const uint64_t field = ((word >> 20) & 3U) << 14 | (word & 0x3fffU);
+    return ((field ^ uint64_t{0x8000}) - uint64_t{0x8000}) << 2;
+}
+
+bool registerCondition(unsigned condition, uint64_t value) {
+    const bool negative = (value & (uint64_t{1} << 63)) != 0;
+    switch (condition) {
+        case 1: return value == 0;
+        case 2: return negative || value == 0;
+        case 3: return negative;
+        case 5: return value != 0;
+        case 6: return !negative && value != 0;
+        case 7: return !negative;
+        default: return false;
+    }
+}
+
 uint8_t integerFlags(uint64_t a, uint64_t b, uint64_t result,
                      unsigned width, bool subtract, bool logical) {
     const uint64_t mask = width == 32 ? uint64_t{0xffffffff} : UINT64_MAX;
@@ -194,6 +215,19 @@ std::string instructionText(const uint32_t word, uint8_t op, uint8_t op2, uint8_
             text << ' ';
         }
         text << "0x" << std::hex << address + branchDisplacement(word, op2 == 1 ? 19 : 22);
+        return text.str();
+    }
+    if (op == kOpFormat2 && op2 == 3) {
+        const unsigned cond = (word >> 25) & 7U;
+        if ((word & (1U << 28)) || !kRegisterBranchNames[cond]) {
+            text << ".word 0x" << std::hex << std::setw(8) << std::setfill('0') << word;
+            return text.str();
+        }
+        text << kRegisterBranchNames[cond];
+        if (word & (1U << 29)) text << ",a";
+        text << ((word & (1U << 19)) ? ",pt " : ",pn ");
+        text << registerName(static_cast<uint8_t>((word >> 14) & 31U))
+             << ", 0x" << std::hex << address + registerBranchDisplacement(word);
         return text.str();
     }
     if (op == kOpFormat2 && op2 == 4) {
@@ -845,6 +879,22 @@ ISAExecutionResult SPARC64ISAPlugin::execute(IMemory&, const ISADecodeResult& de
     }
 
     const uint32_t word = decoded_.word;
+    if (decoded_.op == kOpFormat2 && decoded_.op2 == 3) {
+        const unsigned cond = (word >> 25) & 7U;
+        // V9 A.3 reserves rcond 0/4. The official errata specifies bit 28 = 0.
+        if ((word & (1U << 28)) || !kRegisterBranchNames[cond]) {
+            if (deliverIllegalInstructionTrap()) return ISAExecutionResult::TRAP;
+            return ISAExecutionResult::EXCEPTION;
+        }
+        const bool taken = registerCondition(cond, state_.readRegister(decoded_.rs1));
+        const bool annul = (word & (1U << 29)) != 0;
+        const uint64_t target = state_.getPC() + registerBranchDisplacement(word);
+        const uint64_t npc = state_.getNPC();
+        if (annul && !taken) state_.setPCAndNPC(npc + 4, npc + 8);
+        else state_.setPCAndNPC(npc, taken ? target : npc + 4);
+        lastDiagnostic_.clear();
+        return ISAExecutionResult::CONTINUE;
+    }
     if (decoded_.op == 1) {
         const uint64_t pc = state_.getPC();
         const uint64_t npc = state_.getNPC();

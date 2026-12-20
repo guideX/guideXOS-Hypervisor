@@ -1,0 +1,48 @@
+SPARC64-5 BPr matrix cases=111744 taken=56304 annulled=27720 independent words=6
+fixture=loop step=1 pc=0 next=4 npc=8 ccr=a5 tl=0 g1=3 g2=0 g3=0
+fixture=loop step=2 pc=4 next=8 npc=c ccr=a5 tl=0 g1=3 g2=0 g3=0
+fixture=loop step=3 pc=8 next=c npc=10 ccr=a5 tl=0 g1=3 g2=3 g3=0
+fixture=loop step=4 pc=c next=10 npc=14 ccr=a5 tl=0 g1=2 g2=3 g3=0
+fixture=loop step=5 pc=10 next=14 npc=8 ccr=a5 tl=0 g1=2 g2=3 g3=0
+fixture=loop step=6 pc=14 next=8 npc=c ccr=a5 tl=0 g1=2 g2=3 g3=0
+fixture=loop step=7 pc=8 next=c npc=10 ccr=a5 tl=0 g1=2 g2=5 g3=0
+fixture=loop step=8 pc=c next=10 npc=14 ccr=a5 tl=0 g1=1 g2=5 g3=0
+fixture=loop step=9 pc=10 next=14 npc=8 ccr=a5 tl=0 g1=1 g2=5 g3=0
+fixture=loop step=10 pc=14 next=8 npc=c ccr=a5 tl=0 g1=1 g2=5 g3=0
+fixture=loop step=11 pc=8 next=c npc=10 ccr=a5 tl=0 g1=1 g2=6 g3=0
+fixture=loop step=12 pc=c next=10 npc=14 ccr=a5 tl=0 g1=0 g2=6 g3=0
+fixture=loop step=13 pc=10 next=14 npc=18 ccr=a5 tl=0 g1=0 g2=6 g3=0
+fixture=loop step=14 pc=14 next=18 npc=1c ccr=a5 tl=0 g1=0 g2=6 g3=0
+fixture=signed step=1 pc=80 next=84 npc=88 ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=signed step=2 pc=84 next=88 npc=8c ccr=a5 tl=0 g1=100000000 g2=0 g3=0
+fixture=signed step=3 pc=88 next=8c npc=90 ccr=4 tl=0 g1=100000000 g2=0 g3=0
+fixture=signed step=4 pc=8c next=90 npc=98 ccr=4 tl=0 g1=100000000 g2=0 g3=0
+fixture=signed step=5 pc=90 next=98 npc=9c ccr=4 tl=0 g1=100000000 g2=0 g3=0
+fixture=signed step=6 pc=98 next=9c npc=a0 ccr=4 tl=0 g1=100000000 g2=0 g3=1
+fixture=signed step=7 pc=9c next=a0 npc=a4 ccr=4 tl=0 g1=100000000 g2=0 g3=8000000000000000
+fixture=signed step=8 pc=a0 next=a4 npc=ac ccr=4 tl=0 g1=100000000 g2=0 g3=8000000000000000
+fixture=signed step=9 pc=a4 next=ac npc=b0 ccr=4 tl=0 g1=100000000 g2=0 g3=8000000000000000
+fixture=signed step=10 pc=ac next=b0 npc=b8 ccr=4 tl=0 g1=100000000 g2=0 g3=8000000000000000
+fixture=signed step=11 pc=b0 next=b8 npc=bc ccr=4 tl=0 g1=100000000 g2=0 g3=8000000000000000
+fixture=signed step=12 pc=b8 next=bc npc=c0 ccr=4 tl=0 g1=100000000 g2=0 g3=8000000000000000
+fixture=done step=1 pc=100 next=104 npc=110 ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=done step=2 pc=104 next=200 npc=204 ccr=a5 tl=1 g1=0 g2=0 g3=0 tpc=104 tnpc=110
+fixture=done step=3 pc=200 next=110 npc=114 ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=done step=4 pc=110 next=114 npc=118 ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=retry step=1 pc=140 next=144 npc=150 ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=retry step=2 pc=144 next=200 npc=204 ccr=a5 tl=1 g1=0 g2=0 g3=0 tpc=144 tnpc=150
+fixture=retry step=3 pc=200 next=144 npc=150 ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=retry step=4 pc=144 next=150 npc=154 ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=retry step=5 pc=150 next=154 npc=158 ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=annul step=1 pc=180 next=188 npc=18c ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=annul step=2 pc=188 next=18c npc=190 ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=annul step=3 pc=18c next=190 npc=194 ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=annul step=4 pc=190 next=194 npc=198 ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=couple step=1 pc=1a0 next=1a4 npc=1b0 ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=couple step=2 pc=1a4 next=1b0 npc=1b8 ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=couple step=3 pc=1b0 next=1b8 npc=1bc ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=couple step=4 pc=1b8 next=1bc npc=1c0 ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=couple-annul step=1 pc=1c0 next=1c4 npc=1d0 ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=couple-annul step=2 pc=1c4 next=1d4 npc=1d8 ccr=a5 tl=0 g1=1 g2=0 g3=0
+fixture=couple-annul step=3 pc=1d4 next=1d8 npc=1dc ccr=a5 tl=0 g1=1 g2=0 g3=0
+SPARC64-5 guest paths=7, steps per VM=46, independent VMs=2 plus restored VM

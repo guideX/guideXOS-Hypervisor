@@ -736,6 +736,9 @@ add_test(NAME SPARC64PrivilegedTrapReturn
 add_test(NAME SPARC64IntegerControlFlow
     COMMAND test_sparc64_minimal_execution --phase4
         "${CMAKE_SOURCE_DIR}/test_programs/sparc64")
+add_test(NAME SPARC64BPr
+    COMMAND test_sparc64_minimal_execution --phase5
+        "${CMAKE_SOURCE_DIR}/test_programs/sparc64")
 add_test(NAME ELFValidationTests COMMAND test_elf_validation)
 
 # Installation rules (optional)
