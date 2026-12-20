@@ -1,5 +1,6 @@
 #include "IA32ISAPlugin.h"
 #include "ia32_arithmetic_qualification.h"
+#include "ia32_memory_qualification.h"
 #include "ISAPluginRegistry.h"
 #include "VirtualMachine.h"
 #include <array>
@@ -266,11 +267,7 @@ void testDecoderFailureClassification() {
                        IA32DecodeStatus::TRUNCATED_INSTRUCTION, false, 2);
     checkDecodeFailure(plugin, memory, 0x0FFE, {0x89, 0x45},
                        IA32DecodeStatus::TRUNCATED_INSTRUCTION, false, 2);
-    checkDecodeFailure(plugin, memory, 0x0100, {0x89, 0x00},
-                       IA32DecodeStatus::UNSUPPORTED_ADDRESSING_MODE, true, 2);
-    checkDecodeFailure(plugin, memory, 0x0100, {0x89, 0x04, 0x25, 0, 0, 0, 0},
-                       IA32DecodeStatus::UNSUPPORTED_ADDRESSING_MODE, true, 7);
-    checkDecodeFailure(plugin, memory, 0x0100, {0x67, 0x90},
+    checkDecodeFailure(plugin, memory, 0x0100, {0x3E, 0x90},
                        IA32DecodeStatus::UNSUPPORTED_PREFIX, false, 2);
     checkDecodeFailure(plugin, memory, 0x0100, {0xF0, 0x90},
                        IA32DecodeStatus::INVALID_ENCODING, false, 2);
@@ -282,8 +279,8 @@ void testDecoderFailureClassification() {
                        IA32DecodeStatus::TRUNCATED_INSTRUCTION, false, 2);
     checkDecodeFailure(plugin, memory, 0x0FFD, {0x81, 0xC0, 0x12},
                        IA32DecodeStatus::TRUNCATED_INSTRUCTION, false, 3);
-    checkDecodeFailure(plugin, memory, 0x0100, {0x83, 0x00, 0xFF},
-                       IA32DecodeStatus::UNSUPPORTED_ADDRESSING_MODE, true, 3);
+    checkDecodeFailure(plugin, memory, 0x0100, {0x8D, 0xC0},
+                       IA32DecodeStatus::INVALID_ENCODING, false, 2);
     checkDecodeFailure(plugin, memory, 0x0100, {0xF6, 0xC8},
                        IA32DecodeStatus::INVALID_ENCODING, false, 2);
     checkDecodeFailure(plugin, memory, 0x0100, {0xF6, 0xE0},
@@ -545,6 +542,7 @@ int main() {
         testProductionVMFixture(fixture, trace);
         ia32_qualification::qualifyArithmetic();
         testArithmeticVMFixtures();
+        ia32_memory_qualification::qualify(GUIDEXOS_IA32_PHASE2_DIR);
         std::cout << "IA-32 arithmetic cases=" << ia32_qualification::cases
                   << " checks=" << ia32_qualification::checks << " seed=0x86A2C0DE\n";
         std::cout << "IA-32 X86-1 state, decode, semantics and VM qualification passed\n";

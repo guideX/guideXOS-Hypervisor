@@ -1,0 +1,16 @@
+00001000  B844332211        mov eax,0x11223344
+00001005  B903000000        mov ecx,0x3
+0000100A  BA04000000        mov edx,0x4
+0000100F  BB00200000        mov ebx,0x2000
+00001014  BC40300000        mov esp,0x3040
+00001019  BD40300000        mov ebp,0x3040
+0000101E  BE08000000        mov esi,0x8
+00001023  BF0C000000        mov edi,0xc
+00001028  C703FFFFFFFF      mov dword [ebx],0xffffffff
+0000102E  830301            add dword [ebx],byte +0x1
+00001031  83530400          adc dword [ebx+0x4],byte +0x0
+00001035  835B08FF          sbb dword [ebx+0x8],byte -0x1
+00001039  6681530CFF7F      adc word [ebx+0xc],0x7fff
+0000103F  816B1078563412    sub dword [ebx+0x10],0x12345678
+00001046  2B4310            sub eax,[ebx+0x10]
+00001049  134304            adc eax,[ebx+0x4]

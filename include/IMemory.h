@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <vector>
+#include <stdexcept>
 
 namespace ia64 {
 
@@ -112,6 +113,16 @@ public:
      */
     virtual void Write(uint64_t address, const uint8_t* src, size_t size) = 0;
 
+    // Checked ordinary RAM access. Implementations must reject devices and
+    // validate the complete range before modifying any RAM on a write.
+    // An implementation without this guarantee must reject the operation.
+    virtual void ReadRam(uint64_t, uint8_t*, size_t) const {
+        throw std::runtime_error("checked RAM reads are unsupported");
+    }
+    virtual void WriteRam(uint64_t, const uint8_t*, size_t) {
+        throw std::runtime_error("checked RAM writes are unsupported");
+    }
+
     // ========================================================================
     // Bulk Operations
     // ========================================================================
@@ -154,6 +165,11 @@ public:
      * @return Pointer to memory data, or nullptr if not supported
      */
     virtual const uint8_t* GetRawData() const = 0;
+
+    // Instruction fetch from ordinary RAM with execute permission.
+    virtual void FetchRam(uint64_t, uint8_t*, size_t) const {
+        throw std::runtime_error("checked RAM instruction fetch is unsupported");
+    }
 
 protected:
     // Protected constructor - interface cannot be instantiated directly

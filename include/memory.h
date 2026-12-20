@@ -114,6 +114,9 @@ public:
     // IMemory interface implementation
     void Read(uint64_t address, uint8_t* dest, size_t size) const override;
     void Write(uint64_t address, const uint8_t* src, size_t size) override;
+    void ReadRam(uint64_t address, uint8_t* dest, size_t size) const override;
+    void WriteRam(uint64_t address, const uint8_t* src, size_t size) override;
+    void FetchRam(uint64_t address, uint8_t* dest, size_t size) const override;
     void loadBuffer(uint64_t address, const uint8_t* buffer, size_t size) override;
     void loadBuffer(uint64_t address, const std::vector<uint8_t>& buffer) override;
     size_t GetTotalSize() const override { return data_.size(); }
@@ -149,6 +152,15 @@ public:
     void RestoreSnapshot(const MemorySnapshot& snapshot);
 
 private:
+    struct RamSpan {
+        uint64_t virtualAddress;
+        uint64_t physicalAddress;
+        size_t size;
+    };
+    std::vector<RamSpan> resolveRam(uint64_t address, size_t size,
+                                    MemoryAccessType access) const;
+    void readRamAccess(uint64_t address, uint8_t* dest, size_t size,
+                       MemoryAccessType access) const;
 /**
  * Check if memory access is within bounds
  * @param address Starting address

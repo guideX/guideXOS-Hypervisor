@@ -93,6 +93,7 @@ enum class IA32DecodeStatus : uint8_t {
     TRUNCATED_INSTRUCTION,
     INSTRUCTION_TOO_LONG,
     FETCH_FAULT,
+    DATA_FAULT,
     SEGMENT_LIMIT,
     UNINITIALIZED_PROFILE
 };
@@ -110,7 +111,7 @@ public:
     ~IA32ISAPlugin() override = default;
 
     std::string getName() const override { return "IA-32"; }
-    std::string getVersion() const override { return "X86-2"; }
+    std::string getVersion() const override { return "X86-3"; }
     void reset() override;
     ISADecodeResult decode(IMemory& memory) override;
     size_t getInstructionLength(IMemory& memory, uint64_t address) override;
@@ -139,19 +140,33 @@ private:
     enum class Operation : uint8_t {
         NONE,
         NOP,
-        MOV_IMMEDIATE,
-        MOV_REGISTER,
+        MOV, LEA,
         ADD, ADC, SUB, SBB, CMP, AND, OR, XOR, TEST, INC, DEC, NEG, NOT
     };
 
+    struct MemoryOperand {
+        uint8_t addressWidth = 32;
+        int8_t base = -1;
+        int8_t index = -1;
+        uint8_t scale = 1;
+        uint32_t displacement = 0;
+        uint8_t displacementWidth = 0;
+        IA32Segment segment = IA32Segment::DS;
+    };
+    struct Operand {
+        enum class Kind : uint8_t { NONE, REGISTER, MEMORY, IMMEDIATE };
+        Kind kind = Kind::NONE;
+        uint8_t reg = 0;
+        MemoryOperand memory;
+        uint32_t immediate = 0;
+        uint8_t immediateWidth = 0;
+        bool signExtended = false;
+    };
     struct DecodedInstruction {
         Operation operation = Operation::NONE;
         uint8_t width = 0;
-        uint8_t destination = 0;
-        uint8_t source = 0;
-        bool destinationIsByteEncoding = false;
-        bool immediateForm = false;
-        uint32_t immediate = 0;
+        Operand destination;
+        Operand source;
         uint32_t instructionPointer = 0;
         size_t length = 0;
     };

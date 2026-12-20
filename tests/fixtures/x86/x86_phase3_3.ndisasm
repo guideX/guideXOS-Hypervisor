@@ -1,0 +1,11 @@
+00001000  B844332211        mov eax,0x11223344
+00001005  B903000000        mov ecx,0x3
+0000100A  BA04000000        mov edx,0x4
+0000100F  BB00200000        mov ebx,0x2000
+00001014  BC40300000        mov esp,0x3040
+00001019  BD40300000        mov ebp,0x3040
+0000101E  BE08000000        mov esi,0x8
+00001023  BF0C000000        mov edi,0xc
+00001028  8B45F4            mov eax,[ebp-0xc]
+0000102B  8945F8            mov [ebp-0x8],eax
+0000102E  668145FA2381      add word [ebp-0x6],0x8123

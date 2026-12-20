@@ -1,3 +1,5 @@
 # Keep the qualified fixture bytes and their hashes stable on every checkout.
 tests/fixtures/x86/x86_phase2* -text
 tests/fixtures/x86/x86_phase2*.bin binary
+tests/fixtures/x86/x86_phase3* -text
+tests/fixtures/x86/x86_phase3*.bin binary

@@ -1,0 +1,18 @@
+00001000  B844332211        mov eax,0x11223344
+00001005  B903000000        mov ecx,0x3
+0000100A  BA04000000        mov edx,0x4
+0000100F  BB00200000        mov ebx,0x2000
+00001014  BC40300000        mov esp,0x3040
+00001019  BD40300000        mov ebp,0x3040
+0000101E  BE08000000        mov esi,0x8
+00001023  BF0C000000        mov edi,0xc
+00001028  3903              cmp [ebx],eax
+0000102A  3B4304            cmp eax,[ebx+0x4]
+0000102D  8063017F          and byte [ebx+0x1],0x7f
+00001031  66814B020180      or word [ebx+0x2],0x8001
+00001037  315304            xor [ebx+0x4],edx
+0000103A  F7430478563412    test dword [ebx+0x4],0x12345678
+00001041  8503              test [ebx],eax
+00001043  2303              and eax,[ebx]
+00001045  0B4304            or eax,[ebx+0x4]
+00001048  334308            xor eax,[ebx+0x8]

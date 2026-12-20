@@ -93,6 +93,81 @@ void Memory::Write(uint64_t address, const uint8_t* src, size_t size) {
     mmuWrite(address, src, size);
 }
 
+std::vector<Memory::RamSpan> Memory::resolveRam(uint64_t address, size_t size,
+                                                MemoryAccessType access) const {
+    std::vector<RamSpan> spans;
+    if (size == 0) return spans;
+    checkBounds(address, size);
+    for (IMemoryMappedDevice* device : devices_) {
+        if (!device) continue;
+        const uint64_t base = device->GetBaseAddress();
+        const uint64_t length = device->GetSize();
+        if (!length) continue;
+        if ((address >= base && address - base < length) ||
+            (base > address && base - address < size)) {
+            throw std::runtime_error("checked RAM access overlaps a memory-mapped device");
+        }
+    }
+    size_t done = 0;
+    while (done < size) {
+        const uint64_t current = address + done;
+        size_t count = size - done;
+        uint64_t physical = current;
+        if (mmu_->IsEnabled()) {
+            const size_t pageSize = mmu_->GetPageSize();
+            count = std::min(count, pageSize - static_cast<size_t>(current % pageSize));
+            mmu_->CheckPermissionOrThrow(current, access);
+            physical = mmu_->TranslateAddress(current);
+        }
+        checkBounds(physical, count);
+        spans.push_back({current, physical, count});
+        done += count;
+    }
+    return spans;
+}
+
+void Memory::ReadRam(uint64_t address, uint8_t* dest, size_t size) const {
+    readRamAccess(address, dest, size, MemoryAccessType::READ);
+}
+
+void Memory::FetchRam(uint64_t address, uint8_t* dest, size_t size) const {
+    readRamAccess(address, dest, size, MemoryAccessType::EXECUTE);
+}
+
+void Memory::readRamAccess(uint64_t address, uint8_t* dest, size_t size,
+                           MemoryAccessType access) const {
+    if (size && !dest) throw std::invalid_argument("null RAM read buffer");
+    const auto spans = resolveRam(address, size, access);
+    size_t offset = 0;
+    for (const auto& span : spans) {
+        if (mmu_->IsEnabled() &&
+            !mmu_->InvokeReadHooks(span.virtualAddress, span.physicalAddress, span.size, dest + offset))
+            throw std::runtime_error("RAM read denied by hook");
+        std::memcpy(dest + offset, data_.data() + span.physicalAddress, span.size);
+        offset += span.size;
+    }
+}
+
+void Memory::WriteRam(uint64_t address, const uint8_t* src, size_t size) {
+    if (size && !src) throw std::invalid_argument("null RAM write buffer");
+    const auto spans = resolveRam(address, size, MemoryAccessType::WRITE);
+    if (!size) return;
+    std::vector<uint8_t> bytes(src, src + size);
+    size_t offset = 0;
+    // Run every permission check and hook before the first RAM modification.
+    for (const auto& span : spans) {
+        if (mmu_->IsEnabled() &&
+            !mmu_->InvokeWriteHooks(span.virtualAddress, span.physicalAddress, span.size, bytes.data() + offset))
+            throw std::runtime_error("RAM write denied by hook");
+        offset += span.size;
+    }
+    offset = 0;
+    for (const auto& span : spans) {
+        std::memcpy(data_.data() + span.physicalAddress, bytes.data() + offset, span.size);
+        offset += span.size;
+    }
+}
+
 void Memory::RegisterDevice(IMemoryMappedDevice* device) {
     if (device == nullptr) {
         throw std::invalid_argument("Device pointer cannot be null");
