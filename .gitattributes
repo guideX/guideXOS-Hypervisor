@@ -1,0 +1,2 @@
+tests/fixtures/loongarch64/build-multiply-divide-fixtures.sh text eol=lf
+tests/fixtures/loongarch64/run-multiply-divide-reference.sh text eol=lf
