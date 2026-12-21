@@ -10,6 +10,10 @@ The AMD64 plugin runs an explicitly initialized 64-bit integer context with sixt
 - AMD64-4 supplies Group 1 and accumulator immediate ADD, OR, ADC, SBB, AND, SUB, XOR and CMP. The decoder supports 8, 16, 32 and 64 bits where defined. RIP-relative addressing uses the complete instruction length, including the immediate.
 - AMD64-5 supplies both ModR/M directions for binary integer operations, unary INC, DEC, NEG and NOT, and register/memory TEST. These forms support 8, 16, 32 and 64 bits. FF /2, /4 and /6 retain their control and stack meanings.
 
+- AMD64-6 supplies Group 2 SHL/SAL, SHR, SAR, ROL, ROR, RCL and RCR for register and checked ordinary-RAM destinations. Counts may be implicit one, CL or imm8. Extension /6 and LOCK remain unsupported.
+
+Group 2 masks counts to five bits, or six bits for 64-bit operands. Rotates use the operand width or the width plus one for the carry ring. A zero masked count preserves flags while the destination write still follows the operand-width and checked-memory rules. Undefined flags retain their entry values. See the [AMD64-6 qualification](AMD64_PHASE6_SHIFT_ROTATE_QUALIFICATION.md) for the flag rules and native evidence.
+
 Arithmetic updates CF, PF, AF, ZF, SF and OF. Logical operations clear CF and OF, compute PF, ZF and SF, and preserve AF as a deterministic policy for its undefined value. ADC and SBB consume the entry CF. CMP never writes its destination. Register writes preserve unaffected bits for 8 and 16 bits and zero-extend 32-bit results.
 
 INC and DEC preserve CF. NEG updates arithmetic flags as subtraction from zero. NOT preserves all flags. TEST computes logical flags without writing either operand. Logical AF is preserved and excluded from native comparisons. Immediate TEST remains unsupported.

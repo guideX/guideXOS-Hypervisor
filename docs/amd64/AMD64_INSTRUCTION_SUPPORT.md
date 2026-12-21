@@ -8,6 +8,7 @@
 | INC, DEC | FE /0, /1 and FF /0, /1 | 5 |
 | NOT, NEG | F6 /2, /3 and F7 /2, /3 | 5 |
 | TEST | 84 /r, 85 /r | 5 |
+| ROL, ROR, RCL, RCR, SHL/SAL, SHR, SAR | D0/D1 implicit one, D2/D3 CL, C0/C1 imm8; /0, /1, /2, /3, /4, /5, /7 | 6 |
 | LEA | 8D with memory addressing, 32 or 64 bits | 2 |
 | PUSH, POP | 50–5F, 68, 6A, FF /6, 8F /0 | 3 |
 | JMP, CALL, RET | EB, E9, FF /4, E8, FF /2, C3, C2 | 3 |
@@ -16,3 +17,5 @@
 | Accumulator immediate | 04/05, 0C/0D, 14/15, 1C/1D, 24/25, 2C/2D, 34/35, 3C/3D | 4 |
 
 Binary ModR/M forms support both operand directions and 8, 16, 32 and 64 bits. TEST immediate remains unsupported. Group 1 opcode 82 and LOCK-prefixed forms remain unsupported. The 83 immediate is sign-extended. The 64-bit full-immediate form sign-extends imm32.
+
+Group 2 extension /6 is unsupported. Group 2 supports 8, 16, 32 and 64 bits, including register and ordinary-RAM destinations.
