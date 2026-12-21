@@ -523,6 +523,7 @@ add_executable(test_amd64
     tests/test_amd64_control.cpp
     tests/test_amd64_immediate.cpp
     tests/test_amd64_register_memory.cpp
+    tests/test_amd64_shift_rotate.cpp
     ${ALL_SOURCES}
     ${HEADERS}
 )
@@ -592,6 +593,15 @@ if(AMD64_NASM_EXECUTABLE)
         add_dependencies(test_amd64 amd64_phase4_native)
         target_sources(test_amd64 PRIVATE ${PHASE4_NATIVE})
         target_compile_definitions(test_amd64 PRIVATE GUIDE_XOS_AMD64_PHASE4_NATIVE=1)
+        set(PHASE6_NATIVE ${AMD64_FIXTURE_DIR}/phase6_native.obj)
+        add_custom_command(OUTPUT ${PHASE6_NATIVE}
+            COMMAND ${AMD64_NASM_EXECUTABLE} -f win64 -o ${PHASE6_NATIVE}
+                ${CMAKE_SOURCE_DIR}/tests/fixtures/amd64_phase6_native.asm
+            DEPENDS tests/fixtures/amd64_phase6_native.asm VERBATIM)
+        add_custom_target(amd64_phase6_native DEPENDS ${PHASE6_NATIVE})
+        add_dependencies(test_amd64 amd64_phase6_native)
+        target_sources(test_amd64 PRIVATE ${PHASE6_NATIVE})
+        target_compile_definitions(test_amd64 PRIVATE GUIDE_XOS_AMD64_PHASE6_NATIVE=1)
         set(PHASE5_NATIVE ${AMD64_FIXTURE_DIR}/phase5_native.obj)
         add_custom_command(OUTPUT ${PHASE5_NATIVE}
             COMMAND ${AMD64_NASM_EXECUTABLE} -f win64 -o ${PHASE5_NATIVE}
@@ -601,6 +611,21 @@ if(AMD64_NASM_EXECUTABLE)
         add_dependencies(test_amd64 amd64_phase5_native)
         target_sources(test_amd64 PRIVATE ${PHASE5_NATIVE})
         target_compile_definitions(test_amd64 PRIVATE GUIDE_XOS_AMD64_PHASE5_NATIVE=1)
+        foreach(workload RANGE 0 6)
+            set(source ${CMAKE_SOURCE_DIR}/tests/fixtures/amd64_phase6_workloads.asm)
+            set(binary ${AMD64_FIXTURE_DIR}/phase6_${workload}.bin)
+            set(object ${AMD64_FIXTURE_DIR}/phase6_${workload}.obj)
+            add_custom_command(OUTPUT ${binary} ${object}
+                COMMAND ${AMD64_NASM_EXECUTABLE} -f bin -DAMD64_CASE=${workload} -o ${binary} ${source}
+                COMMAND ${AMD64_NASM_EXECUTABLE} -f win64 -DAMD64_NATIVE=1 -DAMD64_CASE=${workload}
+                    -o ${object} ${source}
+                DEPENDS ${source} VERBATIM)
+            list(APPEND PHASE6_OBJECTS ${object})
+            list(APPEND PHASE6_OUTPUTS ${binary} ${object})
+        endforeach()
+        add_custom_target(amd64_phase6_workloads DEPENDS ${PHASE6_OUTPUTS})
+        add_dependencies(test_amd64 amd64_phase6_workloads)
+        target_sources(test_amd64 PRIVATE ${PHASE6_OBJECTS})
         foreach(workload RANGE 0 5)
             set(source ${CMAKE_SOURCE_DIR}/tests/fixtures/amd64_phase5_workloads.asm)
             set(binary ${AMD64_FIXTURE_DIR}/phase5_${workload}.bin)
@@ -661,6 +686,15 @@ if(AMD64_NASM_EXECUTABLE)
     endif()
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
+        set(PHASE6_ENCODING_DIR ${AMD64_FIXTURE_DIR}/phase6_encoding)
+        add_custom_command(OUTPUT ${PHASE6_ENCODING_DIR}/encodings.bin
+                ${PHASE6_ENCODING_DIR}/encodings.tsv ${PHASE6_ENCODING_DIR}/encodings.txt
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/verify_amd64_phase6_encodings.py
+                ${PHASE6_ENCODING_DIR}
+            DEPENDS tools/verify_amd64_phase6_encodings.py VERBATIM)
+        add_custom_target(amd64_phase6_encodings DEPENDS ${PHASE6_ENCODING_DIR}/encodings.bin
+            ${PHASE6_ENCODING_DIR}/encodings.tsv ${PHASE6_ENCODING_DIR}/encodings.txt)
+        add_dependencies(test_amd64 amd64_phase6_encodings)
         set(PHASE5_ENCODING_DIR ${AMD64_FIXTURE_DIR}/phase5_encoding)
         add_custom_command(OUTPUT ${PHASE5_ENCODING_DIR}/encodings.bin
                 ${PHASE5_ENCODING_DIR}/encodings.tsv ${PHASE5_ENCODING_DIR}/encodings.txt

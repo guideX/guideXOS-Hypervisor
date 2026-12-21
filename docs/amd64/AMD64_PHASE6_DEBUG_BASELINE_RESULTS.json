@@ -1,0 +1,922 @@
+{
+  "testISAPluginCreation": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testISAPluginRegistry": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testISAFeatures": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testExampleISAExecution": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64BranchPredicateExecution": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64CountedLoopBranchExecution": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64ImmediateMoveToAppRegisterDecode": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64ImmediateMoveCountedLoopExecution": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64CallDecodedCountedLoopExecution": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64BranchPredicateGroupSnapshot": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64NonBranchPredicateGroupSnapshot": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64AddImm22Decode": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64AddlImm22SourceDecode": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64AddlImm22Boundaries": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64Addp4MUnitDecodeAndExecution": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64XmaAndImmediateAddp4Regressions": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64FnmaF1Regression": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64ReciprocalApproximationRegression": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64GentooVariableShiftRegression": {
+    "baseline": {
+      "exit": 3,
+      "assertion": "Assertion failed: cpu.GetGR(16) == 0, line 2464"
+    },
+    "candidate": {
+      "exit": 3,
+      "assertion": "Assertion failed: cpu.GetGR(16) == 0, line 2464"
+    }
+  },
+  "testIA64PluginIndirectCallThroughB0TransfersToTargetBundle": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64ReturnBranchDecode": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64IndirectCallDecode": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64IndirectConditionalBranchDecode": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64IndirectSelfCallDecode": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64NopIDecode": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64MoveFromBranchDecode": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64MoveToAppRegisterDecode": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64MoveToRotatingPredicateDecode": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64AddsImm14Decode": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64MovlBootBundleDecode": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64LegacyCallOutputInputs": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64LegacyAllocPreservesPreviousFrameState": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64LegacyAllocRejectsInvalidFrame": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64LegacyCallDecodedCountedLoop": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64LegacyIndirectBranchExecution": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64LegacyIndirectCallExecution": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginCallOutputInputs": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginCallFrameRestoreSkipsStaleFrames": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginCanonicalReturnRestoresCallFrame": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginNonLocalReturnRestoresCompletedFrame": {
+    "baseline": {
+      "exit": 3,
+      "assertion": "Assertion failed: plugin.getCPUState().GetIP() == 0x1010, line 3117"
+    },
+    "candidate": {
+      "exit": 3,
+      "assertion": "Assertion failed: plugin.getCPUState().GetIP() == 0x1010, line 3117"
+    }
+  },
+  "testIA64PluginIndirectBranchExecution": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginCanonicalKernelBranchExecution": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginEfiServiceThunkLinksReturn": {
+    "baseline": {
+      "exit": 3,
+      "assertion": "Assertion failed: plugin.getCPUState().GetIP() == 0x1fe00f80ULL, line 3204"
+    },
+    "candidate": {
+      "exit": 3,
+      "assertion": "Assertion failed: plugin.getCPUState().GetIP() == 0x1fe00f80ULL, line 3204"
+    }
+  },
+  "testIA64PluginEfiThunkReturnDoesNotPopOuterCallFrame": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginIndirectCallExecution": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginDirectCallWritesReturnBranchRegister": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginIndirectCallThroughB0WritesReturnBranchRegister": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginNullIndirectCallIgnoresDescriptorCandidate": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginGenericSuccessStubDoesNotProbeR8DescriptorCandidate": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginBranchRegisterMovesPreserveExactValues": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginIndirectCallThroughFunctionDescriptor": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginSyntheticEfiPlabelPreservesReturnLink": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginNestedLocateProtocolPreservesProtocolArgument": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginGetMemoryMapOutputWidths": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginIndirectCallRejectsInvalidDescriptorGp": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginDirectCallToFunctionDescriptor": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginFetchBundleRedirectsDescriptorToCode": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginFetchBundlePreservesSyntheticFirmwareBundle": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginZeroFilledFirmwareCallReturnsSuccess": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginNullFirmwareCallReturnsSuccess": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginConsoleInputProtocolsAndPlabelDispatch": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginHandleProtocolReturnsLoadedImage": {
+    "baseline": {
+      "exit": 3,
+      "assertion": "Assertion failed: plugin.getCPUState().GetGR(8) == 0, line 3993"
+    },
+    "candidate": {
+      "exit": 3,
+      "assertion": "Assertion failed: plugin.getCPUState().GetGR(8) == 0, line 3993"
+    }
+  },
+  "testIA64PluginHandleProtocolReturnsSimpleFileSystem": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginHandleProtocolZeroGuidFallbacks": {
+    "baseline": {
+      "exit": 3,
+      "assertion": "Assertion failed: plugin.getCPUState().GetGR(8) == 0, line 4066"
+    },
+    "candidate": {
+      "exit": 3,
+      "assertion": "Assertion failed: plugin.getCPUState().GetGR(8) == 0, line 4066"
+    }
+  },
+  "testIA64PluginOpenVolumeReturnsRootFileProtocol": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginOpenVolumeUsesVmManagerBootImageHandoff": {
+    "baseline": {
+      "exit": 3,
+      "assertion": "Assertion failed: plugin.getCPUState().GetGR(8) == 0, line 4165"
+    },
+    "candidate": {
+      "exit": 3,
+      "assertion": "Assertion failed: plugin.getCPUState().GetGR(8) == 0, line 4165"
+    }
+  },
+  "testIA64PluginLocateHandleReturnsHandleList": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginInstallProtocolInterfaceSharesRegistry": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginFileProtocolOpenNoMediaIsSafe": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginTextOutputStringReturnsSuccess": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginAllocatePoolReturnsScratchBuffer": {
+    "baseline": {
+      "exit": 3,
+      "assertion": "Assertion failed: buffer >= 0x100000ULL, line 4482"
+    },
+    "candidate": {
+      "exit": 3,
+      "assertion": "Assertion failed: buffer >= 0x100000ULL, line 4482"
+    }
+  },
+  "testIA64PluginEfiPoolAllocationLifecycle": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginLoadImage": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginInitialEfiImageAllocation": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginEfiMirrorReservation": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginEfiBootServicesPlabelDispatch": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginAllocatePagesUsesSharedEfiMemoryMap": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginTplPairSemantics": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginTplDispatchUsesLoadedField": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginSetMemFillsExactRange": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginGetVariableBootVariables": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginTopLevelReturnHalts": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PluginOutOfBoundsLoadRecovery": {
+    "baseline": {
+      "exit": 3,
+      "assertion": "Assertion failed: plugin.step(memory) == ISAExecutionResult::CONTINUE, line 5648"
+    },
+    "candidate": {
+      "exit": 3,
+      "assertion": "Assertion failed: plugin.step(memory) == ISAExecutionResult::CONTINUE, line 5648"
+    }
+  },
+  "testIA64PluginOutOfBoundsProbeClearsBase": {
+    "baseline": {
+      "exit": 3,
+      "assertion": "Assertion failed: plugin.step(memory) == ISAExecutionResult::CONTINUE, line 5669"
+    },
+    "candidate": {
+      "exit": 3,
+      "assertion": "Assertion failed: plugin.step(memory) == ISAExecutionResult::CONTINUE, line 5669"
+    }
+  },
+  "testIA64PluginIndirectSelfCallExecution": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64CPUWrapperDelegatesToPluginState": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64MemoryPostIncrement": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64MUnitBootLoadStoreDecode": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64IUnitExtendDecode": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testStateDump": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testSharedMemory": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  },
+  "testIA64PeRelocationOwnership": {
+    "baseline": {
+      "exit": 0,
+      "assertion": ""
+    },
+    "candidate": {
+      "exit": 0,
+      "assertion": ""
+    }
+  }
+}

@@ -510,6 +510,41 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
         return true;
     };
 
+    if (opcode == 0xD0 || opcode == 0xD1 || opcode == 0xD2 ||
+        opcode == 0xD3 || opcode == 0xC0 || opcode == 0xC1) {
+        using Op = AMD64DecodedInstruction::Operation;
+        static constexpr Op ops[] = {Op::ROL, Op::ROR, Op::RCL, Op::RCR,
+                                      Op::SHL, Op::SHR, Op::SHL, Op::SAR};
+        static constexpr const char* names[] = {"rol", "ror", "rcl", "rcr",
+                                                 "shl", "shr", "", "sar"};
+        uint8_t modrm = 0;
+        if (!readByte(modrm)) return fail("truncated shift ModR/M byte or instruction fetch failed");
+        const unsigned group = (modrm >> 3) & 7U;
+        if (group == 6) return fail("undocumented shift opcode extension /6 is unsupported");
+        const unsigned width = (opcode & 1U) == 0 ? 8U :
+            (rexPresent && (rex & 8U)) ? 64U : operandOverride ? 16U : 32U;
+        if (!decodeRm(modrm, width, instruction.destination)) return fail(rmError);
+        if (opcode == 0xC0 || opcode == 0xC1) {
+            uint64_t count = 0;
+            if (!readImmediate(1, count)) return fail("truncated shift immediate or instruction fetch failed");
+            instruction.source = immediateOperand(count, 8);
+        } else if (opcode == 0xD2 || opcode == 0xD3) {
+            instruction.source = regOperand(1, 8);
+        } else {
+            instruction.source = immediateOperand(1, 8);
+        }
+        instruction.operation = ops[group];
+        instruction.width = static_cast<uint8_t>(width);
+        instruction.disassembly = std::string(names[group]) + " " + operandName(instruction.destination) +
+                                  ", " + operandName(instruction.source);
+        decoded_ = instruction;
+        result.valid = true;
+        result.instructionLength = instruction.length;
+        result.disassembly = instruction.disassembly;
+        result.internalData = &*decoded_;
+        return result;
+    }
+
     // Shared opcode groups are dispatched by their ModR/M extension.
     if (opcode == 0xFE || opcode == 0xFF || opcode == 0xF6 || opcode == 0xF7) {
         using Op = AMD64DecodedInstruction::Operation;
@@ -862,6 +897,69 @@ ISAExecutionResult AMD64ISAPlugin::execute(IMemory& memory,
             } else if (instruction.operation == Op::NEG) {
                 updateArithmeticFlags(state_, Op::SUB, instruction.width, 0, lhs, value, false);
             }
+        } else if (instruction.operation == Op::ROL || instruction.operation == Op::ROR ||
+                   instruction.operation == Op::RCL || instruction.operation == Op::RCR ||
+                   instruction.operation == Op::SHL || instruction.operation == Op::SHR ||
+                   instruction.operation == Op::SAR) {
+            const unsigned width = instruction.width;
+            const uint64_t mask = widthMask(width);
+            const uint64_t sign = 1ULL << (width - 1);
+            const uint64_t original = readOperand(instruction.destination, state_, memory, nextRip);
+            const unsigned raw = static_cast<unsigned>(readOperand(instruction.source, state_, memory, nextRip));
+            const unsigned count = raw & (width == 64 ? 63U : 31U);
+            const bool rotate = instruction.operation == Op::ROL || instruction.operation == Op::ROR ||
+                                instruction.operation == Op::RCL || instruction.operation == Op::RCR;
+            const bool through = instruction.operation == Op::RCL || instruction.operation == Op::RCR;
+            const unsigned effective = rotate ? count % (width + (through ? 1U : 0U)) : count;
+            uint64_t value = original;
+            uint64_t flags = state_.getRFLAGS();
+            bool carry = (flags & 1ULL) != 0;
+            // Single-bit steps avoid host shifts by the operand width or by larger counts.
+            for (unsigned i = 0; i < effective; ++i) {
+                const bool top = (value & sign) != 0;
+                const bool low = (value & 1ULL) != 0;
+                if (instruction.operation == Op::SHL || instruction.operation == Op::ROL ||
+                    instruction.operation == Op::RCL) {
+                    const bool incoming = instruction.operation == Op::ROL ? top :
+                                          instruction.operation == Op::RCL ? carry : false;
+                    value = ((value << 1) | static_cast<uint64_t>(incoming)) & mask;
+                    carry = top;
+                } else {
+                    const bool incoming = instruction.operation == Op::ROR ? low :
+                                          instruction.operation == Op::RCR ? carry :
+                                          instruction.operation == Op::SAR ? top : false;
+                    value = (value >> 1) | (incoming ? sign : 0);
+                    carry = low;
+                }
+            }
+            if (count != 0) {
+                if (rotate) {
+                    // ROL/ROR update CF even on a full rotation.
+                    if (!through && effective == 0)
+                        carry = instruction.operation == Op::ROL ? (value & 1ULL) != 0 : (value & sign) != 0;
+                    setFlag(flags, 1ULL, carry);
+                    if (count == 1) {
+                        const bool overflow = (instruction.operation == Op::ROL || instruction.operation == Op::RCL)
+                            ? ((value & sign) != 0) != carry
+                            : ((value & sign) != 0) != ((value & (sign >> 1)) != 0);
+                        setFlag(flags, 1ULL << 11, overflow);
+                    }
+                } else {
+                    // Preserve undefined AF, OF and (for SHL/SHR at or above width) CF.
+                    if (instruction.operation == Op::SAR || count < width) setFlag(flags, 1ULL, carry);
+                    setFlag(flags, 1ULL << 2, evenParity(static_cast<uint8_t>(value)));
+                    setFlag(flags, 1ULL << 6, value == 0);
+                    setFlag(flags, 1ULL << 7, (value & sign) != 0);
+                    if (count == 1) {
+                        const bool overflow = instruction.operation == Op::SHL ? ((value & sign) != 0) != carry :
+                                              instruction.operation == Op::SHR ? (original & sign) != 0 : false;
+                        setFlag(flags, 1ULL << 11, overflow);
+                    }
+                }
+            }
+            // A checked memory write must succeed before flags are committed.
+            writeOperand(instruction.destination, state_, memory, nextRip, value);
+            state_.setRFLAGS(flags);
         } else if (instruction.operation != AMD64DecodedInstruction::Operation::NOP) {
             const uint64_t lhs = readOperand(instruction.destination, state_, memory, nextRip);
             const uint64_t rhs = readOperand(instruction.source, state_, memory, nextRip);

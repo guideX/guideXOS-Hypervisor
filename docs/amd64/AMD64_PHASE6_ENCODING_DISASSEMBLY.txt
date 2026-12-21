@@ -1,0 +1,2024 @@
+
+encodings.bin:     file format binary
+
+
+Disassembly of section .data:
+
+0000000000000000 <.data>:
+       0:	d0 c0                                           	rol    al,1
+       2:	d2 c0                                           	rol    al,cl
+       4:	c0 c0 03                                        	rol    al,0x3
+       7:	c0 c0 ff                                        	rol    al,0xff
+       a:	d0 c1                                           	rol    cl,1
+       c:	d2 c1                                           	rol    cl,cl
+       e:	c0 c1 03                                        	rol    cl,0x3
+      11:	c0 c1 ff                                        	rol    cl,0xff
+      14:	d0 c2                                           	rol    dl,1
+      16:	d2 c2                                           	rol    dl,cl
+      18:	c0 c2 03                                        	rol    dl,0x3
+      1b:	c0 c2 ff                                        	rol    dl,0xff
+      1e:	d0 c3                                           	rol    bl,1
+      20:	d2 c3                                           	rol    bl,cl
+      22:	c0 c3 03                                        	rol    bl,0x3
+      25:	c0 c3 ff                                        	rol    bl,0xff
+      28:	40 d0 c4                                        	rol    spl,1
+      2b:	40 d2 c4                                        	rol    spl,cl
+      2e:	40 c0 c4 03                                     	rol    spl,0x3
+      32:	40 c0 c4 ff                                     	rol    spl,0xff
+      36:	40 d0 c5                                        	rol    bpl,1
+      39:	40 d2 c5                                        	rol    bpl,cl
+      3c:	40 c0 c5 03                                     	rol    bpl,0x3
+      40:	40 c0 c5 ff                                     	rol    bpl,0xff
+      44:	40 d0 c6                                        	rol    sil,1
+      47:	40 d2 c6                                        	rol    sil,cl
+      4a:	40 c0 c6 03                                     	rol    sil,0x3
+      4e:	40 c0 c6 ff                                     	rol    sil,0xff
+      52:	40 d0 c7                                        	rol    dil,1
+      55:	40 d2 c7                                        	rol    dil,cl
+      58:	40 c0 c7 03                                     	rol    dil,0x3
+      5c:	40 c0 c7 ff                                     	rol    dil,0xff
+      60:	41 d0 c0                                        	rol    r8b,1
+      63:	41 d2 c0                                        	rol    r8b,cl
+      66:	41 c0 c0 03                                     	rol    r8b,0x3
+      6a:	41 c0 c0 ff                                     	rol    r8b,0xff
+      6e:	41 d0 c1                                        	rol    r9b,1
+      71:	41 d2 c1                                        	rol    r9b,cl
+      74:	41 c0 c1 03                                     	rol    r9b,0x3
+      78:	41 c0 c1 ff                                     	rol    r9b,0xff
+      7c:	41 d0 c2                                        	rol    r10b,1
+      7f:	41 d2 c2                                        	rol    r10b,cl
+      82:	41 c0 c2 03                                     	rol    r10b,0x3
+      86:	41 c0 c2 ff                                     	rol    r10b,0xff
+      8a:	41 d0 c3                                        	rol    r11b,1
+      8d:	41 d2 c3                                        	rol    r11b,cl
+      90:	41 c0 c3 03                                     	rol    r11b,0x3
+      94:	41 c0 c3 ff                                     	rol    r11b,0xff
+      98:	41 d0 c4                                        	rol    r12b,1
+      9b:	41 d2 c4                                        	rol    r12b,cl
+      9e:	41 c0 c4 03                                     	rol    r12b,0x3
+      a2:	41 c0 c4 ff                                     	rol    r12b,0xff
+      a6:	41 d0 c5                                        	rol    r13b,1
+      a9:	41 d2 c5                                        	rol    r13b,cl
+      ac:	41 c0 c5 03                                     	rol    r13b,0x3
+      b0:	41 c0 c5 ff                                     	rol    r13b,0xff
+      b4:	41 d0 c6                                        	rol    r14b,1
+      b7:	41 d2 c6                                        	rol    r14b,cl
+      ba:	41 c0 c6 03                                     	rol    r14b,0x3
+      be:	41 c0 c6 ff                                     	rol    r14b,0xff
+      c2:	41 d0 c7                                        	rol    r15b,1
+      c5:	41 d2 c7                                        	rol    r15b,cl
+      c8:	41 c0 c7 03                                     	rol    r15b,0x3
+      cc:	41 c0 c7 ff                                     	rol    r15b,0xff
+      d0:	d0 84 4b 34 12 00 00                            	rol    BYTE PTR [rbx+rcx*2+0x1234],1
+      d7:	d2 84 4b 34 12 00 00                            	rol    BYTE PTR [rbx+rcx*2+0x1234],cl
+      de:	c0 84 4b 34 12 00 00 03                         	rol    BYTE PTR [rbx+rcx*2+0x1234],0x3
+      e6:	c0 84 4b 34 12 00 00 ff                         	rol    BYTE PTR [rbx+rcx*2+0x1234],0xff
+      ee:	d0 c4                                           	rol    ah,1
+      f0:	d2 c4                                           	rol    ah,cl
+      f2:	c0 c4 03                                        	rol    ah,0x3
+      f5:	c0 c4 ff                                        	rol    ah,0xff
+      f8:	d0 c5                                           	rol    ch,1
+      fa:	d2 c5                                           	rol    ch,cl
+      fc:	c0 c5 03                                        	rol    ch,0x3
+      ff:	c0 c5 ff                                        	rol    ch,0xff
+     102:	d0 c6                                           	rol    dh,1
+     104:	d2 c6                                           	rol    dh,cl
+     106:	c0 c6 03                                        	rol    dh,0x3
+     109:	c0 c6 ff                                        	rol    dh,0xff
+     10c:	d0 c7                                           	rol    bh,1
+     10e:	d2 c7                                           	rol    bh,cl
+     110:	c0 c7 03                                        	rol    bh,0x3
+     113:	c0 c7 ff                                        	rol    bh,0xff
+     116:	66 d1 c0                                        	rol    ax,1
+     119:	66 d3 c0                                        	rol    ax,cl
+     11c:	66 c1 c0 03                                     	rol    ax,0x3
+     120:	66 c1 c0 ff                                     	rol    ax,0xff
+     124:	66 d1 c1                                        	rol    cx,1
+     127:	66 d3 c1                                        	rol    cx,cl
+     12a:	66 c1 c1 03                                     	rol    cx,0x3
+     12e:	66 c1 c1 ff                                     	rol    cx,0xff
+     132:	66 d1 c2                                        	rol    dx,1
+     135:	66 d3 c2                                        	rol    dx,cl
+     138:	66 c1 c2 03                                     	rol    dx,0x3
+     13c:	66 c1 c2 ff                                     	rol    dx,0xff
+     140:	66 d1 c3                                        	rol    bx,1
+     143:	66 d3 c3                                        	rol    bx,cl
+     146:	66 c1 c3 03                                     	rol    bx,0x3
+     14a:	66 c1 c3 ff                                     	rol    bx,0xff
+     14e:	66 d1 c4                                        	rol    sp,1
+     151:	66 d3 c4                                        	rol    sp,cl
+     154:	66 c1 c4 03                                     	rol    sp,0x3
+     158:	66 c1 c4 ff                                     	rol    sp,0xff
+     15c:	66 d1 c5                                        	rol    bp,1
+     15f:	66 d3 c5                                        	rol    bp,cl
+     162:	66 c1 c5 03                                     	rol    bp,0x3
+     166:	66 c1 c5 ff                                     	rol    bp,0xff
+     16a:	66 d1 c6                                        	rol    si,1
+     16d:	66 d3 c6                                        	rol    si,cl
+     170:	66 c1 c6 03                                     	rol    si,0x3
+     174:	66 c1 c6 ff                                     	rol    si,0xff
+     178:	66 d1 c7                                        	rol    di,1
+     17b:	66 d3 c7                                        	rol    di,cl
+     17e:	66 c1 c7 03                                     	rol    di,0x3
+     182:	66 c1 c7 ff                                     	rol    di,0xff
+     186:	66 41 d1 c0                                     	rol    r8w,1
+     18a:	66 41 d3 c0                                     	rol    r8w,cl
+     18e:	66 41 c1 c0 03                                  	rol    r8w,0x3
+     193:	66 41 c1 c0 ff                                  	rol    r8w,0xff
+     198:	66 41 d1 c1                                     	rol    r9w,1
+     19c:	66 41 d3 c1                                     	rol    r9w,cl
+     1a0:	66 41 c1 c1 03                                  	rol    r9w,0x3
+     1a5:	66 41 c1 c1 ff                                  	rol    r9w,0xff
+     1aa:	66 41 d1 c2                                     	rol    r10w,1
+     1ae:	66 41 d3 c2                                     	rol    r10w,cl
+     1b2:	66 41 c1 c2 03                                  	rol    r10w,0x3
+     1b7:	66 41 c1 c2 ff                                  	rol    r10w,0xff
+     1bc:	66 41 d1 c3                                     	rol    r11w,1
+     1c0:	66 41 d3 c3                                     	rol    r11w,cl
+     1c4:	66 41 c1 c3 03                                  	rol    r11w,0x3
+     1c9:	66 41 c1 c3 ff                                  	rol    r11w,0xff
+     1ce:	66 41 d1 c4                                     	rol    r12w,1
+     1d2:	66 41 d3 c4                                     	rol    r12w,cl
+     1d6:	66 41 c1 c4 03                                  	rol    r12w,0x3
+     1db:	66 41 c1 c4 ff                                  	rol    r12w,0xff
+     1e0:	66 41 d1 c5                                     	rol    r13w,1
+     1e4:	66 41 d3 c5                                     	rol    r13w,cl
+     1e8:	66 41 c1 c5 03                                  	rol    r13w,0x3
+     1ed:	66 41 c1 c5 ff                                  	rol    r13w,0xff
+     1f2:	66 41 d1 c6                                     	rol    r14w,1
+     1f6:	66 41 d3 c6                                     	rol    r14w,cl
+     1fa:	66 41 c1 c6 03                                  	rol    r14w,0x3
+     1ff:	66 41 c1 c6 ff                                  	rol    r14w,0xff
+     204:	66 41 d1 c7                                     	rol    r15w,1
+     208:	66 41 d3 c7                                     	rol    r15w,cl
+     20c:	66 41 c1 c7 03                                  	rol    r15w,0x3
+     211:	66 41 c1 c7 ff                                  	rol    r15w,0xff
+     216:	66 d1 84 4b 34 12 00 00                         	rol    WORD PTR [rbx+rcx*2+0x1234],1
+     21e:	66 d3 84 4b 34 12 00 00                         	rol    WORD PTR [rbx+rcx*2+0x1234],cl
+     226:	66 c1 84 4b 34 12 00 00 03                      	rol    WORD PTR [rbx+rcx*2+0x1234],0x3
+     22f:	66 c1 84 4b 34 12 00 00 ff                      	rol    WORD PTR [rbx+rcx*2+0x1234],0xff
+     238:	d1 c0                                           	rol    eax,1
+     23a:	d3 c0                                           	rol    eax,cl
+     23c:	c1 c0 03                                        	rol    eax,0x3
+     23f:	c1 c0 ff                                        	rol    eax,0xff
+     242:	d1 c1                                           	rol    ecx,1
+     244:	d3 c1                                           	rol    ecx,cl
+     246:	c1 c1 03                                        	rol    ecx,0x3
+     249:	c1 c1 ff                                        	rol    ecx,0xff
+     24c:	d1 c2                                           	rol    edx,1
+     24e:	d3 c2                                           	rol    edx,cl
+     250:	c1 c2 03                                        	rol    edx,0x3
+     253:	c1 c2 ff                                        	rol    edx,0xff
+     256:	d1 c3                                           	rol    ebx,1
+     258:	d3 c3                                           	rol    ebx,cl
+     25a:	c1 c3 03                                        	rol    ebx,0x3
+     25d:	c1 c3 ff                                        	rol    ebx,0xff
+     260:	d1 c4                                           	rol    esp,1
+     262:	d3 c4                                           	rol    esp,cl
+     264:	c1 c4 03                                        	rol    esp,0x3
+     267:	c1 c4 ff                                        	rol    esp,0xff
+     26a:	d1 c5                                           	rol    ebp,1
+     26c:	d3 c5                                           	rol    ebp,cl
+     26e:	c1 c5 03                                        	rol    ebp,0x3
+     271:	c1 c5 ff                                        	rol    ebp,0xff
+     274:	d1 c6                                           	rol    esi,1
+     276:	d3 c6                                           	rol    esi,cl
+     278:	c1 c6 03                                        	rol    esi,0x3
+     27b:	c1 c6 ff                                        	rol    esi,0xff
+     27e:	d1 c7                                           	rol    edi,1
+     280:	d3 c7                                           	rol    edi,cl
+     282:	c1 c7 03                                        	rol    edi,0x3
+     285:	c1 c7 ff                                        	rol    edi,0xff
+     288:	41 d1 c0                                        	rol    r8d,1
+     28b:	41 d3 c0                                        	rol    r8d,cl
+     28e:	41 c1 c0 03                                     	rol    r8d,0x3
+     292:	41 c1 c0 ff                                     	rol    r8d,0xff
+     296:	41 d1 c1                                        	rol    r9d,1
+     299:	41 d3 c1                                        	rol    r9d,cl
+     29c:	41 c1 c1 03                                     	rol    r9d,0x3
+     2a0:	41 c1 c1 ff                                     	rol    r9d,0xff
+     2a4:	41 d1 c2                                        	rol    r10d,1
+     2a7:	41 d3 c2                                        	rol    r10d,cl
+     2aa:	41 c1 c2 03                                     	rol    r10d,0x3
+     2ae:	41 c1 c2 ff                                     	rol    r10d,0xff
+     2b2:	41 d1 c3                                        	rol    r11d,1
+     2b5:	41 d3 c3                                        	rol    r11d,cl
+     2b8:	41 c1 c3 03                                     	rol    r11d,0x3
+     2bc:	41 c1 c3 ff                                     	rol    r11d,0xff
+     2c0:	41 d1 c4                                        	rol    r12d,1
+     2c3:	41 d3 c4                                        	rol    r12d,cl
+     2c6:	41 c1 c4 03                                     	rol    r12d,0x3
+     2ca:	41 c1 c4 ff                                     	rol    r12d,0xff
+     2ce:	41 d1 c5                                        	rol    r13d,1
+     2d1:	41 d3 c5                                        	rol    r13d,cl
+     2d4:	41 c1 c5 03                                     	rol    r13d,0x3
+     2d8:	41 c1 c5 ff                                     	rol    r13d,0xff
+     2dc:	41 d1 c6                                        	rol    r14d,1
+     2df:	41 d3 c6                                        	rol    r14d,cl
+     2e2:	41 c1 c6 03                                     	rol    r14d,0x3
+     2e6:	41 c1 c6 ff                                     	rol    r14d,0xff
+     2ea:	41 d1 c7                                        	rol    r15d,1
+     2ed:	41 d3 c7                                        	rol    r15d,cl
+     2f0:	41 c1 c7 03                                     	rol    r15d,0x3
+     2f4:	41 c1 c7 ff                                     	rol    r15d,0xff
+     2f8:	d1 84 4b 34 12 00 00                            	rol    DWORD PTR [rbx+rcx*2+0x1234],1
+     2ff:	d3 84 4b 34 12 00 00                            	rol    DWORD PTR [rbx+rcx*2+0x1234],cl
+     306:	c1 84 4b 34 12 00 00 03                         	rol    DWORD PTR [rbx+rcx*2+0x1234],0x3
+     30e:	c1 84 4b 34 12 00 00 ff                         	rol    DWORD PTR [rbx+rcx*2+0x1234],0xff
+     316:	48 d1 c0                                        	rol    rax,1
+     319:	48 d3 c0                                        	rol    rax,cl
+     31c:	48 c1 c0 03                                     	rol    rax,0x3
+     320:	48 c1 c0 ff                                     	rol    rax,0xff
+     324:	48 d1 c1                                        	rol    rcx,1
+     327:	48 d3 c1                                        	rol    rcx,cl
+     32a:	48 c1 c1 03                                     	rol    rcx,0x3
+     32e:	48 c1 c1 ff                                     	rol    rcx,0xff
+     332:	48 d1 c2                                        	rol    rdx,1
+     335:	48 d3 c2                                        	rol    rdx,cl
+     338:	48 c1 c2 03                                     	rol    rdx,0x3
+     33c:	48 c1 c2 ff                                     	rol    rdx,0xff
+     340:	48 d1 c3                                        	rol    rbx,1
+     343:	48 d3 c3                                        	rol    rbx,cl
+     346:	48 c1 c3 03                                     	rol    rbx,0x3
+     34a:	48 c1 c3 ff                                     	rol    rbx,0xff
+     34e:	48 d1 c4                                        	rol    rsp,1
+     351:	48 d3 c4                                        	rol    rsp,cl
+     354:	48 c1 c4 03                                     	rol    rsp,0x3
+     358:	48 c1 c4 ff                                     	rol    rsp,0xff
+     35c:	48 d1 c5                                        	rol    rbp,1
+     35f:	48 d3 c5                                        	rol    rbp,cl
+     362:	48 c1 c5 03                                     	rol    rbp,0x3
+     366:	48 c1 c5 ff                                     	rol    rbp,0xff
+     36a:	48 d1 c6                                        	rol    rsi,1
+     36d:	48 d3 c6                                        	rol    rsi,cl
+     370:	48 c1 c6 03                                     	rol    rsi,0x3
+     374:	48 c1 c6 ff                                     	rol    rsi,0xff
+     378:	48 d1 c7                                        	rol    rdi,1
+     37b:	48 d3 c7                                        	rol    rdi,cl
+     37e:	48 c1 c7 03                                     	rol    rdi,0x3
+     382:	48 c1 c7 ff                                     	rol    rdi,0xff
+     386:	49 d1 c0                                        	rol    r8,1
+     389:	49 d3 c0                                        	rol    r8,cl
+     38c:	49 c1 c0 03                                     	rol    r8,0x3
+     390:	49 c1 c0 ff                                     	rol    r8,0xff
+     394:	49 d1 c1                                        	rol    r9,1
+     397:	49 d3 c1                                        	rol    r9,cl
+     39a:	49 c1 c1 03                                     	rol    r9,0x3
+     39e:	49 c1 c1 ff                                     	rol    r9,0xff
+     3a2:	49 d1 c2                                        	rol    r10,1
+     3a5:	49 d3 c2                                        	rol    r10,cl
+     3a8:	49 c1 c2 03                                     	rol    r10,0x3
+     3ac:	49 c1 c2 ff                                     	rol    r10,0xff
+     3b0:	49 d1 c3                                        	rol    r11,1
+     3b3:	49 d3 c3                                        	rol    r11,cl
+     3b6:	49 c1 c3 03                                     	rol    r11,0x3
+     3ba:	49 c1 c3 ff                                     	rol    r11,0xff
+     3be:	49 d1 c4                                        	rol    r12,1
+     3c1:	49 d3 c4                                        	rol    r12,cl
+     3c4:	49 c1 c4 03                                     	rol    r12,0x3
+     3c8:	49 c1 c4 ff                                     	rol    r12,0xff
+     3cc:	49 d1 c5                                        	rol    r13,1
+     3cf:	49 d3 c5                                        	rol    r13,cl
+     3d2:	49 c1 c5 03                                     	rol    r13,0x3
+     3d6:	49 c1 c5 ff                                     	rol    r13,0xff
+     3da:	49 d1 c6                                        	rol    r14,1
+     3dd:	49 d3 c6                                        	rol    r14,cl
+     3e0:	49 c1 c6 03                                     	rol    r14,0x3
+     3e4:	49 c1 c6 ff                                     	rol    r14,0xff
+     3e8:	49 d1 c7                                        	rol    r15,1
+     3eb:	49 d3 c7                                        	rol    r15,cl
+     3ee:	49 c1 c7 03                                     	rol    r15,0x3
+     3f2:	49 c1 c7 ff                                     	rol    r15,0xff
+     3f6:	48 d1 84 4b 34 12 00 00                         	rol    QWORD PTR [rbx+rcx*2+0x1234],1
+     3fe:	48 d3 84 4b 34 12 00 00                         	rol    QWORD PTR [rbx+rcx*2+0x1234],cl
+     406:	48 c1 84 4b 34 12 00 00 03                      	rol    QWORD PTR [rbx+rcx*2+0x1234],0x3
+     40f:	48 c1 84 4b 34 12 00 00 ff                      	rol    QWORD PTR [rbx+rcx*2+0x1234],0xff
+     418:	d0 c8                                           	ror    al,1
+     41a:	d2 c8                                           	ror    al,cl
+     41c:	c0 c8 03                                        	ror    al,0x3
+     41f:	c0 c8 ff                                        	ror    al,0xff
+     422:	d0 c9                                           	ror    cl,1
+     424:	d2 c9                                           	ror    cl,cl
+     426:	c0 c9 03                                        	ror    cl,0x3
+     429:	c0 c9 ff                                        	ror    cl,0xff
+     42c:	d0 ca                                           	ror    dl,1
+     42e:	d2 ca                                           	ror    dl,cl
+     430:	c0 ca 03                                        	ror    dl,0x3
+     433:	c0 ca ff                                        	ror    dl,0xff
+     436:	d0 cb                                           	ror    bl,1
+     438:	d2 cb                                           	ror    bl,cl
+     43a:	c0 cb 03                                        	ror    bl,0x3
+     43d:	c0 cb ff                                        	ror    bl,0xff
+     440:	40 d0 cc                                        	ror    spl,1
+     443:	40 d2 cc                                        	ror    spl,cl
+     446:	40 c0 cc 03                                     	ror    spl,0x3
+     44a:	40 c0 cc ff                                     	ror    spl,0xff
+     44e:	40 d0 cd                                        	ror    bpl,1
+     451:	40 d2 cd                                        	ror    bpl,cl
+     454:	40 c0 cd 03                                     	ror    bpl,0x3
+     458:	40 c0 cd ff                                     	ror    bpl,0xff
+     45c:	40 d0 ce                                        	ror    sil,1
+     45f:	40 d2 ce                                        	ror    sil,cl
+     462:	40 c0 ce 03                                     	ror    sil,0x3
+     466:	40 c0 ce ff                                     	ror    sil,0xff
+     46a:	40 d0 cf                                        	ror    dil,1
+     46d:	40 d2 cf                                        	ror    dil,cl
+     470:	40 c0 cf 03                                     	ror    dil,0x3
+     474:	40 c0 cf ff                                     	ror    dil,0xff
+     478:	41 d0 c8                                        	ror    r8b,1
+     47b:	41 d2 c8                                        	ror    r8b,cl
+     47e:	41 c0 c8 03                                     	ror    r8b,0x3
+     482:	41 c0 c8 ff                                     	ror    r8b,0xff
+     486:	41 d0 c9                                        	ror    r9b,1
+     489:	41 d2 c9                                        	ror    r9b,cl
+     48c:	41 c0 c9 03                                     	ror    r9b,0x3
+     490:	41 c0 c9 ff                                     	ror    r9b,0xff
+     494:	41 d0 ca                                        	ror    r10b,1
+     497:	41 d2 ca                                        	ror    r10b,cl
+     49a:	41 c0 ca 03                                     	ror    r10b,0x3
+     49e:	41 c0 ca ff                                     	ror    r10b,0xff
+     4a2:	41 d0 cb                                        	ror    r11b,1
+     4a5:	41 d2 cb                                        	ror    r11b,cl
+     4a8:	41 c0 cb 03                                     	ror    r11b,0x3
+     4ac:	41 c0 cb ff                                     	ror    r11b,0xff
+     4b0:	41 d0 cc                                        	ror    r12b,1
+     4b3:	41 d2 cc                                        	ror    r12b,cl
+     4b6:	41 c0 cc 03                                     	ror    r12b,0x3
+     4ba:	41 c0 cc ff                                     	ror    r12b,0xff
+     4be:	41 d0 cd                                        	ror    r13b,1
+     4c1:	41 d2 cd                                        	ror    r13b,cl
+     4c4:	41 c0 cd 03                                     	ror    r13b,0x3
+     4c8:	41 c0 cd ff                                     	ror    r13b,0xff
+     4cc:	41 d0 ce                                        	ror    r14b,1
+     4cf:	41 d2 ce                                        	ror    r14b,cl
+     4d2:	41 c0 ce 03                                     	ror    r14b,0x3
+     4d6:	41 c0 ce ff                                     	ror    r14b,0xff
+     4da:	41 d0 cf                                        	ror    r15b,1
+     4dd:	41 d2 cf                                        	ror    r15b,cl
+     4e0:	41 c0 cf 03                                     	ror    r15b,0x3
+     4e4:	41 c0 cf ff                                     	ror    r15b,0xff
+     4e8:	d0 8c 4b 34 12 00 00                            	ror    BYTE PTR [rbx+rcx*2+0x1234],1
+     4ef:	d2 8c 4b 34 12 00 00                            	ror    BYTE PTR [rbx+rcx*2+0x1234],cl
+     4f6:	c0 8c 4b 34 12 00 00 03                         	ror    BYTE PTR [rbx+rcx*2+0x1234],0x3
+     4fe:	c0 8c 4b 34 12 00 00 ff                         	ror    BYTE PTR [rbx+rcx*2+0x1234],0xff
+     506:	d0 cc                                           	ror    ah,1
+     508:	d2 cc                                           	ror    ah,cl
+     50a:	c0 cc 03                                        	ror    ah,0x3
+     50d:	c0 cc ff                                        	ror    ah,0xff
+     510:	d0 cd                                           	ror    ch,1
+     512:	d2 cd                                           	ror    ch,cl
+     514:	c0 cd 03                                        	ror    ch,0x3
+     517:	c0 cd ff                                        	ror    ch,0xff
+     51a:	d0 ce                                           	ror    dh,1
+     51c:	d2 ce                                           	ror    dh,cl
+     51e:	c0 ce 03                                        	ror    dh,0x3
+     521:	c0 ce ff                                        	ror    dh,0xff
+     524:	d0 cf                                           	ror    bh,1
+     526:	d2 cf                                           	ror    bh,cl
+     528:	c0 cf 03                                        	ror    bh,0x3
+     52b:	c0 cf ff                                        	ror    bh,0xff
+     52e:	66 d1 c8                                        	ror    ax,1
+     531:	66 d3 c8                                        	ror    ax,cl
+     534:	66 c1 c8 03                                     	ror    ax,0x3
+     538:	66 c1 c8 ff                                     	ror    ax,0xff
+     53c:	66 d1 c9                                        	ror    cx,1
+     53f:	66 d3 c9                                        	ror    cx,cl
+     542:	66 c1 c9 03                                     	ror    cx,0x3
+     546:	66 c1 c9 ff                                     	ror    cx,0xff
+     54a:	66 d1 ca                                        	ror    dx,1
+     54d:	66 d3 ca                                        	ror    dx,cl
+     550:	66 c1 ca 03                                     	ror    dx,0x3
+     554:	66 c1 ca ff                                     	ror    dx,0xff
+     558:	66 d1 cb                                        	ror    bx,1
+     55b:	66 d3 cb                                        	ror    bx,cl
+     55e:	66 c1 cb 03                                     	ror    bx,0x3
+     562:	66 c1 cb ff                                     	ror    bx,0xff
+     566:	66 d1 cc                                        	ror    sp,1
+     569:	66 d3 cc                                        	ror    sp,cl
+     56c:	66 c1 cc 03                                     	ror    sp,0x3
+     570:	66 c1 cc ff                                     	ror    sp,0xff
+     574:	66 d1 cd                                        	ror    bp,1
+     577:	66 d3 cd                                        	ror    bp,cl
+     57a:	66 c1 cd 03                                     	ror    bp,0x3
+     57e:	66 c1 cd ff                                     	ror    bp,0xff
+     582:	66 d1 ce                                        	ror    si,1
+     585:	66 d3 ce                                        	ror    si,cl
+     588:	66 c1 ce 03                                     	ror    si,0x3
+     58c:	66 c1 ce ff                                     	ror    si,0xff
+     590:	66 d1 cf                                        	ror    di,1
+     593:	66 d3 cf                                        	ror    di,cl
+     596:	66 c1 cf 03                                     	ror    di,0x3
+     59a:	66 c1 cf ff                                     	ror    di,0xff
+     59e:	66 41 d1 c8                                     	ror    r8w,1
+     5a2:	66 41 d3 c8                                     	ror    r8w,cl
+     5a6:	66 41 c1 c8 03                                  	ror    r8w,0x3
+     5ab:	66 41 c1 c8 ff                                  	ror    r8w,0xff
+     5b0:	66 41 d1 c9                                     	ror    r9w,1
+     5b4:	66 41 d3 c9                                     	ror    r9w,cl
+     5b8:	66 41 c1 c9 03                                  	ror    r9w,0x3
+     5bd:	66 41 c1 c9 ff                                  	ror    r9w,0xff
+     5c2:	66 41 d1 ca                                     	ror    r10w,1
+     5c6:	66 41 d3 ca                                     	ror    r10w,cl
+     5ca:	66 41 c1 ca 03                                  	ror    r10w,0x3
+     5cf:	66 41 c1 ca ff                                  	ror    r10w,0xff
+     5d4:	66 41 d1 cb                                     	ror    r11w,1
+     5d8:	66 41 d3 cb                                     	ror    r11w,cl
+     5dc:	66 41 c1 cb 03                                  	ror    r11w,0x3
+     5e1:	66 41 c1 cb ff                                  	ror    r11w,0xff
+     5e6:	66 41 d1 cc                                     	ror    r12w,1
+     5ea:	66 41 d3 cc                                     	ror    r12w,cl
+     5ee:	66 41 c1 cc 03                                  	ror    r12w,0x3
+     5f3:	66 41 c1 cc ff                                  	ror    r12w,0xff
+     5f8:	66 41 d1 cd                                     	ror    r13w,1
+     5fc:	66 41 d3 cd                                     	ror    r13w,cl
+     600:	66 41 c1 cd 03                                  	ror    r13w,0x3
+     605:	66 41 c1 cd ff                                  	ror    r13w,0xff
+     60a:	66 41 d1 ce                                     	ror    r14w,1
+     60e:	66 41 d3 ce                                     	ror    r14w,cl
+     612:	66 41 c1 ce 03                                  	ror    r14w,0x3
+     617:	66 41 c1 ce ff                                  	ror    r14w,0xff
+     61c:	66 41 d1 cf                                     	ror    r15w,1
+     620:	66 41 d3 cf                                     	ror    r15w,cl
+     624:	66 41 c1 cf 03                                  	ror    r15w,0x3
+     629:	66 41 c1 cf ff                                  	ror    r15w,0xff
+     62e:	66 d1 8c 4b 34 12 00 00                         	ror    WORD PTR [rbx+rcx*2+0x1234],1
+     636:	66 d3 8c 4b 34 12 00 00                         	ror    WORD PTR [rbx+rcx*2+0x1234],cl
+     63e:	66 c1 8c 4b 34 12 00 00 03                      	ror    WORD PTR [rbx+rcx*2+0x1234],0x3
+     647:	66 c1 8c 4b 34 12 00 00 ff                      	ror    WORD PTR [rbx+rcx*2+0x1234],0xff
+     650:	d1 c8                                           	ror    eax,1
+     652:	d3 c8                                           	ror    eax,cl
+     654:	c1 c8 03                                        	ror    eax,0x3
+     657:	c1 c8 ff                                        	ror    eax,0xff
+     65a:	d1 c9                                           	ror    ecx,1
+     65c:	d3 c9                                           	ror    ecx,cl
+     65e:	c1 c9 03                                        	ror    ecx,0x3
+     661:	c1 c9 ff                                        	ror    ecx,0xff
+     664:	d1 ca                                           	ror    edx,1
+     666:	d3 ca                                           	ror    edx,cl
+     668:	c1 ca 03                                        	ror    edx,0x3
+     66b:	c1 ca ff                                        	ror    edx,0xff
+     66e:	d1 cb                                           	ror    ebx,1
+     670:	d3 cb                                           	ror    ebx,cl
+     672:	c1 cb 03                                        	ror    ebx,0x3
+     675:	c1 cb ff                                        	ror    ebx,0xff
+     678:	d1 cc                                           	ror    esp,1
+     67a:	d3 cc                                           	ror    esp,cl
+     67c:	c1 cc 03                                        	ror    esp,0x3
+     67f:	c1 cc ff                                        	ror    esp,0xff
+     682:	d1 cd                                           	ror    ebp,1
+     684:	d3 cd                                           	ror    ebp,cl
+     686:	c1 cd 03                                        	ror    ebp,0x3
+     689:	c1 cd ff                                        	ror    ebp,0xff
+     68c:	d1 ce                                           	ror    esi,1
+     68e:	d3 ce                                           	ror    esi,cl
+     690:	c1 ce 03                                        	ror    esi,0x3
+     693:	c1 ce ff                                        	ror    esi,0xff
+     696:	d1 cf                                           	ror    edi,1
+     698:	d3 cf                                           	ror    edi,cl
+     69a:	c1 cf 03                                        	ror    edi,0x3
+     69d:	c1 cf ff                                        	ror    edi,0xff
+     6a0:	41 d1 c8                                        	ror    r8d,1
+     6a3:	41 d3 c8                                        	ror    r8d,cl
+     6a6:	41 c1 c8 03                                     	ror    r8d,0x3
+     6aa:	41 c1 c8 ff                                     	ror    r8d,0xff
+     6ae:	41 d1 c9                                        	ror    r9d,1
+     6b1:	41 d3 c9                                        	ror    r9d,cl
+     6b4:	41 c1 c9 03                                     	ror    r9d,0x3
+     6b8:	41 c1 c9 ff                                     	ror    r9d,0xff
+     6bc:	41 d1 ca                                        	ror    r10d,1
+     6bf:	41 d3 ca                                        	ror    r10d,cl
+     6c2:	41 c1 ca 03                                     	ror    r10d,0x3
+     6c6:	41 c1 ca ff                                     	ror    r10d,0xff
+     6ca:	41 d1 cb                                        	ror    r11d,1
+     6cd:	41 d3 cb                                        	ror    r11d,cl
+     6d0:	41 c1 cb 03                                     	ror    r11d,0x3
+     6d4:	41 c1 cb ff                                     	ror    r11d,0xff
+     6d8:	41 d1 cc                                        	ror    r12d,1
+     6db:	41 d3 cc                                        	ror    r12d,cl
+     6de:	41 c1 cc 03                                     	ror    r12d,0x3
+     6e2:	41 c1 cc ff                                     	ror    r12d,0xff
+     6e6:	41 d1 cd                                        	ror    r13d,1
+     6e9:	41 d3 cd                                        	ror    r13d,cl
+     6ec:	41 c1 cd 03                                     	ror    r13d,0x3
+     6f0:	41 c1 cd ff                                     	ror    r13d,0xff
+     6f4:	41 d1 ce                                        	ror    r14d,1
+     6f7:	41 d3 ce                                        	ror    r14d,cl
+     6fa:	41 c1 ce 03                                     	ror    r14d,0x3
+     6fe:	41 c1 ce ff                                     	ror    r14d,0xff
+     702:	41 d1 cf                                        	ror    r15d,1
+     705:	41 d3 cf                                        	ror    r15d,cl
+     708:	41 c1 cf 03                                     	ror    r15d,0x3
+     70c:	41 c1 cf ff                                     	ror    r15d,0xff
+     710:	d1 8c 4b 34 12 00 00                            	ror    DWORD PTR [rbx+rcx*2+0x1234],1
+     717:	d3 8c 4b 34 12 00 00                            	ror    DWORD PTR [rbx+rcx*2+0x1234],cl
+     71e:	c1 8c 4b 34 12 00 00 03                         	ror    DWORD PTR [rbx+rcx*2+0x1234],0x3
+     726:	c1 8c 4b 34 12 00 00 ff                         	ror    DWORD PTR [rbx+rcx*2+0x1234],0xff
+     72e:	48 d1 c8                                        	ror    rax,1
+     731:	48 d3 c8                                        	ror    rax,cl
+     734:	48 c1 c8 03                                     	ror    rax,0x3
+     738:	48 c1 c8 ff                                     	ror    rax,0xff
+     73c:	48 d1 c9                                        	ror    rcx,1
+     73f:	48 d3 c9                                        	ror    rcx,cl
+     742:	48 c1 c9 03                                     	ror    rcx,0x3
+     746:	48 c1 c9 ff                                     	ror    rcx,0xff
+     74a:	48 d1 ca                                        	ror    rdx,1
+     74d:	48 d3 ca                                        	ror    rdx,cl
+     750:	48 c1 ca 03                                     	ror    rdx,0x3
+     754:	48 c1 ca ff                                     	ror    rdx,0xff
+     758:	48 d1 cb                                        	ror    rbx,1
+     75b:	48 d3 cb                                        	ror    rbx,cl
+     75e:	48 c1 cb 03                                     	ror    rbx,0x3
+     762:	48 c1 cb ff                                     	ror    rbx,0xff
+     766:	48 d1 cc                                        	ror    rsp,1
+     769:	48 d3 cc                                        	ror    rsp,cl
+     76c:	48 c1 cc 03                                     	ror    rsp,0x3
+     770:	48 c1 cc ff                                     	ror    rsp,0xff
+     774:	48 d1 cd                                        	ror    rbp,1
+     777:	48 d3 cd                                        	ror    rbp,cl
+     77a:	48 c1 cd 03                                     	ror    rbp,0x3
+     77e:	48 c1 cd ff                                     	ror    rbp,0xff
+     782:	48 d1 ce                                        	ror    rsi,1
+     785:	48 d3 ce                                        	ror    rsi,cl
+     788:	48 c1 ce 03                                     	ror    rsi,0x3
+     78c:	48 c1 ce ff                                     	ror    rsi,0xff
+     790:	48 d1 cf                                        	ror    rdi,1
+     793:	48 d3 cf                                        	ror    rdi,cl
+     796:	48 c1 cf 03                                     	ror    rdi,0x3
+     79a:	48 c1 cf ff                                     	ror    rdi,0xff
+     79e:	49 d1 c8                                        	ror    r8,1
+     7a1:	49 d3 c8                                        	ror    r8,cl
+     7a4:	49 c1 c8 03                                     	ror    r8,0x3
+     7a8:	49 c1 c8 ff                                     	ror    r8,0xff
+     7ac:	49 d1 c9                                        	ror    r9,1
+     7af:	49 d3 c9                                        	ror    r9,cl
+     7b2:	49 c1 c9 03                                     	ror    r9,0x3
+     7b6:	49 c1 c9 ff                                     	ror    r9,0xff
+     7ba:	49 d1 ca                                        	ror    r10,1
+     7bd:	49 d3 ca                                        	ror    r10,cl
+     7c0:	49 c1 ca 03                                     	ror    r10,0x3
+     7c4:	49 c1 ca ff                                     	ror    r10,0xff
+     7c8:	49 d1 cb                                        	ror    r11,1
+     7cb:	49 d3 cb                                        	ror    r11,cl
+     7ce:	49 c1 cb 03                                     	ror    r11,0x3
+     7d2:	49 c1 cb ff                                     	ror    r11,0xff
+     7d6:	49 d1 cc                                        	ror    r12,1
+     7d9:	49 d3 cc                                        	ror    r12,cl
+     7dc:	49 c1 cc 03                                     	ror    r12,0x3
+     7e0:	49 c1 cc ff                                     	ror    r12,0xff
+     7e4:	49 d1 cd                                        	ror    r13,1
+     7e7:	49 d3 cd                                        	ror    r13,cl
+     7ea:	49 c1 cd 03                                     	ror    r13,0x3
+     7ee:	49 c1 cd ff                                     	ror    r13,0xff
+     7f2:	49 d1 ce                                        	ror    r14,1
+     7f5:	49 d3 ce                                        	ror    r14,cl
+     7f8:	49 c1 ce 03                                     	ror    r14,0x3
+     7fc:	49 c1 ce ff                                     	ror    r14,0xff
+     800:	49 d1 cf                                        	ror    r15,1
+     803:	49 d3 cf                                        	ror    r15,cl
+     806:	49 c1 cf 03                                     	ror    r15,0x3
+     80a:	49 c1 cf ff                                     	ror    r15,0xff
+     80e:	48 d1 8c 4b 34 12 00 00                         	ror    QWORD PTR [rbx+rcx*2+0x1234],1
+     816:	48 d3 8c 4b 34 12 00 00                         	ror    QWORD PTR [rbx+rcx*2+0x1234],cl
+     81e:	48 c1 8c 4b 34 12 00 00 03                      	ror    QWORD PTR [rbx+rcx*2+0x1234],0x3
+     827:	48 c1 8c 4b 34 12 00 00 ff                      	ror    QWORD PTR [rbx+rcx*2+0x1234],0xff
+     830:	d0 d0                                           	rcl    al,1
+     832:	d2 d0                                           	rcl    al,cl
+     834:	c0 d0 03                                        	rcl    al,0x3
+     837:	c0 d0 ff                                        	rcl    al,0xff
+     83a:	d0 d1                                           	rcl    cl,1
+     83c:	d2 d1                                           	rcl    cl,cl
+     83e:	c0 d1 03                                        	rcl    cl,0x3
+     841:	c0 d1 ff                                        	rcl    cl,0xff
+     844:	d0 d2                                           	rcl    dl,1
+     846:	d2 d2                                           	rcl    dl,cl
+     848:	c0 d2 03                                        	rcl    dl,0x3
+     84b:	c0 d2 ff                                        	rcl    dl,0xff
+     84e:	d0 d3                                           	rcl    bl,1
+     850:	d2 d3                                           	rcl    bl,cl
+     852:	c0 d3 03                                        	rcl    bl,0x3
+     855:	c0 d3 ff                                        	rcl    bl,0xff
+     858:	40 d0 d4                                        	rcl    spl,1
+     85b:	40 d2 d4                                        	rcl    spl,cl
+     85e:	40 c0 d4 03                                     	rcl    spl,0x3
+     862:	40 c0 d4 ff                                     	rcl    spl,0xff
+     866:	40 d0 d5                                        	rcl    bpl,1
+     869:	40 d2 d5                                        	rcl    bpl,cl
+     86c:	40 c0 d5 03                                     	rcl    bpl,0x3
+     870:	40 c0 d5 ff                                     	rcl    bpl,0xff
+     874:	40 d0 d6                                        	rcl    sil,1
+     877:	40 d2 d6                                        	rcl    sil,cl
+     87a:	40 c0 d6 03                                     	rcl    sil,0x3
+     87e:	40 c0 d6 ff                                     	rcl    sil,0xff
+     882:	40 d0 d7                                        	rcl    dil,1
+     885:	40 d2 d7                                        	rcl    dil,cl
+     888:	40 c0 d7 03                                     	rcl    dil,0x3
+     88c:	40 c0 d7 ff                                     	rcl    dil,0xff
+     890:	41 d0 d0                                        	rcl    r8b,1
+     893:	41 d2 d0                                        	rcl    r8b,cl
+     896:	41 c0 d0 03                                     	rcl    r8b,0x3
+     89a:	41 c0 d0 ff                                     	rcl    r8b,0xff
+     89e:	41 d0 d1                                        	rcl    r9b,1
+     8a1:	41 d2 d1                                        	rcl    r9b,cl
+     8a4:	41 c0 d1 03                                     	rcl    r9b,0x3
+     8a8:	41 c0 d1 ff                                     	rcl    r9b,0xff
+     8ac:	41 d0 d2                                        	rcl    r10b,1
+     8af:	41 d2 d2                                        	rcl    r10b,cl
+     8b2:	41 c0 d2 03                                     	rcl    r10b,0x3
+     8b6:	41 c0 d2 ff                                     	rcl    r10b,0xff
+     8ba:	41 d0 d3                                        	rcl    r11b,1
+     8bd:	41 d2 d3                                        	rcl    r11b,cl
+     8c0:	41 c0 d3 03                                     	rcl    r11b,0x3
+     8c4:	41 c0 d3 ff                                     	rcl    r11b,0xff
+     8c8:	41 d0 d4                                        	rcl    r12b,1
+     8cb:	41 d2 d4                                        	rcl    r12b,cl
+     8ce:	41 c0 d4 03                                     	rcl    r12b,0x3
+     8d2:	41 c0 d4 ff                                     	rcl    r12b,0xff
+     8d6:	41 d0 d5                                        	rcl    r13b,1
+     8d9:	41 d2 d5                                        	rcl    r13b,cl
+     8dc:	41 c0 d5 03                                     	rcl    r13b,0x3
+     8e0:	41 c0 d5 ff                                     	rcl    r13b,0xff
+     8e4:	41 d0 d6                                        	rcl    r14b,1
+     8e7:	41 d2 d6                                        	rcl    r14b,cl
+     8ea:	41 c0 d6 03                                     	rcl    r14b,0x3
+     8ee:	41 c0 d6 ff                                     	rcl    r14b,0xff
+     8f2:	41 d0 d7                                        	rcl    r15b,1
+     8f5:	41 d2 d7                                        	rcl    r15b,cl
+     8f8:	41 c0 d7 03                                     	rcl    r15b,0x3
+     8fc:	41 c0 d7 ff                                     	rcl    r15b,0xff
+     900:	d0 94 4b 34 12 00 00                            	rcl    BYTE PTR [rbx+rcx*2+0x1234],1
+     907:	d2 94 4b 34 12 00 00                            	rcl    BYTE PTR [rbx+rcx*2+0x1234],cl
+     90e:	c0 94 4b 34 12 00 00 03                         	rcl    BYTE PTR [rbx+rcx*2+0x1234],0x3
+     916:	c0 94 4b 34 12 00 00 ff                         	rcl    BYTE PTR [rbx+rcx*2+0x1234],0xff
+     91e:	d0 d4                                           	rcl    ah,1
+     920:	d2 d4                                           	rcl    ah,cl
+     922:	c0 d4 03                                        	rcl    ah,0x3
+     925:	c0 d4 ff                                        	rcl    ah,0xff
+     928:	d0 d5                                           	rcl    ch,1
+     92a:	d2 d5                                           	rcl    ch,cl
+     92c:	c0 d5 03                                        	rcl    ch,0x3
+     92f:	c0 d5 ff                                        	rcl    ch,0xff
+     932:	d0 d6                                           	rcl    dh,1
+     934:	d2 d6                                           	rcl    dh,cl
+     936:	c0 d6 03                                        	rcl    dh,0x3
+     939:	c0 d6 ff                                        	rcl    dh,0xff
+     93c:	d0 d7                                           	rcl    bh,1
+     93e:	d2 d7                                           	rcl    bh,cl
+     940:	c0 d7 03                                        	rcl    bh,0x3
+     943:	c0 d7 ff                                        	rcl    bh,0xff
+     946:	66 d1 d0                                        	rcl    ax,1
+     949:	66 d3 d0                                        	rcl    ax,cl
+     94c:	66 c1 d0 03                                     	rcl    ax,0x3
+     950:	66 c1 d0 ff                                     	rcl    ax,0xff
+     954:	66 d1 d1                                        	rcl    cx,1
+     957:	66 d3 d1                                        	rcl    cx,cl
+     95a:	66 c1 d1 03                                     	rcl    cx,0x3
+     95e:	66 c1 d1 ff                                     	rcl    cx,0xff
+     962:	66 d1 d2                                        	rcl    dx,1
+     965:	66 d3 d2                                        	rcl    dx,cl
+     968:	66 c1 d2 03                                     	rcl    dx,0x3
+     96c:	66 c1 d2 ff                                     	rcl    dx,0xff
+     970:	66 d1 d3                                        	rcl    bx,1
+     973:	66 d3 d3                                        	rcl    bx,cl
+     976:	66 c1 d3 03                                     	rcl    bx,0x3
+     97a:	66 c1 d3 ff                                     	rcl    bx,0xff
+     97e:	66 d1 d4                                        	rcl    sp,1
+     981:	66 d3 d4                                        	rcl    sp,cl
+     984:	66 c1 d4 03                                     	rcl    sp,0x3
+     988:	66 c1 d4 ff                                     	rcl    sp,0xff
+     98c:	66 d1 d5                                        	rcl    bp,1
+     98f:	66 d3 d5                                        	rcl    bp,cl
+     992:	66 c1 d5 03                                     	rcl    bp,0x3
+     996:	66 c1 d5 ff                                     	rcl    bp,0xff
+     99a:	66 d1 d6                                        	rcl    si,1
+     99d:	66 d3 d6                                        	rcl    si,cl
+     9a0:	66 c1 d6 03                                     	rcl    si,0x3
+     9a4:	66 c1 d6 ff                                     	rcl    si,0xff
+     9a8:	66 d1 d7                                        	rcl    di,1
+     9ab:	66 d3 d7                                        	rcl    di,cl
+     9ae:	66 c1 d7 03                                     	rcl    di,0x3
+     9b2:	66 c1 d7 ff                                     	rcl    di,0xff
+     9b6:	66 41 d1 d0                                     	rcl    r8w,1
+     9ba:	66 41 d3 d0                                     	rcl    r8w,cl
+     9be:	66 41 c1 d0 03                                  	rcl    r8w,0x3
+     9c3:	66 41 c1 d0 ff                                  	rcl    r8w,0xff
+     9c8:	66 41 d1 d1                                     	rcl    r9w,1
+     9cc:	66 41 d3 d1                                     	rcl    r9w,cl
+     9d0:	66 41 c1 d1 03                                  	rcl    r9w,0x3
+     9d5:	66 41 c1 d1 ff                                  	rcl    r9w,0xff
+     9da:	66 41 d1 d2                                     	rcl    r10w,1
+     9de:	66 41 d3 d2                                     	rcl    r10w,cl
+     9e2:	66 41 c1 d2 03                                  	rcl    r10w,0x3
+     9e7:	66 41 c1 d2 ff                                  	rcl    r10w,0xff
+     9ec:	66 41 d1 d3                                     	rcl    r11w,1
+     9f0:	66 41 d3 d3                                     	rcl    r11w,cl
+     9f4:	66 41 c1 d3 03                                  	rcl    r11w,0x3
+     9f9:	66 41 c1 d3 ff                                  	rcl    r11w,0xff
+     9fe:	66 41 d1 d4                                     	rcl    r12w,1
+     a02:	66 41 d3 d4                                     	rcl    r12w,cl
+     a06:	66 41 c1 d4 03                                  	rcl    r12w,0x3
+     a0b:	66 41 c1 d4 ff                                  	rcl    r12w,0xff
+     a10:	66 41 d1 d5                                     	rcl    r13w,1
+     a14:	66 41 d3 d5                                     	rcl    r13w,cl
+     a18:	66 41 c1 d5 03                                  	rcl    r13w,0x3
+     a1d:	66 41 c1 d5 ff                                  	rcl    r13w,0xff
+     a22:	66 41 d1 d6                                     	rcl    r14w,1
+     a26:	66 41 d3 d6                                     	rcl    r14w,cl
+     a2a:	66 41 c1 d6 03                                  	rcl    r14w,0x3
+     a2f:	66 41 c1 d6 ff                                  	rcl    r14w,0xff
+     a34:	66 41 d1 d7                                     	rcl    r15w,1
+     a38:	66 41 d3 d7                                     	rcl    r15w,cl
+     a3c:	66 41 c1 d7 03                                  	rcl    r15w,0x3
+     a41:	66 41 c1 d7 ff                                  	rcl    r15w,0xff
+     a46:	66 d1 94 4b 34 12 00 00                         	rcl    WORD PTR [rbx+rcx*2+0x1234],1
+     a4e:	66 d3 94 4b 34 12 00 00                         	rcl    WORD PTR [rbx+rcx*2+0x1234],cl
+     a56:	66 c1 94 4b 34 12 00 00 03                      	rcl    WORD PTR [rbx+rcx*2+0x1234],0x3
+     a5f:	66 c1 94 4b 34 12 00 00 ff                      	rcl    WORD PTR [rbx+rcx*2+0x1234],0xff
+     a68:	d1 d0                                           	rcl    eax,1
+     a6a:	d3 d0                                           	rcl    eax,cl
+     a6c:	c1 d0 03                                        	rcl    eax,0x3
+     a6f:	c1 d0 ff                                        	rcl    eax,0xff
+     a72:	d1 d1                                           	rcl    ecx,1
+     a74:	d3 d1                                           	rcl    ecx,cl
+     a76:	c1 d1 03                                        	rcl    ecx,0x3
+     a79:	c1 d1 ff                                        	rcl    ecx,0xff
+     a7c:	d1 d2                                           	rcl    edx,1
+     a7e:	d3 d2                                           	rcl    edx,cl
+     a80:	c1 d2 03                                        	rcl    edx,0x3
+     a83:	c1 d2 ff                                        	rcl    edx,0xff
+     a86:	d1 d3                                           	rcl    ebx,1
+     a88:	d3 d3                                           	rcl    ebx,cl
+     a8a:	c1 d3 03                                        	rcl    ebx,0x3
+     a8d:	c1 d3 ff                                        	rcl    ebx,0xff
+     a90:	d1 d4                                           	rcl    esp,1
+     a92:	d3 d4                                           	rcl    esp,cl
+     a94:	c1 d4 03                                        	rcl    esp,0x3
+     a97:	c1 d4 ff                                        	rcl    esp,0xff
+     a9a:	d1 d5                                           	rcl    ebp,1
+     a9c:	d3 d5                                           	rcl    ebp,cl
+     a9e:	c1 d5 03                                        	rcl    ebp,0x3
+     aa1:	c1 d5 ff                                        	rcl    ebp,0xff
+     aa4:	d1 d6                                           	rcl    esi,1
+     aa6:	d3 d6                                           	rcl    esi,cl
+     aa8:	c1 d6 03                                        	rcl    esi,0x3
+     aab:	c1 d6 ff                                        	rcl    esi,0xff
+     aae:	d1 d7                                           	rcl    edi,1
+     ab0:	d3 d7                                           	rcl    edi,cl
+     ab2:	c1 d7 03                                        	rcl    edi,0x3
+     ab5:	c1 d7 ff                                        	rcl    edi,0xff
+     ab8:	41 d1 d0                                        	rcl    r8d,1
+     abb:	41 d3 d0                                        	rcl    r8d,cl
+     abe:	41 c1 d0 03                                     	rcl    r8d,0x3
+     ac2:	41 c1 d0 ff                                     	rcl    r8d,0xff
+     ac6:	41 d1 d1                                        	rcl    r9d,1
+     ac9:	41 d3 d1                                        	rcl    r9d,cl
+     acc:	41 c1 d1 03                                     	rcl    r9d,0x3
+     ad0:	41 c1 d1 ff                                     	rcl    r9d,0xff
+     ad4:	41 d1 d2                                        	rcl    r10d,1
+     ad7:	41 d3 d2                                        	rcl    r10d,cl
+     ada:	41 c1 d2 03                                     	rcl    r10d,0x3
+     ade:	41 c1 d2 ff                                     	rcl    r10d,0xff
+     ae2:	41 d1 d3                                        	rcl    r11d,1
+     ae5:	41 d3 d3                                        	rcl    r11d,cl
+     ae8:	41 c1 d3 03                                     	rcl    r11d,0x3
+     aec:	41 c1 d3 ff                                     	rcl    r11d,0xff
+     af0:	41 d1 d4                                        	rcl    r12d,1
+     af3:	41 d3 d4                                        	rcl    r12d,cl
+     af6:	41 c1 d4 03                                     	rcl    r12d,0x3
+     afa:	41 c1 d4 ff                                     	rcl    r12d,0xff
+     afe:	41 d1 d5                                        	rcl    r13d,1
+     b01:	41 d3 d5                                        	rcl    r13d,cl
+     b04:	41 c1 d5 03                                     	rcl    r13d,0x3
+     b08:	41 c1 d5 ff                                     	rcl    r13d,0xff
+     b0c:	41 d1 d6                                        	rcl    r14d,1
+     b0f:	41 d3 d6                                        	rcl    r14d,cl
+     b12:	41 c1 d6 03                                     	rcl    r14d,0x3
+     b16:	41 c1 d6 ff                                     	rcl    r14d,0xff
+     b1a:	41 d1 d7                                        	rcl    r15d,1
+     b1d:	41 d3 d7                                        	rcl    r15d,cl
+     b20:	41 c1 d7 03                                     	rcl    r15d,0x3
+     b24:	41 c1 d7 ff                                     	rcl    r15d,0xff
+     b28:	d1 94 4b 34 12 00 00                            	rcl    DWORD PTR [rbx+rcx*2+0x1234],1
+     b2f:	d3 94 4b 34 12 00 00                            	rcl    DWORD PTR [rbx+rcx*2+0x1234],cl
+     b36:	c1 94 4b 34 12 00 00 03                         	rcl    DWORD PTR [rbx+rcx*2+0x1234],0x3
+     b3e:	c1 94 4b 34 12 00 00 ff                         	rcl    DWORD PTR [rbx+rcx*2+0x1234],0xff
+     b46:	48 d1 d0                                        	rcl    rax,1
+     b49:	48 d3 d0                                        	rcl    rax,cl
+     b4c:	48 c1 d0 03                                     	rcl    rax,0x3
+     b50:	48 c1 d0 ff                                     	rcl    rax,0xff
+     b54:	48 d1 d1                                        	rcl    rcx,1
+     b57:	48 d3 d1                                        	rcl    rcx,cl
+     b5a:	48 c1 d1 03                                     	rcl    rcx,0x3
+     b5e:	48 c1 d1 ff                                     	rcl    rcx,0xff
+     b62:	48 d1 d2                                        	rcl    rdx,1
+     b65:	48 d3 d2                                        	rcl    rdx,cl
+     b68:	48 c1 d2 03                                     	rcl    rdx,0x3
+     b6c:	48 c1 d2 ff                                     	rcl    rdx,0xff
+     b70:	48 d1 d3                                        	rcl    rbx,1
+     b73:	48 d3 d3                                        	rcl    rbx,cl
+     b76:	48 c1 d3 03                                     	rcl    rbx,0x3
+     b7a:	48 c1 d3 ff                                     	rcl    rbx,0xff
+     b7e:	48 d1 d4                                        	rcl    rsp,1
+     b81:	48 d3 d4                                        	rcl    rsp,cl
+     b84:	48 c1 d4 03                                     	rcl    rsp,0x3
+     b88:	48 c1 d4 ff                                     	rcl    rsp,0xff
+     b8c:	48 d1 d5                                        	rcl    rbp,1
+     b8f:	48 d3 d5                                        	rcl    rbp,cl
+     b92:	48 c1 d5 03                                     	rcl    rbp,0x3
+     b96:	48 c1 d5 ff                                     	rcl    rbp,0xff
+     b9a:	48 d1 d6                                        	rcl    rsi,1
+     b9d:	48 d3 d6                                        	rcl    rsi,cl
+     ba0:	48 c1 d6 03                                     	rcl    rsi,0x3
+     ba4:	48 c1 d6 ff                                     	rcl    rsi,0xff
+     ba8:	48 d1 d7                                        	rcl    rdi,1
+     bab:	48 d3 d7                                        	rcl    rdi,cl
+     bae:	48 c1 d7 03                                     	rcl    rdi,0x3
+     bb2:	48 c1 d7 ff                                     	rcl    rdi,0xff
+     bb6:	49 d1 d0                                        	rcl    r8,1
+     bb9:	49 d3 d0                                        	rcl    r8,cl
+     bbc:	49 c1 d0 03                                     	rcl    r8,0x3
+     bc0:	49 c1 d0 ff                                     	rcl    r8,0xff
+     bc4:	49 d1 d1                                        	rcl    r9,1
+     bc7:	49 d3 d1                                        	rcl    r9,cl
+     bca:	49 c1 d1 03                                     	rcl    r9,0x3
+     bce:	49 c1 d1 ff                                     	rcl    r9,0xff
+     bd2:	49 d1 d2                                        	rcl    r10,1
+     bd5:	49 d3 d2                                        	rcl    r10,cl
+     bd8:	49 c1 d2 03                                     	rcl    r10,0x3
+     bdc:	49 c1 d2 ff                                     	rcl    r10,0xff
+     be0:	49 d1 d3                                        	rcl    r11,1
+     be3:	49 d3 d3                                        	rcl    r11,cl
+     be6:	49 c1 d3 03                                     	rcl    r11,0x3
+     bea:	49 c1 d3 ff                                     	rcl    r11,0xff
+     bee:	49 d1 d4                                        	rcl    r12,1
+     bf1:	49 d3 d4                                        	rcl    r12,cl
+     bf4:	49 c1 d4 03                                     	rcl    r12,0x3
+     bf8:	49 c1 d4 ff                                     	rcl    r12,0xff
+     bfc:	49 d1 d5                                        	rcl    r13,1
+     bff:	49 d3 d5                                        	rcl    r13,cl
+     c02:	49 c1 d5 03                                     	rcl    r13,0x3
+     c06:	49 c1 d5 ff                                     	rcl    r13,0xff
+     c0a:	49 d1 d6                                        	rcl    r14,1
+     c0d:	49 d3 d6                                        	rcl    r14,cl
+     c10:	49 c1 d6 03                                     	rcl    r14,0x3
+     c14:	49 c1 d6 ff                                     	rcl    r14,0xff
+     c18:	49 d1 d7                                        	rcl    r15,1
+     c1b:	49 d3 d7                                        	rcl    r15,cl
+     c1e:	49 c1 d7 03                                     	rcl    r15,0x3
+     c22:	49 c1 d7 ff                                     	rcl    r15,0xff
+     c26:	48 d1 94 4b 34 12 00 00                         	rcl    QWORD PTR [rbx+rcx*2+0x1234],1
+     c2e:	48 d3 94 4b 34 12 00 00                         	rcl    QWORD PTR [rbx+rcx*2+0x1234],cl
+     c36:	48 c1 94 4b 34 12 00 00 03                      	rcl    QWORD PTR [rbx+rcx*2+0x1234],0x3
+     c3f:	48 c1 94 4b 34 12 00 00 ff                      	rcl    QWORD PTR [rbx+rcx*2+0x1234],0xff
+     c48:	d0 d8                                           	rcr    al,1
+     c4a:	d2 d8                                           	rcr    al,cl
+     c4c:	c0 d8 03                                        	rcr    al,0x3
+     c4f:	c0 d8 ff                                        	rcr    al,0xff
+     c52:	d0 d9                                           	rcr    cl,1
+     c54:	d2 d9                                           	rcr    cl,cl
+     c56:	c0 d9 03                                        	rcr    cl,0x3
+     c59:	c0 d9 ff                                        	rcr    cl,0xff
+     c5c:	d0 da                                           	rcr    dl,1
+     c5e:	d2 da                                           	rcr    dl,cl
+     c60:	c0 da 03                                        	rcr    dl,0x3
+     c63:	c0 da ff                                        	rcr    dl,0xff
+     c66:	d0 db                                           	rcr    bl,1
+     c68:	d2 db                                           	rcr    bl,cl
+     c6a:	c0 db 03                                        	rcr    bl,0x3
+     c6d:	c0 db ff                                        	rcr    bl,0xff
+     c70:	40 d0 dc                                        	rcr    spl,1
+     c73:	40 d2 dc                                        	rcr    spl,cl
+     c76:	40 c0 dc 03                                     	rcr    spl,0x3
+     c7a:	40 c0 dc ff                                     	rcr    spl,0xff
+     c7e:	40 d0 dd                                        	rcr    bpl,1
+     c81:	40 d2 dd                                        	rcr    bpl,cl
+     c84:	40 c0 dd 03                                     	rcr    bpl,0x3
+     c88:	40 c0 dd ff                                     	rcr    bpl,0xff
+     c8c:	40 d0 de                                        	rcr    sil,1
+     c8f:	40 d2 de                                        	rcr    sil,cl
+     c92:	40 c0 de 03                                     	rcr    sil,0x3
+     c96:	40 c0 de ff                                     	rcr    sil,0xff
+     c9a:	40 d0 df                                        	rcr    dil,1
+     c9d:	40 d2 df                                        	rcr    dil,cl
+     ca0:	40 c0 df 03                                     	rcr    dil,0x3
+     ca4:	40 c0 df ff                                     	rcr    dil,0xff
+     ca8:	41 d0 d8                                        	rcr    r8b,1
+     cab:	41 d2 d8                                        	rcr    r8b,cl
+     cae:	41 c0 d8 03                                     	rcr    r8b,0x3
+     cb2:	41 c0 d8 ff                                     	rcr    r8b,0xff
+     cb6:	41 d0 d9                                        	rcr    r9b,1
+     cb9:	41 d2 d9                                        	rcr    r9b,cl
+     cbc:	41 c0 d9 03                                     	rcr    r9b,0x3
+     cc0:	41 c0 d9 ff                                     	rcr    r9b,0xff
+     cc4:	41 d0 da                                        	rcr    r10b,1
+     cc7:	41 d2 da                                        	rcr    r10b,cl
+     cca:	41 c0 da 03                                     	rcr    r10b,0x3
+     cce:	41 c0 da ff                                     	rcr    r10b,0xff
+     cd2:	41 d0 db                                        	rcr    r11b,1
+     cd5:	41 d2 db                                        	rcr    r11b,cl
+     cd8:	41 c0 db 03                                     	rcr    r11b,0x3
+     cdc:	41 c0 db ff                                     	rcr    r11b,0xff
+     ce0:	41 d0 dc                                        	rcr    r12b,1
+     ce3:	41 d2 dc                                        	rcr    r12b,cl
+     ce6:	41 c0 dc 03                                     	rcr    r12b,0x3
+     cea:	41 c0 dc ff                                     	rcr    r12b,0xff
+     cee:	41 d0 dd                                        	rcr    r13b,1
+     cf1:	41 d2 dd                                        	rcr    r13b,cl
+     cf4:	41 c0 dd 03                                     	rcr    r13b,0x3
+     cf8:	41 c0 dd ff                                     	rcr    r13b,0xff
+     cfc:	41 d0 de                                        	rcr    r14b,1
+     cff:	41 d2 de                                        	rcr    r14b,cl
+     d02:	41 c0 de 03                                     	rcr    r14b,0x3
+     d06:	41 c0 de ff                                     	rcr    r14b,0xff
+     d0a:	41 d0 df                                        	rcr    r15b,1
+     d0d:	41 d2 df                                        	rcr    r15b,cl
+     d10:	41 c0 df 03                                     	rcr    r15b,0x3
+     d14:	41 c0 df ff                                     	rcr    r15b,0xff
+     d18:	d0 9c 4b 34 12 00 00                            	rcr    BYTE PTR [rbx+rcx*2+0x1234],1
+     d1f:	d2 9c 4b 34 12 00 00                            	rcr    BYTE PTR [rbx+rcx*2+0x1234],cl
+     d26:	c0 9c 4b 34 12 00 00 03                         	rcr    BYTE PTR [rbx+rcx*2+0x1234],0x3
+     d2e:	c0 9c 4b 34 12 00 00 ff                         	rcr    BYTE PTR [rbx+rcx*2+0x1234],0xff
+     d36:	d0 dc                                           	rcr    ah,1
+     d38:	d2 dc                                           	rcr    ah,cl
+     d3a:	c0 dc 03                                        	rcr    ah,0x3
+     d3d:	c0 dc ff                                        	rcr    ah,0xff
+     d40:	d0 dd                                           	rcr    ch,1
+     d42:	d2 dd                                           	rcr    ch,cl
+     d44:	c0 dd 03                                        	rcr    ch,0x3
+     d47:	c0 dd ff                                        	rcr    ch,0xff
+     d4a:	d0 de                                           	rcr    dh,1
+     d4c:	d2 de                                           	rcr    dh,cl
+     d4e:	c0 de 03                                        	rcr    dh,0x3
+     d51:	c0 de ff                                        	rcr    dh,0xff
+     d54:	d0 df                                           	rcr    bh,1
+     d56:	d2 df                                           	rcr    bh,cl
+     d58:	c0 df 03                                        	rcr    bh,0x3
+     d5b:	c0 df ff                                        	rcr    bh,0xff
+     d5e:	66 d1 d8                                        	rcr    ax,1
+     d61:	66 d3 d8                                        	rcr    ax,cl
+     d64:	66 c1 d8 03                                     	rcr    ax,0x3
+     d68:	66 c1 d8 ff                                     	rcr    ax,0xff
+     d6c:	66 d1 d9                                        	rcr    cx,1
+     d6f:	66 d3 d9                                        	rcr    cx,cl
+     d72:	66 c1 d9 03                                     	rcr    cx,0x3
+     d76:	66 c1 d9 ff                                     	rcr    cx,0xff
+     d7a:	66 d1 da                                        	rcr    dx,1
+     d7d:	66 d3 da                                        	rcr    dx,cl
+     d80:	66 c1 da 03                                     	rcr    dx,0x3
+     d84:	66 c1 da ff                                     	rcr    dx,0xff
+     d88:	66 d1 db                                        	rcr    bx,1
+     d8b:	66 d3 db                                        	rcr    bx,cl
+     d8e:	66 c1 db 03                                     	rcr    bx,0x3
+     d92:	66 c1 db ff                                     	rcr    bx,0xff
+     d96:	66 d1 dc                                        	rcr    sp,1
+     d99:	66 d3 dc                                        	rcr    sp,cl
+     d9c:	66 c1 dc 03                                     	rcr    sp,0x3
+     da0:	66 c1 dc ff                                     	rcr    sp,0xff
+     da4:	66 d1 dd                                        	rcr    bp,1
+     da7:	66 d3 dd                                        	rcr    bp,cl
+     daa:	66 c1 dd 03                                     	rcr    bp,0x3
+     dae:	66 c1 dd ff                                     	rcr    bp,0xff
+     db2:	66 d1 de                                        	rcr    si,1
+     db5:	66 d3 de                                        	rcr    si,cl
+     db8:	66 c1 de 03                                     	rcr    si,0x3
+     dbc:	66 c1 de ff                                     	rcr    si,0xff
+     dc0:	66 d1 df                                        	rcr    di,1
+     dc3:	66 d3 df                                        	rcr    di,cl
+     dc6:	66 c1 df 03                                     	rcr    di,0x3
+     dca:	66 c1 df ff                                     	rcr    di,0xff
+     dce:	66 41 d1 d8                                     	rcr    r8w,1
+     dd2:	66 41 d3 d8                                     	rcr    r8w,cl
+     dd6:	66 41 c1 d8 03                                  	rcr    r8w,0x3
+     ddb:	66 41 c1 d8 ff                                  	rcr    r8w,0xff
+     de0:	66 41 d1 d9                                     	rcr    r9w,1
+     de4:	66 41 d3 d9                                     	rcr    r9w,cl
+     de8:	66 41 c1 d9 03                                  	rcr    r9w,0x3
+     ded:	66 41 c1 d9 ff                                  	rcr    r9w,0xff
+     df2:	66 41 d1 da                                     	rcr    r10w,1
+     df6:	66 41 d3 da                                     	rcr    r10w,cl
+     dfa:	66 41 c1 da 03                                  	rcr    r10w,0x3
+     dff:	66 41 c1 da ff                                  	rcr    r10w,0xff
+     e04:	66 41 d1 db                                     	rcr    r11w,1
+     e08:	66 41 d3 db                                     	rcr    r11w,cl
+     e0c:	66 41 c1 db 03                                  	rcr    r11w,0x3
+     e11:	66 41 c1 db ff                                  	rcr    r11w,0xff
+     e16:	66 41 d1 dc                                     	rcr    r12w,1
+     e1a:	66 41 d3 dc                                     	rcr    r12w,cl
+     e1e:	66 41 c1 dc 03                                  	rcr    r12w,0x3
+     e23:	66 41 c1 dc ff                                  	rcr    r12w,0xff
+     e28:	66 41 d1 dd                                     	rcr    r13w,1
+     e2c:	66 41 d3 dd                                     	rcr    r13w,cl
+     e30:	66 41 c1 dd 03                                  	rcr    r13w,0x3
+     e35:	66 41 c1 dd ff                                  	rcr    r13w,0xff
+     e3a:	66 41 d1 de                                     	rcr    r14w,1
+     e3e:	66 41 d3 de                                     	rcr    r14w,cl
+     e42:	66 41 c1 de 03                                  	rcr    r14w,0x3
+     e47:	66 41 c1 de ff                                  	rcr    r14w,0xff
+     e4c:	66 41 d1 df                                     	rcr    r15w,1
+     e50:	66 41 d3 df                                     	rcr    r15w,cl
+     e54:	66 41 c1 df 03                                  	rcr    r15w,0x3
+     e59:	66 41 c1 df ff                                  	rcr    r15w,0xff
+     e5e:	66 d1 9c 4b 34 12 00 00                         	rcr    WORD PTR [rbx+rcx*2+0x1234],1
+     e66:	66 d3 9c 4b 34 12 00 00                         	rcr    WORD PTR [rbx+rcx*2+0x1234],cl
+     e6e:	66 c1 9c 4b 34 12 00 00 03                      	rcr    WORD PTR [rbx+rcx*2+0x1234],0x3
+     e77:	66 c1 9c 4b 34 12 00 00 ff                      	rcr    WORD PTR [rbx+rcx*2+0x1234],0xff
+     e80:	d1 d8                                           	rcr    eax,1
+     e82:	d3 d8                                           	rcr    eax,cl
+     e84:	c1 d8 03                                        	rcr    eax,0x3
+     e87:	c1 d8 ff                                        	rcr    eax,0xff
+     e8a:	d1 d9                                           	rcr    ecx,1
+     e8c:	d3 d9                                           	rcr    ecx,cl
+     e8e:	c1 d9 03                                        	rcr    ecx,0x3
+     e91:	c1 d9 ff                                        	rcr    ecx,0xff
+     e94:	d1 da                                           	rcr    edx,1
+     e96:	d3 da                                           	rcr    edx,cl
+     e98:	c1 da 03                                        	rcr    edx,0x3
+     e9b:	c1 da ff                                        	rcr    edx,0xff
+     e9e:	d1 db                                           	rcr    ebx,1
+     ea0:	d3 db                                           	rcr    ebx,cl
+     ea2:	c1 db 03                                        	rcr    ebx,0x3
+     ea5:	c1 db ff                                        	rcr    ebx,0xff
+     ea8:	d1 dc                                           	rcr    esp,1
+     eaa:	d3 dc                                           	rcr    esp,cl
+     eac:	c1 dc 03                                        	rcr    esp,0x3
+     eaf:	c1 dc ff                                        	rcr    esp,0xff
+     eb2:	d1 dd                                           	rcr    ebp,1
+     eb4:	d3 dd                                           	rcr    ebp,cl
+     eb6:	c1 dd 03                                        	rcr    ebp,0x3
+     eb9:	c1 dd ff                                        	rcr    ebp,0xff
+     ebc:	d1 de                                           	rcr    esi,1
+     ebe:	d3 de                                           	rcr    esi,cl
+     ec0:	c1 de 03                                        	rcr    esi,0x3
+     ec3:	c1 de ff                                        	rcr    esi,0xff
+     ec6:	d1 df                                           	rcr    edi,1
+     ec8:	d3 df                                           	rcr    edi,cl
+     eca:	c1 df 03                                        	rcr    edi,0x3
+     ecd:	c1 df ff                                        	rcr    edi,0xff
+     ed0:	41 d1 d8                                        	rcr    r8d,1
+     ed3:	41 d3 d8                                        	rcr    r8d,cl
+     ed6:	41 c1 d8 03                                     	rcr    r8d,0x3
+     eda:	41 c1 d8 ff                                     	rcr    r8d,0xff
+     ede:	41 d1 d9                                        	rcr    r9d,1
+     ee1:	41 d3 d9                                        	rcr    r9d,cl
+     ee4:	41 c1 d9 03                                     	rcr    r9d,0x3
+     ee8:	41 c1 d9 ff                                     	rcr    r9d,0xff
+     eec:	41 d1 da                                        	rcr    r10d,1
+     eef:	41 d3 da                                        	rcr    r10d,cl
+     ef2:	41 c1 da 03                                     	rcr    r10d,0x3
+     ef6:	41 c1 da ff                                     	rcr    r10d,0xff
+     efa:	41 d1 db                                        	rcr    r11d,1
+     efd:	41 d3 db                                        	rcr    r11d,cl
+     f00:	41 c1 db 03                                     	rcr    r11d,0x3
+     f04:	41 c1 db ff                                     	rcr    r11d,0xff
+     f08:	41 d1 dc                                        	rcr    r12d,1
+     f0b:	41 d3 dc                                        	rcr    r12d,cl
+     f0e:	41 c1 dc 03                                     	rcr    r12d,0x3
+     f12:	41 c1 dc ff                                     	rcr    r12d,0xff
+     f16:	41 d1 dd                                        	rcr    r13d,1
+     f19:	41 d3 dd                                        	rcr    r13d,cl
+     f1c:	41 c1 dd 03                                     	rcr    r13d,0x3
+     f20:	41 c1 dd ff                                     	rcr    r13d,0xff
+     f24:	41 d1 de                                        	rcr    r14d,1
+     f27:	41 d3 de                                        	rcr    r14d,cl
+     f2a:	41 c1 de 03                                     	rcr    r14d,0x3
+     f2e:	41 c1 de ff                                     	rcr    r14d,0xff
+     f32:	41 d1 df                                        	rcr    r15d,1
+     f35:	41 d3 df                                        	rcr    r15d,cl
+     f38:	41 c1 df 03                                     	rcr    r15d,0x3
+     f3c:	41 c1 df ff                                     	rcr    r15d,0xff
+     f40:	d1 9c 4b 34 12 00 00                            	rcr    DWORD PTR [rbx+rcx*2+0x1234],1
+     f47:	d3 9c 4b 34 12 00 00                            	rcr    DWORD PTR [rbx+rcx*2+0x1234],cl
+     f4e:	c1 9c 4b 34 12 00 00 03                         	rcr    DWORD PTR [rbx+rcx*2+0x1234],0x3
+     f56:	c1 9c 4b 34 12 00 00 ff                         	rcr    DWORD PTR [rbx+rcx*2+0x1234],0xff
+     f5e:	48 d1 d8                                        	rcr    rax,1
+     f61:	48 d3 d8                                        	rcr    rax,cl
+     f64:	48 c1 d8 03                                     	rcr    rax,0x3
+     f68:	48 c1 d8 ff                                     	rcr    rax,0xff
+     f6c:	48 d1 d9                                        	rcr    rcx,1
+     f6f:	48 d3 d9                                        	rcr    rcx,cl
+     f72:	48 c1 d9 03                                     	rcr    rcx,0x3
+     f76:	48 c1 d9 ff                                     	rcr    rcx,0xff
+     f7a:	48 d1 da                                        	rcr    rdx,1
+     f7d:	48 d3 da                                        	rcr    rdx,cl
+     f80:	48 c1 da 03                                     	rcr    rdx,0x3
+     f84:	48 c1 da ff                                     	rcr    rdx,0xff
+     f88:	48 d1 db                                        	rcr    rbx,1
+     f8b:	48 d3 db                                        	rcr    rbx,cl
+     f8e:	48 c1 db 03                                     	rcr    rbx,0x3
+     f92:	48 c1 db ff                                     	rcr    rbx,0xff
+     f96:	48 d1 dc                                        	rcr    rsp,1
+     f99:	48 d3 dc                                        	rcr    rsp,cl
+     f9c:	48 c1 dc 03                                     	rcr    rsp,0x3
+     fa0:	48 c1 dc ff                                     	rcr    rsp,0xff
+     fa4:	48 d1 dd                                        	rcr    rbp,1
+     fa7:	48 d3 dd                                        	rcr    rbp,cl
+     faa:	48 c1 dd 03                                     	rcr    rbp,0x3
+     fae:	48 c1 dd ff                                     	rcr    rbp,0xff
+     fb2:	48 d1 de                                        	rcr    rsi,1
+     fb5:	48 d3 de                                        	rcr    rsi,cl
+     fb8:	48 c1 de 03                                     	rcr    rsi,0x3
+     fbc:	48 c1 de ff                                     	rcr    rsi,0xff
+     fc0:	48 d1 df                                        	rcr    rdi,1
+     fc3:	48 d3 df                                        	rcr    rdi,cl
+     fc6:	48 c1 df 03                                     	rcr    rdi,0x3
+     fca:	48 c1 df ff                                     	rcr    rdi,0xff
+     fce:	49 d1 d8                                        	rcr    r8,1
+     fd1:	49 d3 d8                                        	rcr    r8,cl
+     fd4:	49 c1 d8 03                                     	rcr    r8,0x3
+     fd8:	49 c1 d8 ff                                     	rcr    r8,0xff
+     fdc:	49 d1 d9                                        	rcr    r9,1
+     fdf:	49 d3 d9                                        	rcr    r9,cl
+     fe2:	49 c1 d9 03                                     	rcr    r9,0x3
+     fe6:	49 c1 d9 ff                                     	rcr    r9,0xff
+     fea:	49 d1 da                                        	rcr    r10,1
+     fed:	49 d3 da                                        	rcr    r10,cl
+     ff0:	49 c1 da 03                                     	rcr    r10,0x3
+     ff4:	49 c1 da ff                                     	rcr    r10,0xff
+     ff8:	49 d1 db                                        	rcr    r11,1
+     ffb:	49 d3 db                                        	rcr    r11,cl
+     ffe:	49 c1 db 03                                     	rcr    r11,0x3
+    1002:	49 c1 db ff                                     	rcr    r11,0xff
+    1006:	49 d1 dc                                        	rcr    r12,1
+    1009:	49 d3 dc                                        	rcr    r12,cl
+    100c:	49 c1 dc 03                                     	rcr    r12,0x3
+    1010:	49 c1 dc ff                                     	rcr    r12,0xff
+    1014:	49 d1 dd                                        	rcr    r13,1
+    1017:	49 d3 dd                                        	rcr    r13,cl
+    101a:	49 c1 dd 03                                     	rcr    r13,0x3
+    101e:	49 c1 dd ff                                     	rcr    r13,0xff
+    1022:	49 d1 de                                        	rcr    r14,1
+    1025:	49 d3 de                                        	rcr    r14,cl
+    1028:	49 c1 de 03                                     	rcr    r14,0x3
+    102c:	49 c1 de ff                                     	rcr    r14,0xff
+    1030:	49 d1 df                                        	rcr    r15,1
+    1033:	49 d3 df                                        	rcr    r15,cl
+    1036:	49 c1 df 03                                     	rcr    r15,0x3
+    103a:	49 c1 df ff                                     	rcr    r15,0xff
+    103e:	48 d1 9c 4b 34 12 00 00                         	rcr    QWORD PTR [rbx+rcx*2+0x1234],1
+    1046:	48 d3 9c 4b 34 12 00 00                         	rcr    QWORD PTR [rbx+rcx*2+0x1234],cl
+    104e:	48 c1 9c 4b 34 12 00 00 03                      	rcr    QWORD PTR [rbx+rcx*2+0x1234],0x3
+    1057:	48 c1 9c 4b 34 12 00 00 ff                      	rcr    QWORD PTR [rbx+rcx*2+0x1234],0xff
+    1060:	d0 e0                                           	shl    al,1
+    1062:	d2 e0                                           	shl    al,cl
+    1064:	c0 e0 03                                        	shl    al,0x3
+    1067:	c0 e0 ff                                        	shl    al,0xff
+    106a:	d0 e1                                           	shl    cl,1
+    106c:	d2 e1                                           	shl    cl,cl
+    106e:	c0 e1 03                                        	shl    cl,0x3
+    1071:	c0 e1 ff                                        	shl    cl,0xff
+    1074:	d0 e2                                           	shl    dl,1
+    1076:	d2 e2                                           	shl    dl,cl
+    1078:	c0 e2 03                                        	shl    dl,0x3
+    107b:	c0 e2 ff                                        	shl    dl,0xff
+    107e:	d0 e3                                           	shl    bl,1
+    1080:	d2 e3                                           	shl    bl,cl
+    1082:	c0 e3 03                                        	shl    bl,0x3
+    1085:	c0 e3 ff                                        	shl    bl,0xff
+    1088:	40 d0 e4                                        	shl    spl,1
+    108b:	40 d2 e4                                        	shl    spl,cl
+    108e:	40 c0 e4 03                                     	shl    spl,0x3
+    1092:	40 c0 e4 ff                                     	shl    spl,0xff
+    1096:	40 d0 e5                                        	shl    bpl,1
+    1099:	40 d2 e5                                        	shl    bpl,cl
+    109c:	40 c0 e5 03                                     	shl    bpl,0x3
+    10a0:	40 c0 e5 ff                                     	shl    bpl,0xff
+    10a4:	40 d0 e6                                        	shl    sil,1
+    10a7:	40 d2 e6                                        	shl    sil,cl
+    10aa:	40 c0 e6 03                                     	shl    sil,0x3
+    10ae:	40 c0 e6 ff                                     	shl    sil,0xff
+    10b2:	40 d0 e7                                        	shl    dil,1
+    10b5:	40 d2 e7                                        	shl    dil,cl
+    10b8:	40 c0 e7 03                                     	shl    dil,0x3
+    10bc:	40 c0 e7 ff                                     	shl    dil,0xff
+    10c0:	41 d0 e0                                        	shl    r8b,1
+    10c3:	41 d2 e0                                        	shl    r8b,cl
+    10c6:	41 c0 e0 03                                     	shl    r8b,0x3
+    10ca:	41 c0 e0 ff                                     	shl    r8b,0xff
+    10ce:	41 d0 e1                                        	shl    r9b,1
+    10d1:	41 d2 e1                                        	shl    r9b,cl
+    10d4:	41 c0 e1 03                                     	shl    r9b,0x3
+    10d8:	41 c0 e1 ff                                     	shl    r9b,0xff
+    10dc:	41 d0 e2                                        	shl    r10b,1
+    10df:	41 d2 e2                                        	shl    r10b,cl
+    10e2:	41 c0 e2 03                                     	shl    r10b,0x3
+    10e6:	41 c0 e2 ff                                     	shl    r10b,0xff
+    10ea:	41 d0 e3                                        	shl    r11b,1
+    10ed:	41 d2 e3                                        	shl    r11b,cl
+    10f0:	41 c0 e3 03                                     	shl    r11b,0x3
+    10f4:	41 c0 e3 ff                                     	shl    r11b,0xff
+    10f8:	41 d0 e4                                        	shl    r12b,1
+    10fb:	41 d2 e4                                        	shl    r12b,cl
+    10fe:	41 c0 e4 03                                     	shl    r12b,0x3
+    1102:	41 c0 e4 ff                                     	shl    r12b,0xff
+    1106:	41 d0 e5                                        	shl    r13b,1
+    1109:	41 d2 e5                                        	shl    r13b,cl
+    110c:	41 c0 e5 03                                     	shl    r13b,0x3
+    1110:	41 c0 e5 ff                                     	shl    r13b,0xff
+    1114:	41 d0 e6                                        	shl    r14b,1
+    1117:	41 d2 e6                                        	shl    r14b,cl
+    111a:	41 c0 e6 03                                     	shl    r14b,0x3
+    111e:	41 c0 e6 ff                                     	shl    r14b,0xff
+    1122:	41 d0 e7                                        	shl    r15b,1
+    1125:	41 d2 e7                                        	shl    r15b,cl
+    1128:	41 c0 e7 03                                     	shl    r15b,0x3
+    112c:	41 c0 e7 ff                                     	shl    r15b,0xff
+    1130:	d0 a4 4b 34 12 00 00                            	shl    BYTE PTR [rbx+rcx*2+0x1234],1
+    1137:	d2 a4 4b 34 12 00 00                            	shl    BYTE PTR [rbx+rcx*2+0x1234],cl
+    113e:	c0 a4 4b 34 12 00 00 03                         	shl    BYTE PTR [rbx+rcx*2+0x1234],0x3
+    1146:	c0 a4 4b 34 12 00 00 ff                         	shl    BYTE PTR [rbx+rcx*2+0x1234],0xff
+    114e:	d0 e4                                           	shl    ah,1
+    1150:	d2 e4                                           	shl    ah,cl
+    1152:	c0 e4 03                                        	shl    ah,0x3
+    1155:	c0 e4 ff                                        	shl    ah,0xff
+    1158:	d0 e5                                           	shl    ch,1
+    115a:	d2 e5                                           	shl    ch,cl
+    115c:	c0 e5 03                                        	shl    ch,0x3
+    115f:	c0 e5 ff                                        	shl    ch,0xff
+    1162:	d0 e6                                           	shl    dh,1
+    1164:	d2 e6                                           	shl    dh,cl
+    1166:	c0 e6 03                                        	shl    dh,0x3
+    1169:	c0 e6 ff                                        	shl    dh,0xff
+    116c:	d0 e7                                           	shl    bh,1
+    116e:	d2 e7                                           	shl    bh,cl
+    1170:	c0 e7 03                                        	shl    bh,0x3
+    1173:	c0 e7 ff                                        	shl    bh,0xff
+    1176:	66 d1 e0                                        	shl    ax,1
+    1179:	66 d3 e0                                        	shl    ax,cl
+    117c:	66 c1 e0 03                                     	shl    ax,0x3
+    1180:	66 c1 e0 ff                                     	shl    ax,0xff
+    1184:	66 d1 e1                                        	shl    cx,1
+    1187:	66 d3 e1                                        	shl    cx,cl
+    118a:	66 c1 e1 03                                     	shl    cx,0x3
+    118e:	66 c1 e1 ff                                     	shl    cx,0xff
+    1192:	66 d1 e2                                        	shl    dx,1
+    1195:	66 d3 e2                                        	shl    dx,cl
+    1198:	66 c1 e2 03                                     	shl    dx,0x3
+    119c:	66 c1 e2 ff                                     	shl    dx,0xff
+    11a0:	66 d1 e3                                        	shl    bx,1
+    11a3:	66 d3 e3                                        	shl    bx,cl
+    11a6:	66 c1 e3 03                                     	shl    bx,0x3
+    11aa:	66 c1 e3 ff                                     	shl    bx,0xff
+    11ae:	66 d1 e4                                        	shl    sp,1
+    11b1:	66 d3 e4                                        	shl    sp,cl
+    11b4:	66 c1 e4 03                                     	shl    sp,0x3
+    11b8:	66 c1 e4 ff                                     	shl    sp,0xff
+    11bc:	66 d1 e5                                        	shl    bp,1
+    11bf:	66 d3 e5                                        	shl    bp,cl
+    11c2:	66 c1 e5 03                                     	shl    bp,0x3
+    11c6:	66 c1 e5 ff                                     	shl    bp,0xff
+    11ca:	66 d1 e6                                        	shl    si,1
+    11cd:	66 d3 e6                                        	shl    si,cl
+    11d0:	66 c1 e6 03                                     	shl    si,0x3
+    11d4:	66 c1 e6 ff                                     	shl    si,0xff
+    11d8:	66 d1 e7                                        	shl    di,1
+    11db:	66 d3 e7                                        	shl    di,cl
+    11de:	66 c1 e7 03                                     	shl    di,0x3
+    11e2:	66 c1 e7 ff                                     	shl    di,0xff
+    11e6:	66 41 d1 e0                                     	shl    r8w,1
+    11ea:	66 41 d3 e0                                     	shl    r8w,cl
+    11ee:	66 41 c1 e0 03                                  	shl    r8w,0x3
+    11f3:	66 41 c1 e0 ff                                  	shl    r8w,0xff
+    11f8:	66 41 d1 e1                                     	shl    r9w,1
+    11fc:	66 41 d3 e1                                     	shl    r9w,cl
+    1200:	66 41 c1 e1 03                                  	shl    r9w,0x3
+    1205:	66 41 c1 e1 ff                                  	shl    r9w,0xff
+    120a:	66 41 d1 e2                                     	shl    r10w,1
+    120e:	66 41 d3 e2                                     	shl    r10w,cl
+    1212:	66 41 c1 e2 03                                  	shl    r10w,0x3
+    1217:	66 41 c1 e2 ff                                  	shl    r10w,0xff
+    121c:	66 41 d1 e3                                     	shl    r11w,1
+    1220:	66 41 d3 e3                                     	shl    r11w,cl
+    1224:	66 41 c1 e3 03                                  	shl    r11w,0x3
+    1229:	66 41 c1 e3 ff                                  	shl    r11w,0xff
+    122e:	66 41 d1 e4                                     	shl    r12w,1
+    1232:	66 41 d3 e4                                     	shl    r12w,cl
+    1236:	66 41 c1 e4 03                                  	shl    r12w,0x3
+    123b:	66 41 c1 e4 ff                                  	shl    r12w,0xff
+    1240:	66 41 d1 e5                                     	shl    r13w,1
+    1244:	66 41 d3 e5                                     	shl    r13w,cl
+    1248:	66 41 c1 e5 03                                  	shl    r13w,0x3
+    124d:	66 41 c1 e5 ff                                  	shl    r13w,0xff
+    1252:	66 41 d1 e6                                     	shl    r14w,1
+    1256:	66 41 d3 e6                                     	shl    r14w,cl
+    125a:	66 41 c1 e6 03                                  	shl    r14w,0x3
+    125f:	66 41 c1 e6 ff                                  	shl    r14w,0xff
+    1264:	66 41 d1 e7                                     	shl    r15w,1
+    1268:	66 41 d3 e7                                     	shl    r15w,cl
+    126c:	66 41 c1 e7 03                                  	shl    r15w,0x3
+    1271:	66 41 c1 e7 ff                                  	shl    r15w,0xff
+    1276:	66 d1 a4 4b 34 12 00 00                         	shl    WORD PTR [rbx+rcx*2+0x1234],1
+    127e:	66 d3 a4 4b 34 12 00 00                         	shl    WORD PTR [rbx+rcx*2+0x1234],cl
+    1286:	66 c1 a4 4b 34 12 00 00 03                      	shl    WORD PTR [rbx+rcx*2+0x1234],0x3
+    128f:	66 c1 a4 4b 34 12 00 00 ff                      	shl    WORD PTR [rbx+rcx*2+0x1234],0xff
+    1298:	d1 e0                                           	shl    eax,1
+    129a:	d3 e0                                           	shl    eax,cl
+    129c:	c1 e0 03                                        	shl    eax,0x3
+    129f:	c1 e0 ff                                        	shl    eax,0xff
+    12a2:	d1 e1                                           	shl    ecx,1
+    12a4:	d3 e1                                           	shl    ecx,cl
+    12a6:	c1 e1 03                                        	shl    ecx,0x3
+    12a9:	c1 e1 ff                                        	shl    ecx,0xff
+    12ac:	d1 e2                                           	shl    edx,1
+    12ae:	d3 e2                                           	shl    edx,cl
+    12b0:	c1 e2 03                                        	shl    edx,0x3
+    12b3:	c1 e2 ff                                        	shl    edx,0xff
+    12b6:	d1 e3                                           	shl    ebx,1
+    12b8:	d3 e3                                           	shl    ebx,cl
+    12ba:	c1 e3 03                                        	shl    ebx,0x3
+    12bd:	c1 e3 ff                                        	shl    ebx,0xff
+    12c0:	d1 e4                                           	shl    esp,1
+    12c2:	d3 e4                                           	shl    esp,cl
+    12c4:	c1 e4 03                                        	shl    esp,0x3
+    12c7:	c1 e4 ff                                        	shl    esp,0xff
+    12ca:	d1 e5                                           	shl    ebp,1
+    12cc:	d3 e5                                           	shl    ebp,cl
+    12ce:	c1 e5 03                                        	shl    ebp,0x3
+    12d1:	c1 e5 ff                                        	shl    ebp,0xff
+    12d4:	d1 e6                                           	shl    esi,1
+    12d6:	d3 e6                                           	shl    esi,cl
+    12d8:	c1 e6 03                                        	shl    esi,0x3
+    12db:	c1 e6 ff                                        	shl    esi,0xff
+    12de:	d1 e7                                           	shl    edi,1
+    12e0:	d3 e7                                           	shl    edi,cl
+    12e2:	c1 e7 03                                        	shl    edi,0x3
+    12e5:	c1 e7 ff                                        	shl    edi,0xff
+    12e8:	41 d1 e0                                        	shl    r8d,1
+    12eb:	41 d3 e0                                        	shl    r8d,cl
+    12ee:	41 c1 e0 03                                     	shl    r8d,0x3
+    12f2:	41 c1 e0 ff                                     	shl    r8d,0xff
+    12f6:	41 d1 e1                                        	shl    r9d,1
+    12f9:	41 d3 e1                                        	shl    r9d,cl
+    12fc:	41 c1 e1 03                                     	shl    r9d,0x3
+    1300:	41 c1 e1 ff                                     	shl    r9d,0xff
+    1304:	41 d1 e2                                        	shl    r10d,1
+    1307:	41 d3 e2                                        	shl    r10d,cl
+    130a:	41 c1 e2 03                                     	shl    r10d,0x3
+    130e:	41 c1 e2 ff                                     	shl    r10d,0xff
+    1312:	41 d1 e3                                        	shl    r11d,1
+    1315:	41 d3 e3                                        	shl    r11d,cl
+    1318:	41 c1 e3 03                                     	shl    r11d,0x3
+    131c:	41 c1 e3 ff                                     	shl    r11d,0xff
+    1320:	41 d1 e4                                        	shl    r12d,1
+    1323:	41 d3 e4                                        	shl    r12d,cl
+    1326:	41 c1 e4 03                                     	shl    r12d,0x3
+    132a:	41 c1 e4 ff                                     	shl    r12d,0xff
+    132e:	41 d1 e5                                        	shl    r13d,1
+    1331:	41 d3 e5                                        	shl    r13d,cl
+    1334:	41 c1 e5 03                                     	shl    r13d,0x3
+    1338:	41 c1 e5 ff                                     	shl    r13d,0xff
+    133c:	41 d1 e6                                        	shl    r14d,1
+    133f:	41 d3 e6                                        	shl    r14d,cl
+    1342:	41 c1 e6 03                                     	shl    r14d,0x3
+    1346:	41 c1 e6 ff                                     	shl    r14d,0xff
+    134a:	41 d1 e7                                        	shl    r15d,1
+    134d:	41 d3 e7                                        	shl    r15d,cl
+    1350:	41 c1 e7 03                                     	shl    r15d,0x3
+    1354:	41 c1 e7 ff                                     	shl    r15d,0xff
+    1358:	d1 a4 4b 34 12 00 00                            	shl    DWORD PTR [rbx+rcx*2+0x1234],1
+    135f:	d3 a4 4b 34 12 00 00                            	shl    DWORD PTR [rbx+rcx*2+0x1234],cl
+    1366:	c1 a4 4b 34 12 00 00 03                         	shl    DWORD PTR [rbx+rcx*2+0x1234],0x3
+    136e:	c1 a4 4b 34 12 00 00 ff                         	shl    DWORD PTR [rbx+rcx*2+0x1234],0xff
+    1376:	48 d1 e0                                        	shl    rax,1
+    1379:	48 d3 e0                                        	shl    rax,cl
+    137c:	48 c1 e0 03                                     	shl    rax,0x3
+    1380:	48 c1 e0 ff                                     	shl    rax,0xff
+    1384:	48 d1 e1                                        	shl    rcx,1
+    1387:	48 d3 e1                                        	shl    rcx,cl
+    138a:	48 c1 e1 03                                     	shl    rcx,0x3
+    138e:	48 c1 e1 ff                                     	shl    rcx,0xff
+    1392:	48 d1 e2                                        	shl    rdx,1
+    1395:	48 d3 e2                                        	shl    rdx,cl
+    1398:	48 c1 e2 03                                     	shl    rdx,0x3
+    139c:	48 c1 e2 ff                                     	shl    rdx,0xff
+    13a0:	48 d1 e3                                        	shl    rbx,1
+    13a3:	48 d3 e3                                        	shl    rbx,cl
+    13a6:	48 c1 e3 03                                     	shl    rbx,0x3
+    13aa:	48 c1 e3 ff                                     	shl    rbx,0xff
+    13ae:	48 d1 e4                                        	shl    rsp,1
+    13b1:	48 d3 e4                                        	shl    rsp,cl
+    13b4:	48 c1 e4 03                                     	shl    rsp,0x3
+    13b8:	48 c1 e4 ff                                     	shl    rsp,0xff
+    13bc:	48 d1 e5                                        	shl    rbp,1
+    13bf:	48 d3 e5                                        	shl    rbp,cl
+    13c2:	48 c1 e5 03                                     	shl    rbp,0x3
+    13c6:	48 c1 e5 ff                                     	shl    rbp,0xff
+    13ca:	48 d1 e6                                        	shl    rsi,1
+    13cd:	48 d3 e6                                        	shl    rsi,cl
+    13d0:	48 c1 e6 03                                     	shl    rsi,0x3
+    13d4:	48 c1 e6 ff                                     	shl    rsi,0xff
+    13d8:	48 d1 e7                                        	shl    rdi,1
+    13db:	48 d3 e7                                        	shl    rdi,cl
+    13de:	48 c1 e7 03                                     	shl    rdi,0x3
+    13e2:	48 c1 e7 ff                                     	shl    rdi,0xff
+    13e6:	49 d1 e0                                        	shl    r8,1
+    13e9:	49 d3 e0                                        	shl    r8,cl
+    13ec:	49 c1 e0 03                                     	shl    r8,0x3
+    13f0:	49 c1 e0 ff                                     	shl    r8,0xff
+    13f4:	49 d1 e1                                        	shl    r9,1
+    13f7:	49 d3 e1                                        	shl    r9,cl
+    13fa:	49 c1 e1 03                                     	shl    r9,0x3
+    13fe:	49 c1 e1 ff                                     	shl    r9,0xff
+    1402:	49 d1 e2                                        	shl    r10,1
+    1405:	49 d3 e2                                        	shl    r10,cl
+    1408:	49 c1 e2 03                                     	shl    r10,0x3
+    140c:	49 c1 e2 ff                                     	shl    r10,0xff
+    1410:	49 d1 e3                                        	shl    r11,1
+    1413:	49 d3 e3                                        	shl    r11,cl
+    1416:	49 c1 e3 03                                     	shl    r11,0x3
+    141a:	49 c1 e3 ff                                     	shl    r11,0xff
+    141e:	49 d1 e4                                        	shl    r12,1
+    1421:	49 d3 e4                                        	shl    r12,cl
+    1424:	49 c1 e4 03                                     	shl    r12,0x3
+    1428:	49 c1 e4 ff                                     	shl    r12,0xff
+    142c:	49 d1 e5                                        	shl    r13,1
+    142f:	49 d3 e5                                        	shl    r13,cl
+    1432:	49 c1 e5 03                                     	shl    r13,0x3
+    1436:	49 c1 e5 ff                                     	shl    r13,0xff
+    143a:	49 d1 e6                                        	shl    r14,1
+    143d:	49 d3 e6                                        	shl    r14,cl
+    1440:	49 c1 e6 03                                     	shl    r14,0x3
+    1444:	49 c1 e6 ff                                     	shl    r14,0xff
+    1448:	49 d1 e7                                        	shl    r15,1
+    144b:	49 d3 e7                                        	shl    r15,cl
+    144e:	49 c1 e7 03                                     	shl    r15,0x3
+    1452:	49 c1 e7 ff                                     	shl    r15,0xff
+    1456:	48 d1 a4 4b 34 12 00 00                         	shl    QWORD PTR [rbx+rcx*2+0x1234],1
+    145e:	48 d3 a4 4b 34 12 00 00                         	shl    QWORD PTR [rbx+rcx*2+0x1234],cl
+    1466:	48 c1 a4 4b 34 12 00 00 03                      	shl    QWORD PTR [rbx+rcx*2+0x1234],0x3
+    146f:	48 c1 a4 4b 34 12 00 00 ff                      	shl    QWORD PTR [rbx+rcx*2+0x1234],0xff
+    1478:	d0 e8                                           	shr    al,1
+    147a:	d2 e8                                           	shr    al,cl
+    147c:	c0 e8 03                                        	shr    al,0x3
+    147f:	c0 e8 ff                                        	shr    al,0xff
+    1482:	d0 e9                                           	shr    cl,1
+    1484:	d2 e9                                           	shr    cl,cl
+    1486:	c0 e9 03                                        	shr    cl,0x3
+    1489:	c0 e9 ff                                        	shr    cl,0xff
+    148c:	d0 ea                                           	shr    dl,1
+    148e:	d2 ea                                           	shr    dl,cl
+    1490:	c0 ea 03                                        	shr    dl,0x3
+    1493:	c0 ea ff                                        	shr    dl,0xff
+    1496:	d0 eb                                           	shr    bl,1
+    1498:	d2 eb                                           	shr    bl,cl
+    149a:	c0 eb 03                                        	shr    bl,0x3
+    149d:	c0 eb ff                                        	shr    bl,0xff
+    14a0:	40 d0 ec                                        	shr    spl,1
+    14a3:	40 d2 ec                                        	shr    spl,cl
+    14a6:	40 c0 ec 03                                     	shr    spl,0x3
+    14aa:	40 c0 ec ff                                     	shr    spl,0xff
+    14ae:	40 d0 ed                                        	shr    bpl,1
+    14b1:	40 d2 ed                                        	shr    bpl,cl
+    14b4:	40 c0 ed 03                                     	shr    bpl,0x3
+    14b8:	40 c0 ed ff                                     	shr    bpl,0xff
+    14bc:	40 d0 ee                                        	shr    sil,1
+    14bf:	40 d2 ee                                        	shr    sil,cl
+    14c2:	40 c0 ee 03                                     	shr    sil,0x3
+    14c6:	40 c0 ee ff                                     	shr    sil,0xff
+    14ca:	40 d0 ef                                        	shr    dil,1
+    14cd:	40 d2 ef                                        	shr    dil,cl
+    14d0:	40 c0 ef 03                                     	shr    dil,0x3
+    14d4:	40 c0 ef ff                                     	shr    dil,0xff
+    14d8:	41 d0 e8                                        	shr    r8b,1
+    14db:	41 d2 e8                                        	shr    r8b,cl
+    14de:	41 c0 e8 03                                     	shr    r8b,0x3
+    14e2:	41 c0 e8 ff                                     	shr    r8b,0xff
+    14e6:	41 d0 e9                                        	shr    r9b,1
+    14e9:	41 d2 e9                                        	shr    r9b,cl
+    14ec:	41 c0 e9 03                                     	shr    r9b,0x3
+    14f0:	41 c0 e9 ff                                     	shr    r9b,0xff
+    14f4:	41 d0 ea                                        	shr    r10b,1
+    14f7:	41 d2 ea                                        	shr    r10b,cl
+    14fa:	41 c0 ea 03                                     	shr    r10b,0x3
+    14fe:	41 c0 ea ff                                     	shr    r10b,0xff
+    1502:	41 d0 eb                                        	shr    r11b,1
+    1505:	41 d2 eb                                        	shr    r11b,cl
+    1508:	41 c0 eb 03                                     	shr    r11b,0x3
+    150c:	41 c0 eb ff                                     	shr    r11b,0xff
+    1510:	41 d0 ec                                        	shr    r12b,1
+    1513:	41 d2 ec                                        	shr    r12b,cl
+    1516:	41 c0 ec 03                                     	shr    r12b,0x3
+    151a:	41 c0 ec ff                                     	shr    r12b,0xff
+    151e:	41 d0 ed                                        	shr    r13b,1
+    1521:	41 d2 ed                                        	shr    r13b,cl
+    1524:	41 c0 ed 03                                     	shr    r13b,0x3
+    1528:	41 c0 ed ff                                     	shr    r13b,0xff
+    152c:	41 d0 ee                                        	shr    r14b,1
+    152f:	41 d2 ee                                        	shr    r14b,cl
+    1532:	41 c0 ee 03                                     	shr    r14b,0x3
+    1536:	41 c0 ee ff                                     	shr    r14b,0xff
+    153a:	41 d0 ef                                        	shr    r15b,1
+    153d:	41 d2 ef                                        	shr    r15b,cl
+    1540:	41 c0 ef 03                                     	shr    r15b,0x3
+    1544:	41 c0 ef ff                                     	shr    r15b,0xff
+    1548:	d0 ac 4b 34 12 00 00                            	shr    BYTE PTR [rbx+rcx*2+0x1234],1
+    154f:	d2 ac 4b 34 12 00 00                            	shr    BYTE PTR [rbx+rcx*2+0x1234],cl
+    1556:	c0 ac 4b 34 12 00 00 03                         	shr    BYTE PTR [rbx+rcx*2+0x1234],0x3
+    155e:	c0 ac 4b 34 12 00 00 ff                         	shr    BYTE PTR [rbx+rcx*2+0x1234],0xff
+    1566:	d0 ec                                           	shr    ah,1
+    1568:	d2 ec                                           	shr    ah,cl
+    156a:	c0 ec 03                                        	shr    ah,0x3
+    156d:	c0 ec ff                                        	shr    ah,0xff
+    1570:	d0 ed                                           	shr    ch,1
+    1572:	d2 ed                                           	shr    ch,cl
+    1574:	c0 ed 03                                        	shr    ch,0x3
+    1577:	c0 ed ff                                        	shr    ch,0xff
+    157a:	d0 ee                                           	shr    dh,1
+    157c:	d2 ee                                           	shr    dh,cl
+    157e:	c0 ee 03                                        	shr    dh,0x3
+    1581:	c0 ee ff                                        	shr    dh,0xff
+    1584:	d0 ef                                           	shr    bh,1
+    1586:	d2 ef                                           	shr    bh,cl
+    1588:	c0 ef 03                                        	shr    bh,0x3
+    158b:	c0 ef ff                                        	shr    bh,0xff
+    158e:	66 d1 e8                                        	shr    ax,1
+    1591:	66 d3 e8                                        	shr    ax,cl
+    1594:	66 c1 e8 03                                     	shr    ax,0x3
+    1598:	66 c1 e8 ff                                     	shr    ax,0xff
+    159c:	66 d1 e9                                        	shr    cx,1
+    159f:	66 d3 e9                                        	shr    cx,cl
+    15a2:	66 c1 e9 03                                     	shr    cx,0x3
+    15a6:	66 c1 e9 ff                                     	shr    cx,0xff
+    15aa:	66 d1 ea                                        	shr    dx,1
+    15ad:	66 d3 ea                                        	shr    dx,cl
+    15b0:	66 c1 ea 03                                     	shr    dx,0x3
+    15b4:	66 c1 ea ff                                     	shr    dx,0xff
+    15b8:	66 d1 eb                                        	shr    bx,1
+    15bb:	66 d3 eb                                        	shr    bx,cl
+    15be:	66 c1 eb 03                                     	shr    bx,0x3
+    15c2:	66 c1 eb ff                                     	shr    bx,0xff
+    15c6:	66 d1 ec                                        	shr    sp,1
+    15c9:	66 d3 ec                                        	shr    sp,cl
+    15cc:	66 c1 ec 03                                     	shr    sp,0x3
+    15d0:	66 c1 ec ff                                     	shr    sp,0xff
+    15d4:	66 d1 ed                                        	shr    bp,1
+    15d7:	66 d3 ed                                        	shr    bp,cl
+    15da:	66 c1 ed 03                                     	shr    bp,0x3
+    15de:	66 c1 ed ff                                     	shr    bp,0xff
+    15e2:	66 d1 ee                                        	shr    si,1
+    15e5:	66 d3 ee                                        	shr    si,cl
+    15e8:	66 c1 ee 03                                     	shr    si,0x3
+    15ec:	66 c1 ee ff                                     	shr    si,0xff
+    15f0:	66 d1 ef                                        	shr    di,1
+    15f3:	66 d3 ef                                        	shr    di,cl
+    15f6:	66 c1 ef 03                                     	shr    di,0x3
+    15fa:	66 c1 ef ff                                     	shr    di,0xff
+    15fe:	66 41 d1 e8                                     	shr    r8w,1
+    1602:	66 41 d3 e8                                     	shr    r8w,cl
+    1606:	66 41 c1 e8 03                                  	shr    r8w,0x3
+    160b:	66 41 c1 e8 ff                                  	shr    r8w,0xff
+    1610:	66 41 d1 e9                                     	shr    r9w,1
+    1614:	66 41 d3 e9                                     	shr    r9w,cl
+    1618:	66 41 c1 e9 03                                  	shr    r9w,0x3
+    161d:	66 41 c1 e9 ff                                  	shr    r9w,0xff
+    1622:	66 41 d1 ea                                     	shr    r10w,1
+    1626:	66 41 d3 ea                                     	shr    r10w,cl
+    162a:	66 41 c1 ea 03                                  	shr    r10w,0x3
+    162f:	66 41 c1 ea ff                                  	shr    r10w,0xff
+    1634:	66 41 d1 eb                                     	shr    r11w,1
+    1638:	66 41 d3 eb                                     	shr    r11w,cl
+    163c:	66 41 c1 eb 03                                  	shr    r11w,0x3
+    1641:	66 41 c1 eb ff                                  	shr    r11w,0xff
+    1646:	66 41 d1 ec                                     	shr    r12w,1
+    164a:	66 41 d3 ec                                     	shr    r12w,cl
+    164e:	66 41 c1 ec 03                                  	shr    r12w,0x3
+    1653:	66 41 c1 ec ff                                  	shr    r12w,0xff
+    1658:	66 41 d1 ed                                     	shr    r13w,1
+    165c:	66 41 d3 ed                                     	shr    r13w,cl
+    1660:	66 41 c1 ed 03                                  	shr    r13w,0x3
+    1665:	66 41 c1 ed ff                                  	shr    r13w,0xff
+    166a:	66 41 d1 ee                                     	shr    r14w,1
+    166e:	66 41 d3 ee                                     	shr    r14w,cl
+    1672:	66 41 c1 ee 03                                  	shr    r14w,0x3
+    1677:	66 41 c1 ee ff                                  	shr    r14w,0xff
+    167c:	66 41 d1 ef                                     	shr    r15w,1
+    1680:	66 41 d3 ef                                     	shr    r15w,cl
+    1684:	66 41 c1 ef 03                                  	shr    r15w,0x3
+    1689:	66 41 c1 ef ff                                  	shr    r15w,0xff
+    168e:	66 d1 ac 4b 34 12 00 00                         	shr    WORD PTR [rbx+rcx*2+0x1234],1
+    1696:	66 d3 ac 4b 34 12 00 00                         	shr    WORD PTR [rbx+rcx*2+0x1234],cl
+    169e:	66 c1 ac 4b 34 12 00 00 03                      	shr    WORD PTR [rbx+rcx*2+0x1234],0x3
+    16a7:	66 c1 ac 4b 34 12 00 00 ff                      	shr    WORD PTR [rbx+rcx*2+0x1234],0xff
+    16b0:	d1 e8                                           	shr    eax,1
+    16b2:	d3 e8                                           	shr    eax,cl
+    16b4:	c1 e8 03                                        	shr    eax,0x3
+    16b7:	c1 e8 ff                                        	shr    eax,0xff
+    16ba:	d1 e9                                           	shr    ecx,1
+    16bc:	d3 e9                                           	shr    ecx,cl
+    16be:	c1 e9 03                                        	shr    ecx,0x3
+    16c1:	c1 e9 ff                                        	shr    ecx,0xff
+    16c4:	d1 ea                                           	shr    edx,1
+    16c6:	d3 ea                                           	shr    edx,cl
+    16c8:	c1 ea 03                                        	shr    edx,0x3
+    16cb:	c1 ea ff                                        	shr    edx,0xff
+    16ce:	d1 eb                                           	shr    ebx,1
+    16d0:	d3 eb                                           	shr    ebx,cl
+    16d2:	c1 eb 03                                        	shr    ebx,0x3
+    16d5:	c1 eb ff                                        	shr    ebx,0xff
+    16d8:	d1 ec                                           	shr    esp,1
+    16da:	d3 ec                                           	shr    esp,cl
+    16dc:	c1 ec 03                                        	shr    esp,0x3
+    16df:	c1 ec ff                                        	shr    esp,0xff
+    16e2:	d1 ed                                           	shr    ebp,1
+    16e4:	d3 ed                                           	shr    ebp,cl
+    16e6:	c1 ed 03                                        	shr    ebp,0x3
+    16e9:	c1 ed ff                                        	shr    ebp,0xff
+    16ec:	d1 ee                                           	shr    esi,1
+    16ee:	d3 ee                                           	shr    esi,cl
+    16f0:	c1 ee 03                                        	shr    esi,0x3
+    16f3:	c1 ee ff                                        	shr    esi,0xff
+    16f6:	d1 ef                                           	shr    edi,1
+    16f8:	d3 ef                                           	shr    edi,cl
+    16fa:	c1 ef 03                                        	shr    edi,0x3
+    16fd:	c1 ef ff                                        	shr    edi,0xff
+    1700:	41 d1 e8                                        	shr    r8d,1
+    1703:	41 d3 e8                                        	shr    r8d,cl
+    1706:	41 c1 e8 03                                     	shr    r8d,0x3
+    170a:	41 c1 e8 ff                                     	shr    r8d,0xff
+    170e:	41 d1 e9                                        	shr    r9d,1
+    1711:	41 d3 e9                                        	shr    r9d,cl
+    1714:	41 c1 e9 03                                     	shr    r9d,0x3
+    1718:	41 c1 e9 ff                                     	shr    r9d,0xff
+    171c:	41 d1 ea                                        	shr    r10d,1
+    171f:	41 d3 ea                                        	shr    r10d,cl
+    1722:	41 c1 ea 03                                     	shr    r10d,0x3
+    1726:	41 c1 ea ff                                     	shr    r10d,0xff
+    172a:	41 d1 eb                                        	shr    r11d,1
+    172d:	41 d3 eb                                        	shr    r11d,cl
+    1730:	41 c1 eb 03                                     	shr    r11d,0x3
+    1734:	41 c1 eb ff                                     	shr    r11d,0xff
+    1738:	41 d1 ec                                        	shr    r12d,1
+    173b:	41 d3 ec                                        	shr    r12d,cl
+    173e:	41 c1 ec 03                                     	shr    r12d,0x3
+    1742:	41 c1 ec ff                                     	shr    r12d,0xff
+    1746:	41 d1 ed                                        	shr    r13d,1
+    1749:	41 d3 ed                                        	shr    r13d,cl
+    174c:	41 c1 ed 03                                     	shr    r13d,0x3
+    1750:	41 c1 ed ff                                     	shr    r13d,0xff
+    1754:	41 d1 ee                                        	shr    r14d,1
+    1757:	41 d3 ee                                        	shr    r14d,cl
+    175a:	41 c1 ee 03                                     	shr    r14d,0x3
+    175e:	41 c1 ee ff                                     	shr    r14d,0xff
+    1762:	41 d1 ef                                        	shr    r15d,1
+    1765:	41 d3 ef                                        	shr    r15d,cl
+    1768:	41 c1 ef 03                                     	shr    r15d,0x3
+    176c:	41 c1 ef ff                                     	shr    r15d,0xff
+    1770:	d1 ac 4b 34 12 00 00                            	shr    DWORD PTR [rbx+rcx*2+0x1234],1
+    1777:	d3 ac 4b 34 12 00 00                            	shr    DWORD PTR [rbx+rcx*2+0x1234],cl
+    177e:	c1 ac 4b 34 12 00 00 03                         	shr    DWORD PTR [rbx+rcx*2+0x1234],0x3
+    1786:	c1 ac 4b 34 12 00 00 ff                         	shr    DWORD PTR [rbx+rcx*2+0x1234],0xff
+    178e:	48 d1 e8                                        	shr    rax,1
+    1791:	48 d3 e8                                        	shr    rax,cl
+    1794:	48 c1 e8 03                                     	shr    rax,0x3
+    1798:	48 c1 e8 ff                                     	shr    rax,0xff
+    179c:	48 d1 e9                                        	shr    rcx,1
+    179f:	48 d3 e9                                        	shr    rcx,cl
+    17a2:	48 c1 e9 03                                     	shr    rcx,0x3
+    17a6:	48 c1 e9 ff                                     	shr    rcx,0xff
+    17aa:	48 d1 ea                                        	shr    rdx,1
+    17ad:	48 d3 ea                                        	shr    rdx,cl
+    17b0:	48 c1 ea 03                                     	shr    rdx,0x3
+    17b4:	48 c1 ea ff                                     	shr    rdx,0xff
+    17b8:	48 d1 eb                                        	shr    rbx,1
+    17bb:	48 d3 eb                                        	shr    rbx,cl
+    17be:	48 c1 eb 03                                     	shr    rbx,0x3
+    17c2:	48 c1 eb ff                                     	shr    rbx,0xff
+    17c6:	48 d1 ec                                        	shr    rsp,1
+    17c9:	48 d3 ec                                        	shr    rsp,cl
+    17cc:	48 c1 ec 03                                     	shr    rsp,0x3
+    17d0:	48 c1 ec ff                                     	shr    rsp,0xff
+    17d4:	48 d1 ed                                        	shr    rbp,1
+    17d7:	48 d3 ed                                        	shr    rbp,cl
+    17da:	48 c1 ed 03                                     	shr    rbp,0x3
+    17de:	48 c1 ed ff                                     	shr    rbp,0xff
+    17e2:	48 d1 ee                                        	shr    rsi,1
+    17e5:	48 d3 ee                                        	shr    rsi,cl
+    17e8:	48 c1 ee 03                                     	shr    rsi,0x3
+    17ec:	48 c1 ee ff                                     	shr    rsi,0xff
+    17f0:	48 d1 ef                                        	shr    rdi,1
+    17f3:	48 d3 ef                                        	shr    rdi,cl
+    17f6:	48 c1 ef 03                                     	shr    rdi,0x3
+    17fa:	48 c1 ef ff                                     	shr    rdi,0xff
+    17fe:	49 d1 e8                                        	shr    r8,1
+    1801:	49 d3 e8                                        	shr    r8,cl
+    1804:	49 c1 e8 03                                     	shr    r8,0x3
+    1808:	49 c1 e8 ff                                     	shr    r8,0xff
+    180c:	49 d1 e9                                        	shr    r9,1
+    180f:	49 d3 e9                                        	shr    r9,cl
+    1812:	49 c1 e9 03                                     	shr    r9,0x3
+    1816:	49 c1 e9 ff                                     	shr    r9,0xff
+    181a:	49 d1 ea                                        	shr    r10,1
+    181d:	49 d3 ea                                        	shr    r10,cl
+    1820:	49 c1 ea 03                                     	shr    r10,0x3
+    1824:	49 c1 ea ff                                     	shr    r10,0xff
+    1828:	49 d1 eb                                        	shr    r11,1
+    182b:	49 d3 eb                                        	shr    r11,cl
+    182e:	49 c1 eb 03                                     	shr    r11,0x3
+    1832:	49 c1 eb ff                                     	shr    r11,0xff
+    1836:	49 d1 ec                                        	shr    r12,1
+    1839:	49 d3 ec                                        	shr    r12,cl
+    183c:	49 c1 ec 03                                     	shr    r12,0x3
+    1840:	49 c1 ec ff                                     	shr    r12,0xff
+    1844:	49 d1 ed                                        	shr    r13,1
+    1847:	49 d3 ed                                        	shr    r13,cl
+    184a:	49 c1 ed 03                                     	shr    r13,0x3
+    184e:	49 c1 ed ff                                     	shr    r13,0xff
+    1852:	49 d1 ee                                        	shr    r14,1
+    1855:	49 d3 ee                                        	shr    r14,cl
+    1858:	49 c1 ee 03                                     	shr    r14,0x3
+    185c:	49 c1 ee ff                                     	shr    r14,0xff
+    1860:	49 d1 ef                                        	shr    r15,1
+    1863:	49 d3 ef                                        	shr    r15,cl
+    1866:	49 c1 ef 03                                     	shr    r15,0x3
+    186a:	49 c1 ef ff                                     	shr    r15,0xff
+    186e:	48 d1 ac 4b 34 12 00 00                         	shr    QWORD PTR [rbx+rcx*2+0x1234],1
+    1876:	48 d3 ac 4b 34 12 00 00                         	shr    QWORD PTR [rbx+rcx*2+0x1234],cl
+    187e:	48 c1 ac 4b 34 12 00 00 03                      	shr    QWORD PTR [rbx+rcx*2+0x1234],0x3
+    1887:	48 c1 ac 4b 34 12 00 00 ff                      	shr    QWORD PTR [rbx+rcx*2+0x1234],0xff
+    1890:	d0 f8                                           	sar    al,1
+    1892:	d2 f8                                           	sar    al,cl
+    1894:	c0 f8 03                                        	sar    al,0x3
+    1897:	c0 f8 ff                                        	sar    al,0xff
+    189a:	d0 f9                                           	sar    cl,1
+    189c:	d2 f9                                           	sar    cl,cl
+    189e:	c0 f9 03                                        	sar    cl,0x3
+    18a1:	c0 f9 ff                                        	sar    cl,0xff
+    18a4:	d0 fa                                           	sar    dl,1
+    18a6:	d2 fa                                           	sar    dl,cl
+    18a8:	c0 fa 03                                        	sar    dl,0x3
+    18ab:	c0 fa ff                                        	sar    dl,0xff
+    18ae:	d0 fb                                           	sar    bl,1
+    18b0:	d2 fb                                           	sar    bl,cl
+    18b2:	c0 fb 03                                        	sar    bl,0x3
+    18b5:	c0 fb ff                                        	sar    bl,0xff
+    18b8:	40 d0 fc                                        	sar    spl,1
+    18bb:	40 d2 fc                                        	sar    spl,cl
+    18be:	40 c0 fc 03                                     	sar    spl,0x3
+    18c2:	40 c0 fc ff                                     	sar    spl,0xff
+    18c6:	40 d0 fd                                        	sar    bpl,1
+    18c9:	40 d2 fd                                        	sar    bpl,cl
+    18cc:	40 c0 fd 03                                     	sar    bpl,0x3
+    18d0:	40 c0 fd ff                                     	sar    bpl,0xff
+    18d4:	40 d0 fe                                        	sar    sil,1
+    18d7:	40 d2 fe                                        	sar    sil,cl
+    18da:	40 c0 fe 03                                     	sar    sil,0x3
+    18de:	40 c0 fe ff                                     	sar    sil,0xff
+    18e2:	40 d0 ff                                        	sar    dil,1
+    18e5:	40 d2 ff                                        	sar    dil,cl
+    18e8:	40 c0 ff 03                                     	sar    dil,0x3
+    18ec:	40 c0 ff ff                                     	sar    dil,0xff
+    18f0:	41 d0 f8                                        	sar    r8b,1
+    18f3:	41 d2 f8                                        	sar    r8b,cl
+    18f6:	41 c0 f8 03                                     	sar    r8b,0x3
+    18fa:	41 c0 f8 ff                                     	sar    r8b,0xff
+    18fe:	41 d0 f9                                        	sar    r9b,1
+    1901:	41 d2 f9                                        	sar    r9b,cl
+    1904:	41 c0 f9 03                                     	sar    r9b,0x3
+    1908:	41 c0 f9 ff                                     	sar    r9b,0xff
+    190c:	41 d0 fa                                        	sar    r10b,1
+    190f:	41 d2 fa                                        	sar    r10b,cl
+    1912:	41 c0 fa 03                                     	sar    r10b,0x3
+    1916:	41 c0 fa ff                                     	sar    r10b,0xff
+    191a:	41 d0 fb                                        	sar    r11b,1
+    191d:	41 d2 fb                                        	sar    r11b,cl
+    1920:	41 c0 fb 03                                     	sar    r11b,0x3
+    1924:	41 c0 fb ff                                     	sar    r11b,0xff
+    1928:	41 d0 fc                                        	sar    r12b,1
+    192b:	41 d2 fc                                        	sar    r12b,cl
+    192e:	41 c0 fc 03                                     	sar    r12b,0x3
+    1932:	41 c0 fc ff                                     	sar    r12b,0xff
+    1936:	41 d0 fd                                        	sar    r13b,1
+    1939:	41 d2 fd                                        	sar    r13b,cl
+    193c:	41 c0 fd 03                                     	sar    r13b,0x3
+    1940:	41 c0 fd ff                                     	sar    r13b,0xff
+    1944:	41 d0 fe                                        	sar    r14b,1
+    1947:	41 d2 fe                                        	sar    r14b,cl
+    194a:	41 c0 fe 03                                     	sar    r14b,0x3
+    194e:	41 c0 fe ff                                     	sar    r14b,0xff
+    1952:	41 d0 ff                                        	sar    r15b,1
+    1955:	41 d2 ff                                        	sar    r15b,cl
+    1958:	41 c0 ff 03                                     	sar    r15b,0x3
+    195c:	41 c0 ff ff                                     	sar    r15b,0xff
+    1960:	d0 bc 4b 34 12 00 00                            	sar    BYTE PTR [rbx+rcx*2+0x1234],1
+    1967:	d2 bc 4b 34 12 00 00                            	sar    BYTE PTR [rbx+rcx*2+0x1234],cl
+    196e:	c0 bc 4b 34 12 00 00 03                         	sar    BYTE PTR [rbx+rcx*2+0x1234],0x3
+    1976:	c0 bc 4b 34 12 00 00 ff                         	sar    BYTE PTR [rbx+rcx*2+0x1234],0xff
+    197e:	d0 fc                                           	sar    ah,1
+    1980:	d2 fc                                           	sar    ah,cl
+    1982:	c0 fc 03                                        	sar    ah,0x3
+    1985:	c0 fc ff                                        	sar    ah,0xff
+    1988:	d0 fd                                           	sar    ch,1
+    198a:	d2 fd                                           	sar    ch,cl
+    198c:	c0 fd 03                                        	sar    ch,0x3
+    198f:	c0 fd ff                                        	sar    ch,0xff
+    1992:	d0 fe                                           	sar    dh,1
+    1994:	d2 fe                                           	sar    dh,cl
+    1996:	c0 fe 03                                        	sar    dh,0x3
+    1999:	c0 fe ff                                        	sar    dh,0xff
+    199c:	d0 ff                                           	sar    bh,1
+    199e:	d2 ff                                           	sar    bh,cl
+    19a0:	c0 ff 03                                        	sar    bh,0x3
+    19a3:	c0 ff ff                                        	sar    bh,0xff
+    19a6:	66 d1 f8                                        	sar    ax,1
+    19a9:	66 d3 f8                                        	sar    ax,cl
+    19ac:	66 c1 f8 03                                     	sar    ax,0x3
+    19b0:	66 c1 f8 ff                                     	sar    ax,0xff
+    19b4:	66 d1 f9                                        	sar    cx,1
+    19b7:	66 d3 f9                                        	sar    cx,cl
+    19ba:	66 c1 f9 03                                     	sar    cx,0x3
+    19be:	66 c1 f9 ff                                     	sar    cx,0xff
+    19c2:	66 d1 fa                                        	sar    dx,1
+    19c5:	66 d3 fa                                        	sar    dx,cl
+    19c8:	66 c1 fa 03                                     	sar    dx,0x3
+    19cc:	66 c1 fa ff                                     	sar    dx,0xff
+    19d0:	66 d1 fb                                        	sar    bx,1
+    19d3:	66 d3 fb                                        	sar    bx,cl
+    19d6:	66 c1 fb 03                                     	sar    bx,0x3
+    19da:	66 c1 fb ff                                     	sar    bx,0xff
+    19de:	66 d1 fc                                        	sar    sp,1
+    19e1:	66 d3 fc                                        	sar    sp,cl
+    19e4:	66 c1 fc 03                                     	sar    sp,0x3
+    19e8:	66 c1 fc ff                                     	sar    sp,0xff
+    19ec:	66 d1 fd                                        	sar    bp,1
+    19ef:	66 d3 fd                                        	sar    bp,cl
+    19f2:	66 c1 fd 03                                     	sar    bp,0x3
+    19f6:	66 c1 fd ff                                     	sar    bp,0xff
+    19fa:	66 d1 fe                                        	sar    si,1
+    19fd:	66 d3 fe                                        	sar    si,cl
+    1a00:	66 c1 fe 03                                     	sar    si,0x3
+    1a04:	66 c1 fe ff                                     	sar    si,0xff
+    1a08:	66 d1 ff                                        	sar    di,1
+    1a0b:	66 d3 ff                                        	sar    di,cl
+    1a0e:	66 c1 ff 03                                     	sar    di,0x3
+    1a12:	66 c1 ff ff                                     	sar    di,0xff
+    1a16:	66 41 d1 f8                                     	sar    r8w,1
+    1a1a:	66 41 d3 f8                                     	sar    r8w,cl
+    1a1e:	66 41 c1 f8 03                                  	sar    r8w,0x3
+    1a23:	66 41 c1 f8 ff                                  	sar    r8w,0xff
+    1a28:	66 41 d1 f9                                     	sar    r9w,1
+    1a2c:	66 41 d3 f9                                     	sar    r9w,cl
+    1a30:	66 41 c1 f9 03                                  	sar    r9w,0x3
+    1a35:	66 41 c1 f9 ff                                  	sar    r9w,0xff
+    1a3a:	66 41 d1 fa                                     	sar    r10w,1
+    1a3e:	66 41 d3 fa                                     	sar    r10w,cl
+    1a42:	66 41 c1 fa 03                                  	sar    r10w,0x3
+    1a47:	66 41 c1 fa ff                                  	sar    r10w,0xff
+    1a4c:	66 41 d1 fb                                     	sar    r11w,1
+    1a50:	66 41 d3 fb                                     	sar    r11w,cl
+    1a54:	66 41 c1 fb 03                                  	sar    r11w,0x3
+    1a59:	66 41 c1 fb ff                                  	sar    r11w,0xff
+    1a5e:	66 41 d1 fc                                     	sar    r12w,1
+    1a62:	66 41 d3 fc                                     	sar    r12w,cl
+    1a66:	66 41 c1 fc 03                                  	sar    r12w,0x3
+    1a6b:	66 41 c1 fc ff                                  	sar    r12w,0xff
+    1a70:	66 41 d1 fd                                     	sar    r13w,1
+    1a74:	66 41 d3 fd                                     	sar    r13w,cl
+    1a78:	66 41 c1 fd 03                                  	sar    r13w,0x3
+    1a7d:	66 41 c1 fd ff                                  	sar    r13w,0xff
+    1a82:	66 41 d1 fe                                     	sar    r14w,1
+    1a86:	66 41 d3 fe                                     	sar    r14w,cl
+    1a8a:	66 41 c1 fe 03                                  	sar    r14w,0x3
+    1a8f:	66 41 c1 fe ff                                  	sar    r14w,0xff
+    1a94:	66 41 d1 ff                                     	sar    r15w,1
+    1a98:	66 41 d3 ff                                     	sar    r15w,cl
+    1a9c:	66 41 c1 ff 03                                  	sar    r15w,0x3
+    1aa1:	66 41 c1 ff ff                                  	sar    r15w,0xff
+    1aa6:	66 d1 bc 4b 34 12 00 00                         	sar    WORD PTR [rbx+rcx*2+0x1234],1
+    1aae:	66 d3 bc 4b 34 12 00 00                         	sar    WORD PTR [rbx+rcx*2+0x1234],cl
+    1ab6:	66 c1 bc 4b 34 12 00 00 03                      	sar    WORD PTR [rbx+rcx*2+0x1234],0x3
+    1abf:	66 c1 bc 4b 34 12 00 00 ff                      	sar    WORD PTR [rbx+rcx*2+0x1234],0xff
+    1ac8:	d1 f8                                           	sar    eax,1
+    1aca:	d3 f8                                           	sar    eax,cl
+    1acc:	c1 f8 03                                        	sar    eax,0x3
+    1acf:	c1 f8 ff                                        	sar    eax,0xff
+    1ad2:	d1 f9                                           	sar    ecx,1
+    1ad4:	d3 f9                                           	sar    ecx,cl
+    1ad6:	c1 f9 03                                        	sar    ecx,0x3
+    1ad9:	c1 f9 ff                                        	sar    ecx,0xff
+    1adc:	d1 fa                                           	sar    edx,1
+    1ade:	d3 fa                                           	sar    edx,cl
+    1ae0:	c1 fa 03                                        	sar    edx,0x3
+    1ae3:	c1 fa ff                                        	sar    edx,0xff
+    1ae6:	d1 fb                                           	sar    ebx,1
+    1ae8:	d3 fb                                           	sar    ebx,cl
+    1aea:	c1 fb 03                                        	sar    ebx,0x3
+    1aed:	c1 fb ff                                        	sar    ebx,0xff
+    1af0:	d1 fc                                           	sar    esp,1
+    1af2:	d3 fc                                           	sar    esp,cl
+    1af4:	c1 fc 03                                        	sar    esp,0x3
+    1af7:	c1 fc ff                                        	sar    esp,0xff
+    1afa:	d1 fd                                           	sar    ebp,1
+    1afc:	d3 fd                                           	sar    ebp,cl
+    1afe:	c1 fd 03                                        	sar    ebp,0x3
+    1b01:	c1 fd ff                                        	sar    ebp,0xff
+    1b04:	d1 fe                                           	sar    esi,1
+    1b06:	d3 fe                                           	sar    esi,cl
+    1b08:	c1 fe 03                                        	sar    esi,0x3
+    1b0b:	c1 fe ff                                        	sar    esi,0xff
+    1b0e:	d1 ff                                           	sar    edi,1
+    1b10:	d3 ff                                           	sar    edi,cl
+    1b12:	c1 ff 03                                        	sar    edi,0x3
+    1b15:	c1 ff ff                                        	sar    edi,0xff
+    1b18:	41 d1 f8                                        	sar    r8d,1
+    1b1b:	41 d3 f8                                        	sar    r8d,cl
+    1b1e:	41 c1 f8 03                                     	sar    r8d,0x3
+    1b22:	41 c1 f8 ff                                     	sar    r8d,0xff
+    1b26:	41 d1 f9                                        	sar    r9d,1
+    1b29:	41 d3 f9                                        	sar    r9d,cl
+    1b2c:	41 c1 f9 03                                     	sar    r9d,0x3
+    1b30:	41 c1 f9 ff                                     	sar    r9d,0xff
+    1b34:	41 d1 fa                                        	sar    r10d,1
+    1b37:	41 d3 fa                                        	sar    r10d,cl
+    1b3a:	41 c1 fa 03                                     	sar    r10d,0x3
+    1b3e:	41 c1 fa ff                                     	sar    r10d,0xff
+    1b42:	41 d1 fb                                        	sar    r11d,1
+    1b45:	41 d3 fb                                        	sar    r11d,cl
+    1b48:	41 c1 fb 03                                     	sar    r11d,0x3
+    1b4c:	41 c1 fb ff                                     	sar    r11d,0xff
+    1b50:	41 d1 fc                                        	sar    r12d,1
+    1b53:	41 d3 fc                                        	sar    r12d,cl
+    1b56:	41 c1 fc 03                                     	sar    r12d,0x3
+    1b5a:	41 c1 fc ff                                     	sar    r12d,0xff
+    1b5e:	41 d1 fd                                        	sar    r13d,1
+    1b61:	41 d3 fd                                        	sar    r13d,cl
+    1b64:	41 c1 fd 03                                     	sar    r13d,0x3
+    1b68:	41 c1 fd ff                                     	sar    r13d,0xff
+    1b6c:	41 d1 fe                                        	sar    r14d,1
+    1b6f:	41 d3 fe                                        	sar    r14d,cl
+    1b72:	41 c1 fe 03                                     	sar    r14d,0x3
+    1b76:	41 c1 fe ff                                     	sar    r14d,0xff
+    1b7a:	41 d1 ff                                        	sar    r15d,1
+    1b7d:	41 d3 ff                                        	sar    r15d,cl
+    1b80:	41 c1 ff 03                                     	sar    r15d,0x3
+    1b84:	41 c1 ff ff                                     	sar    r15d,0xff
+    1b88:	d1 bc 4b 34 12 00 00                            	sar    DWORD PTR [rbx+rcx*2+0x1234],1
+    1b8f:	d3 bc 4b 34 12 00 00                            	sar    DWORD PTR [rbx+rcx*2+0x1234],cl
+    1b96:	c1 bc 4b 34 12 00 00 03                         	sar    DWORD PTR [rbx+rcx*2+0x1234],0x3
+    1b9e:	c1 bc 4b 34 12 00 00 ff                         	sar    DWORD PTR [rbx+rcx*2+0x1234],0xff
+    1ba6:	48 d1 f8                                        	sar    rax,1
+    1ba9:	48 d3 f8                                        	sar    rax,cl
+    1bac:	48 c1 f8 03                                     	sar    rax,0x3
+    1bb0:	48 c1 f8 ff                                     	sar    rax,0xff
+    1bb4:	48 d1 f9                                        	sar    rcx,1
+    1bb7:	48 d3 f9                                        	sar    rcx,cl
+    1bba:	48 c1 f9 03                                     	sar    rcx,0x3
+    1bbe:	48 c1 f9 ff                                     	sar    rcx,0xff
+    1bc2:	48 d1 fa                                        	sar    rdx,1
+    1bc5:	48 d3 fa                                        	sar    rdx,cl
+    1bc8:	48 c1 fa 03                                     	sar    rdx,0x3
+    1bcc:	48 c1 fa ff                                     	sar    rdx,0xff
+    1bd0:	48 d1 fb                                        	sar    rbx,1
+    1bd3:	48 d3 fb                                        	sar    rbx,cl
+    1bd6:	48 c1 fb 03                                     	sar    rbx,0x3
+    1bda:	48 c1 fb ff                                     	sar    rbx,0xff
+    1bde:	48 d1 fc                                        	sar    rsp,1
+    1be1:	48 d3 fc                                        	sar    rsp,cl
+    1be4:	48 c1 fc 03                                     	sar    rsp,0x3
+    1be8:	48 c1 fc ff                                     	sar    rsp,0xff
+    1bec:	48 d1 fd                                        	sar    rbp,1
+    1bef:	48 d3 fd                                        	sar    rbp,cl
+    1bf2:	48 c1 fd 03                                     	sar    rbp,0x3
+    1bf6:	48 c1 fd ff                                     	sar    rbp,0xff
+    1bfa:	48 d1 fe                                        	sar    rsi,1
+    1bfd:	48 d3 fe                                        	sar    rsi,cl
+    1c00:	48 c1 fe 03                                     	sar    rsi,0x3
+    1c04:	48 c1 fe ff                                     	sar    rsi,0xff
+    1c08:	48 d1 ff                                        	sar    rdi,1
+    1c0b:	48 d3 ff                                        	sar    rdi,cl
+    1c0e:	48 c1 ff 03                                     	sar    rdi,0x3
+    1c12:	48 c1 ff ff                                     	sar    rdi,0xff
+    1c16:	49 d1 f8                                        	sar    r8,1
+    1c19:	49 d3 f8                                        	sar    r8,cl
+    1c1c:	49 c1 f8 03                                     	sar    r8,0x3
+    1c20:	49 c1 f8 ff                                     	sar    r8,0xff
+    1c24:	49 d1 f9                                        	sar    r9,1
+    1c27:	49 d3 f9                                        	sar    r9,cl
+    1c2a:	49 c1 f9 03                                     	sar    r9,0x3
+    1c2e:	49 c1 f9 ff                                     	sar    r9,0xff
+    1c32:	49 d1 fa                                        	sar    r10,1
+    1c35:	49 d3 fa                                        	sar    r10,cl
+    1c38:	49 c1 fa 03                                     	sar    r10,0x3
+    1c3c:	49 c1 fa ff                                     	sar    r10,0xff
+    1c40:	49 d1 fb                                        	sar    r11,1
+    1c43:	49 d3 fb                                        	sar    r11,cl
+    1c46:	49 c1 fb 03                                     	sar    r11,0x3
+    1c4a:	49 c1 fb ff                                     	sar    r11,0xff
+    1c4e:	49 d1 fc                                        	sar    r12,1
+    1c51:	49 d3 fc                                        	sar    r12,cl
+    1c54:	49 c1 fc 03                                     	sar    r12,0x3
+    1c58:	49 c1 fc ff                                     	sar    r12,0xff
+    1c5c:	49 d1 fd                                        	sar    r13,1
+    1c5f:	49 d3 fd                                        	sar    r13,cl
+    1c62:	49 c1 fd 03                                     	sar    r13,0x3
+    1c66:	49 c1 fd ff                                     	sar    r13,0xff
+    1c6a:	49 d1 fe                                        	sar    r14,1
+    1c6d:	49 d3 fe                                        	sar    r14,cl
+    1c70:	49 c1 fe 03                                     	sar    r14,0x3
+    1c74:	49 c1 fe ff                                     	sar    r14,0xff
+    1c78:	49 d1 ff                                        	sar    r15,1
+    1c7b:	49 d3 ff                                        	sar    r15,cl
+    1c7e:	49 c1 ff 03                                     	sar    r15,0x3
+    1c82:	49 c1 ff ff                                     	sar    r15,0xff
+    1c86:	48 d1 bc 4b 34 12 00 00                         	sar    QWORD PTR [rbx+rcx*2+0x1234],1
+    1c8e:	48 d3 bc 4b 34 12 00 00                         	sar    QWORD PTR [rbx+rcx*2+0x1234],cl
+    1c96:	48 c1 bc 4b 34 12 00 00 03                      	sar    QWORD PTR [rbx+rcx*2+0x1234],0x3
+    1c9f:	48 c1 bc 4b 34 12 00 00 ff                      	sar    QWORD PTR [rbx+rcx*2+0x1234],0xff
+    1ca8:	48 d1 e0                                        	shl    rax,1
