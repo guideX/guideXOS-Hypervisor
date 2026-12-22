@@ -1,5 +1,21 @@
 # LOONGARCH LA64 coverage matrix
 
+## LOONGARCH-7 bit counting and fields
+
+The application-level subset contains 96 qualified instructions. The 12
+additions are CLO, CLZ, CTO, CTZ, BSTRINS and BSTRPICK in W and D forms.
+The [LOONGARCH-7 report](phase-loongarch-7-report.md) records opcode masks,
+field handling, independent traces and checkpoint results.
+
+| Subsystem | Coverage |
+|---|---|
+| Counts | Leading and trailing zero or one counts across 32 or 64 bits |
+| Insertion | Inclusive fields, preserved destination bits, aliases and word sign extension |
+| Extraction | Inclusive fields, zero extension and word-result sign extension |
+| Invalid bounds | Reversed bounds fault without retirement under the emulator policy |
+| Production | 113 retirements at each of two placements, checksum `0x85ea` |
+| Reference | 386 matching QEMU boundaries per configuration |
+
 ## LOONGARCH-5 comparisons and scaled arithmetic
 
 The qualified application-level subset contains 70 architectural instructions.
