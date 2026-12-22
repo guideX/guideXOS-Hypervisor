@@ -1,0 +1,106 @@
+Disassembly of section .text:
+
+00000000 <.text>:
+	...
+     100:	90 10 20 0a 	mov  0xa, %o0
+     104:	40 00 00 05 	call  0x118
+     108:	01 00 00 00 	nop
+     10c:	82 02 20 01 	add  %o0, 1, %g1
+     110:	10 80 00 0d 	b  0x144
+     114:	01 00 00 00 	nop
+     118:	81 e0 20 00 	save  %g0, 0, %g0
+     11c:	90 06 20 02 	add  %i0, 2, %o0
+     120:	40 00 00 05 	call  0x134
+     124:	01 00 00 00 	nop
+     128:	b0 02 20 03 	add  %o0, 3, %i0
+     12c:	81 c7 e0 08 	ret
+     130:	81 e8 00 00 	restore
+     134:	81 e0 20 00 	save  %g0, 0, %g0
+     138:	b0 06 20 04 	add  %i0, 4, %i0
+     13c:	81 c7 e0 08 	ret
+     140:	81 e8 00 00 	restore
+     144:	01 00 00 00 	nop
+	...
+     200:	81 e0 20 00 	save  %g0, 0, %g0
+     204:	81 e0 20 00 	save  %g0, 0, %g0
+     208:	81 e0 20 00 	save  %g0, 0, %g0
+     20c:	81 e0 20 00 	save  %g0, 0, %g0
+     210:	81 e0 20 00 	save  %g0, 0, %g0
+     214:	81 e0 20 00 	save  %g0, 0, %g0
+     218:	81 e0 20 00 	save  %g0, 0, %g0
+     21c:	82 10 20 01 	mov  1, %g1
+	...
+     300:	81 e0 20 00 	save  %g0, 0, %g0
+     304:	81 e0 20 00 	save  %g0, 0, %g0
+     308:	81 e0 20 00 	save  %g0, 0, %g0
+     30c:	81 e0 20 00 	save  %g0, 0, %g0
+     310:	81 e0 20 00 	save  %g0, 0, %g0
+     314:	81 e0 20 00 	save  %g0, 0, %g0
+     318:	81 e8 20 00 	restore
+     31c:	81 e8 20 00 	restore
+     320:	81 e8 20 00 	restore
+     324:	81 e8 20 00 	restore
+     328:	81 e8 20 00 	restore
+     32c:	81 e8 20 00 	restore
+     330:	81 e8 20 00 	restore
+     334:	82 10 20 02 	mov  2, %g1
+	...
+     400:	a1 e0 20 09 	save  %g0, 9, %l0
+     404:	82 10 20 03 	mov  3, %g1
+	...
+     480:	a0 10 00 00 	mov  %g0, %l0
+     484:	a2 10 00 00 	mov  %g0, %l1
+     488:	a4 10 00 00 	mov  %g0, %l2
+     48c:	a6 10 00 00 	mov  %g0, %l3
+     490:	a8 10 00 00 	mov  %g0, %l4
+     494:	aa 10 00 00 	mov  %g0, %l5
+     498:	ac 10 00 00 	mov  %g0, %l6
+     49c:	ae 10 00 00 	mov  %g0, %l7
+     4a0:	90 10 00 00 	mov  %g0, %o0
+     4a4:	92 10 00 00 	mov  %g0, %o1
+     4a8:	94 10 00 00 	mov  %g0, %o2
+     4ac:	96 10 00 00 	mov  %g0, %o3
+     4b0:	98 10 00 00 	mov  %g0, %o4
+     4b4:	9a 10 00 00 	mov  %g0, %o5
+     4b8:	9c 10 00 00 	mov  %g0, %sp
+     4bc:	9e 10 00 00 	mov  %g0, %o7
+     4c0:	83 53 00 00 	rdpr  %cleanwin, %g1
+     4c4:	82 00 60 01 	inc  %g1
+     4c8:	99 90 60 00 	wrpr  %g1, 0, %cleanwin
+     4cc:	83 f0 00 00 	retry
+	...
+     500:	40 00 00 03 	call  0x50c
+     504:	a1 e0 20 07 	save  %g0, 7, %l0
+     508:	01 00 00 00 	nop
+     50c:	82 10 20 04 	mov  4, %g1	! 0x4
+	...
+     600:	84 00 a0 01 	inc  %g2
+     604:	a1 e0 a0 00 	save  %g2, 0, %l0
+     608:	84 00 a0 01 	inc  %g2
+     60c:	a1 e0 a0 00 	save  %g2, 0, %l0
+     610:	84 00 a0 01 	inc  %g2
+     614:	a1 e0 a0 00 	save  %g2, 0, %l0
+     618:	84 00 a0 01 	inc  %g2
+     61c:	a1 e0 a0 00 	save  %g2, 0, %l0
+     620:	84 00 a0 01 	inc  %g2
+     624:	a1 e0 a0 00 	save  %g2, 0, %l0
+     628:	84 00 a0 01 	inc  %g2
+     62c:	a1 e0 a0 00 	save  %g2, 0, %l0
+     630:	83 e8 40 10 	restore  %g1, %l0, %g1
+     634:	83 e8 40 10 	restore  %g1, %l0, %g1
+     638:	83 e8 40 10 	restore  %g1, %l0, %g1
+     63c:	83 e8 40 10 	restore  %g1, %l0, %g1
+     640:	83 e8 40 10 	restore  %g1, %l0, %g1
+     644:	83 e8 40 10 	restore  %g1, %l0, %g1
+	...
+    1000:	81 88 00 00 	saved
+    1004:	83 f0 00 00 	retry
+	...
+    1400:	81 88 00 00 	saved
+    1404:	83 f0 00 00 	retry
+	...
+    1800:	83 88 00 00 	restored
+    1804:	83 f0 00 00 	retry
+	...
+    1c00:	83 88 00 00 	restored
+    1c04:	83 f0 00 00 	retry

@@ -2022,10 +2022,15 @@ void testJmplQualification(const std::string& forwardPath, const std::string& ca
 
 #include "sparc64_phase4_tests.inc"
 #include "sparc64_phase5_tests.inc"
+#include "sparc64_phase6_tests.inc"
 
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--phase6") {
+        testSPARC64Phase6(argv[2]);
+        return 0;
+    }
     if (argc == 3 && std::string(argv[1]) == "--phase5") {
         testSPARC64Phase5(argv[2]);
         return 0;

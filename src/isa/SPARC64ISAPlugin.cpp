@@ -12,9 +12,10 @@ namespace ia64 {
 namespace {
 
 constexpr size_t kLegacySerializedSize = 1116;
-constexpr size_t kSerializedSize = 1476;
+constexpr size_t kVersion2SerializedSize = 1476;
+constexpr size_t kSerializedSize = 1480;
 constexpr uint32_t kLegacyStateVersion = 1;
-constexpr uint32_t kStateVersion = 2;
+constexpr uint32_t kStateVersion = 3;
 constexpr uint16_t kIllegalInstructionTrap = 0x010;
 constexpr uint16_t kPrivilegedOpcodeTrap = 0x011;
 constexpr uint16_t kMemAddressNotAlignedTrap = 0x034;
@@ -304,6 +305,13 @@ std::string instructionText(const uint32_t word, uint8_t op, uint8_t op2, uint8_
             return text.str();
         }
 
+        if (op3 == 0x31) {
+            if (rd == 0) return "saved";
+            if (rd == 1) return "restored";
+            text << ".word 0x" << std::hex << std::setw(8) << std::setfill('0') << word;
+            return text.str();
+        }
+
         const char* mnemonic = nullptr;
         switch (op3) {
             case 0x00: mnemonic = "add"; break;
@@ -316,6 +324,8 @@ std::string instructionText(const uint32_t word, uint8_t op, uint8_t op2, uint8_
             case 0x12: mnemonic = "orcc"; break;
             case 0x13: mnemonic = "xorcc"; break;
             case 0x14: mnemonic = "subcc"; break;
+            case 0x3c: mnemonic = "save"; break;
+            case 0x3d: mnemonic = "restore"; break;
             case 0x25: mnemonic = "sllx"; break;
             case 0x26: mnemonic = "srlx"; break;
             case 0x27: mnemonic = "srax"; break;
@@ -401,6 +411,9 @@ void SPARC64ISAState::serialize(uint8_t* buffer) const {
     for (const auto& window : outs_) {
         for (uint64_t value : window) writeU64BE(buffer, offset, value);
     }
+    const uint32_t windows = uint32_t{cansave_} | (uint32_t{canrestore_} << 3) |
+        (uint32_t{cleanwin_} << 6) | (uint32_t{otherwin_} << 9) | (uint32_t{wstate_} << 12);
+    writeU32BE(buffer, offset, windows);
 
     if (offset != kSerializedSize) {
         throw std::logic_error("SPARC64 state serializer size mismatch");
@@ -453,11 +466,12 @@ void SPARC64ISAState::deserialize(const uint8_t* buffer) {
         ccr_ = newCcr;
         asi_ = 0;
         pstate_ = 0;
+        cansave_ = 6; canrestore_ = 0; cleanwin_ = 7; otherwin_ = 0; wstate_ = 0;
         pc_ = newPC;
         npc_ = newNPC;
         return;
     }
-    if (version != kStateVersion) {
+    if (version != 2 && version != kStateVersion) {
         throw std::invalid_argument("Unsupported SPARC64 state version");
     }
 
@@ -497,10 +511,12 @@ void SPARC64ISAState::deserialize(const uint8_t* buffer) {
     for (auto& window : newOuts) {
         for (uint64_t& value : window) value = readU64BE(buffer, offset);
     }
+    const uint32_t windows = version == 3 ? readU32BE(buffer, offset) : (6U | (7U << 6));
     const bool invalidZeroGlobal = std::any_of(
         newGlobalBanks.begin(), newGlobalBanks.end(),
         [](const auto& bank) { return bank[0] != 0; });
-    if (offset != kSerializedSize || invalidZeroGlobal ||
+    if (offset != (version == 3 ? kSerializedSize : kVersion2SerializedSize) ||
+        (windows & ~0x3ffffU) != 0 || invalidZeroGlobal ||
         newTrapStack[0].tpc != 0 || newTrapStack[0].tnpc != 0 ||
         newTrapStack[0].tstate != 0 || newTrapStack[0].tt != 0) {
         throw std::invalid_argument("Invalid SPARC64 serialized register data");
@@ -518,6 +534,11 @@ void SPARC64ISAState::deserialize(const uint8_t* buffer) {
     globalBanks_ = newGlobalBanks;
     locals_ = newLocals;
     outs_ = newOuts;
+    cansave_ = windows & 7U;
+    canrestore_ = (windows >> 3) & 7U;
+    cleanwin_ = (windows >> 6) & 7U;
+    otherwin_ = (windows >> 9) & 7U;
+    wstate_ = (windows >> 12) & 63U;
 }
 
 std::string SPARC64ISAState::toString() const {
@@ -544,6 +565,7 @@ void SPARC64ISAState::reset() {
     trapStack_.fill(SPARC64TrapStackEntry{});
     tba_ = 0;
     cwp_ = 0;
+    cansave_ = 6; canrestore_ = 0; cleanwin_ = 7; otherwin_ = 0; wstate_ = 0;
     ccr_ = 0;
     tl_ = 0;
     asi_ = 0;
@@ -674,6 +696,14 @@ bool SPARC64ISAPlugin::enterSynchronousTrap(uint16_t trapType) {
         static_cast<uint64_t>(state_.getCWP());
     state_.saveTrapEntry(newTL, savedPC, savedNPC, tstate, trapType);
     state_.setTL(newTL);
+    const unsigned oldCwp = state_.getCWP();
+    if (trapType == 0x024) {
+        state_.setCWP(static_cast<uint8_t>((oldCwp + 1) & 7));
+    } else if (trapType >= 0x080 && trapType <= 0x0bf) {
+        state_.setCWP(static_cast<uint8_t>((oldCwp + state_.getCANSAVE() + 2) & 7));
+    } else if (trapType >= 0x0c0 && trapType <= 0x0ff) {
+        state_.setCWP(static_cast<uint8_t>((oldCwp + 7) & 7));
+    }
 
     if (oldTL == SPARC64ISAState::MaxTrapLevel - 1U) {
         // UltraSPARC-IIi sends a TL5 trap to RSTVaddr+0x40. PSTATE.TLE is
@@ -844,7 +874,7 @@ ISADecodeResult SPARC64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
         // 77 permits ignoring those fields; this profile consistently chooses
         // that defined option. WRPR consumes the normal Format 3 operands.
         defined = decoded_.op3 == 0x38 || decoded_.op3 == 0x2a ||
-                  decoded_.op3 == 0x32 || decoded_.op3 == 0x3e ||
+                  decoded_.op3 == 0x32 || decoded_.op3 == 0x3e || decoded_.op3 == 0x31 ||
                   isDefinedArithmeticOp3(decoded_.op3);
         if (defined && decoded_.op3 >= 0x25 && decoded_.op3 <= 0x27 && decoded_.immediate) {
             const bool extended = ((decoded_.word >> 12) & 1U) != 0;
@@ -937,10 +967,35 @@ ISAExecutionResult SPARC64ISAPlugin::execute(IMemory&, const ISADecodeResult& de
     }
 
     if (decoded_.op == kOpFormat3 &&
-        (decoded_.op3 == 0x2a || decoded_.op3 == 0x32 || decoded_.op3 == 0x3e)) {
+        (decoded_.op3 == 0x2a || decoded_.op3 == 0x32 || decoded_.op3 == 0x3e || decoded_.op3 == 0x31)) {
         if ((state_.getPState() & SPARC64ISAState::PStatePriv) == 0) {
             if (deliverPrivilegedOpcodeTrap()) return ISAExecutionResult::TRAP;
             return ISAExecutionResult::EXCEPTION;
+        }
+
+        if (decoded_.op3 == 0x31) {
+            if (decoded_.rd > 1) {
+                if (deliverIllegalInstructionTrap()) return ISAExecutionResult::TRAP;
+                return ISAExecutionResult::EXCEPTION;
+            }
+            const unsigned cs = state_.getCANSAVE(), cr = state_.getCANRESTORE();
+            const unsigned ow = state_.getOTHERWIN();
+            // IIi implements three bits, including implicit updates. Software
+            // is responsible for maintaining consistent window accounting.
+            if (decoded_.rd == 0) {
+                state_.setCANSAVE(cs + 1);
+                if (ow) state_.setOTHERWIN(ow - 1);
+                else state_.setCANRESTORE(cr - 1);
+            } else {
+                state_.setCANRESTORE(cr + 1);
+                if (state_.getCLEANWIN() < 7) state_.setCLEANWIN(state_.getCLEANWIN() + 1);
+                if (ow) state_.setOTHERWIN(ow - 1);
+                else state_.setCANSAVE(cs - 1);
+            }
+            const uint64_t next = state_.getNPC();
+            state_.setPCAndNPC(next, next + 4);
+            lastDiagnostic_.clear();
+            return ISAExecutionResult::CONTINUE;
         }
 
         if (decoded_.op3 == 0x3e) {
@@ -977,6 +1032,11 @@ ISAExecutionResult SPARC64ISAPlugin::execute(IMemory&, const ISADecodeResult& de
                 case 6: value = state_.getPState(); break;
                 case 7: value = state_.getTL(); break;
                 case 9: value = state_.getCWP(); break;
+                case 10: value = state_.getCANSAVE(); break;
+                case 11: value = state_.getCANRESTORE(); break;
+                case 12: value = state_.getCLEANWIN(); break;
+                case 13: value = state_.getOTHERWIN(); break;
+                case 14: value = state_.getWSTATE(); break;
                 default:
                     lastDiagnostic_ = "Valid RDPR selector is not implemented by this profile";
                     return ISAExecutionResult::EXCEPTION;
@@ -993,6 +1053,20 @@ ISAExecutionResult SPARC64ISAPlugin::execute(IMemory&, const ISADecodeResult& de
             ? static_cast<uint64_t>(signExtend13(static_cast<uint16_t>(word & 0x1fffU)))
             : state_.readRegister(decoded_.rs2);
         const uint64_t value = source1 ^ source2;
+        if (selector >= 9 && selector <= 14) {
+            switch (selector) {
+                case 9: state_.setCWP(static_cast<uint8_t>(value & 7)); break;
+                case 10: state_.setCANSAVE(value); break;
+                case 11: state_.setCANRESTORE(value); break;
+                case 12: state_.setCLEANWIN(value); break;
+                case 13: state_.setOTHERWIN(value); break;
+                case 14: state_.setWSTATE(value); break;
+            }
+            const uint64_t next = state_.getNPC();
+            state_.setPCAndNPC(next, next + 4);
+            lastDiagnostic_.clear();
+            return ISAExecutionResult::CONTINUE;
+        }
         SPARC64TrapStackEntry entry = state_.getTrapStackEntry(state_.getTL());
         switch (selector) {
             case 0:
@@ -1047,6 +1121,39 @@ ISAExecutionResult SPARC64ISAPlugin::execute(IMemory&, const ISADecodeResult& de
         // pending target. AM masks instruction accesses; UltraSPARC-IIi stores
         // the low 32 bits of the PC as the link value above.
         state_.setPCAndNPC(originalNPC, target);
+        lastDiagnostic_.clear();
+        return ISAExecutionResult::CONTINUE;
+    }
+
+    if (decoded_.op == kOpFormat3 && (decoded_.op3 == 0x3c || decoded_.op3 == 0x3d)) {
+        const bool save = decoded_.op3 == 0x3c;
+        const unsigned cs = state_.getCANSAVE(), cr = state_.getCANRESTORE();
+        const unsigned ow = state_.getOTHERWIN(), clean = state_.getCLEANWIN();
+        if (cs + cr + ow != 6 || clean < cr) {
+            lastDiagnostic_ = "SPARC64 SAVE/RESTORE requires consistent window accounting";
+            return ISAExecutionResult::EXCEPTION;
+        }
+        uint16_t trap = 0;
+        if ((save && cs == 0) || (!save && cr == 0)) {
+            const unsigned selector = ow ? (state_.getWSTATE() >> 3) : (state_.getWSTATE() & 7);
+            trap = static_cast<uint16_t>((save ? 0x80 : 0xc0) | (ow ? 0x20 : 0) | (selector << 2));
+        } else if (save && clean == cr) {
+            trap = 0x24;
+        }
+        if (trap) {
+            if (enterSynchronousTrap(trap)) return ISAExecutionResult::TRAP;
+            return ISAExecutionResult::EXCEPTION;
+        }
+        const uint64_t a = state_.readRegister(decoded_.rs1);
+        const uint64_t b = decoded_.immediate
+            ? static_cast<uint64_t>(signExtend13(static_cast<uint16_t>(word & 0x1fffU)))
+            : state_.readRegister(decoded_.rs2);
+        state_.setCWP(static_cast<uint8_t>((state_.getCWP() + (save ? 1 : 7)) & 7));
+        state_.setCANSAVE(save ? cs - 1 : cs + 1);
+        state_.setCANRESTORE(save ? cr + 1 : cr - 1);
+        state_.writeRegister(decoded_.rd, a + b);
+        const uint64_t next = state_.getNPC();
+        state_.setPCAndNPC(next, next + 4);
         lastDiagnostic_.clear();
         return ISAExecutionResult::CONTINUE;
     }
@@ -1138,7 +1245,11 @@ std::vector<uint8_t> SPARC64ISAPlugin::serialize_state() const {
 }
 
 bool SPARC64ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
-    if (data.size() != state_.getStateSize() && data.size() != kLegacySerializedSize) return false;
+    if (data.size() < 8) return false;
+    const size_t expected = data[4] == 0 && data[5] == 0 && data[6] == 0
+        ? (data[7] == 1 ? kLegacySerializedSize : data[7] == 2 ? kVersion2SerializedSize :
+           data[7] == 3 ? kSerializedSize : 0) : 0;
+    if (data.size() != expected) return false;
     try {
         SPARC64ISAState restored;
         restored.deserialize(data.data());

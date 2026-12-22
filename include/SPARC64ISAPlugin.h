@@ -55,6 +55,17 @@ public:
 
     uint8_t getCWP() const { return cwp_; }
     void setCWP(uint8_t cwp);
+    uint8_t getCANSAVE() const { return cansave_; }
+    uint8_t getCANRESTORE() const { return canrestore_; }
+    uint8_t getCLEANWIN() const { return cleanwin_; }
+    uint8_t getOTHERWIN() const { return otherwin_; }
+    uint8_t getWSTATE() const { return wstate_; }
+    // Individual privileged writes may temporarily leave the counters inconsistent.
+    void setCANSAVE(uint64_t v) { cansave_ = static_cast<uint8_t>(v & 7); }
+    void setCANRESTORE(uint64_t v) { canrestore_ = static_cast<uint8_t>(v & 7); }
+    void setCLEANWIN(uint64_t v) { cleanwin_ = static_cast<uint8_t>(v & 7); }
+    void setOTHERWIN(uint64_t v) { otherwin_ = static_cast<uint8_t>(v & 7); }
+    void setWSTATE(uint64_t v) { wstate_ = static_cast<uint8_t>(v & 63); }
     uint8_t getCCR() const { return ccr_; }
     void setCCR(uint8_t ccr) { ccr_ = ccr; }
     uint8_t getTL() const { return tl_; }
@@ -82,6 +93,7 @@ private:
     std::array<SPARC64TrapStackEntry, TrapStackEntryCount> trapStack_{};
     uint64_t tba_ = 0;
     uint8_t cwp_ = 0;
+    uint8_t cansave_ = 6, canrestore_ = 0, cleanwin_ = 7, otherwin_ = 0, wstate_ = 0;
     uint8_t ccr_ = 0;
     uint8_t tl_ = 0;
     uint8_t asi_ = 0;

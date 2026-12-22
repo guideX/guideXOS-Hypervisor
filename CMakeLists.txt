@@ -739,6 +739,9 @@ add_test(NAME SPARC64IntegerControlFlow
 add_test(NAME SPARC64BPr
     COMMAND test_sparc64_minimal_execution --phase5
         "${CMAKE_SOURCE_DIR}/test_programs/sparc64")
+add_test(NAME SPARC64RegisterWindows
+    COMMAND test_sparc64_minimal_execution --phase6
+        "${CMAKE_SOURCE_DIR}/test_programs/sparc64")
 add_test(NAME ELFValidationTests COMMAND test_elf_validation)
 
 # Installation rules (optional)
