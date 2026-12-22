@@ -20,7 +20,7 @@ Reset starts in SVC with CPSR 0x000001D3 and PC zero, preserving ARM32-1. The em
 | Undefined | 0x1B | UND | UND |
 | System | 0x1F | User/System | None |
 
-User is unprivileged. System is privileged and shares the User register bank. R0-R7 are shared, R8-R12 have separate FIQ and non-FIQ banks, and R13-R14 use the six banks shown above. PC is shared and stores the current instruction address. Supported data-processing reads of R15 return that address plus 8. The supported PC write is the bounded MOVS PC, LR exception return.
+User is unprivileged. System is privileged and shares the User register bank. R0-R7 are shared, R8-R12 have separate FIQ and non-FIQ banks, and R13-R14 use the six banks shown above. PC is shared and stores the current instruction address. Supported data-processing reads of R15 return that address plus 8. PC writes are limited to the bounded MOVS PC, LR and SUBS PC, LR, #4/#8 exception returns.
 
 Mode decoding is centralized. Monitor and Hyp are deferred with the Security and Virtualization Extensions. Changing mode only changes CPSR.M and the visible register selection. It does not save CPSR, alter PC, or perform exception entry.
 
@@ -38,7 +38,9 @@ SPSR access from User or System, PC operands and zero MSR field masks have archi
 
 A32 SVC and the permanently undefined UDF encoding enter Supervisor and Undefined mode respectively. The original CPSR is saved in the destination SPSR, and the next instruction address is written to the destination LR. Entry sets CPSR.I, selects the destination mode and dispatches to the configured vector base plus 0x08 or 0x04. The profile fixes ARM instruction state and little-endian execution. Other modeled CPSR fields and unrelated banks are preserved.
 
-The VM fetches instructions at the vector normally. A failed fetch reports a fetch error without recursively delivering an exception. Unsupported instructions remain emulator errors. The exact MOVS PC, LR form restores CPSR from the current SPSR and branches to the saved LR with bits [1:0] cleared for ARM state. User and System modes lack an SPSR and reject this operation. Unsupported status states are rejected before restoration.
+The VM fetches vector instructions normally. Ordinary backing failures stop execution without recursive delivery. A provider explicitly signaling a synchronous external abort enters Prefetch Abort. Unsupported instructions remain emulator errors. MOVS PC, LR and SUBS PC, LR, #4/#8 restore CPSR from the active SPSR and branch to the aligned return address. User and System modes lack an SPSR and reject these operations. Unsupported status states are rejected before restoration.
+
+Data Abort uses vector +0x10 and LR equal to the faulting instruction address plus eight. Prefetch Abort uses +0x0c and LR equal to that address plus four. Both enter ABT, save CPSR to SPSR_abt and set A and I. Same-mode nesting overwrites the active ABT bank.
 
 Exception entry overwrites the destination bank's LR and SPSR, including on same-mode entry. Guest software must save them explicitly when nesting into the same mode. There is no hidden exception stack.
 
@@ -54,26 +56,33 @@ DFSR/DFAR and IFSR/IFAR use CP15 opc1=0, CRm=c0, with CRn=c5/c6
 and opc2=0/1 for status or 0/2 for addresses. Access is privileged.
 Guest translation and permission faults remain unimplemented.
 
+The bounded flat backing models normal memory for supported unaligned data
+transfers when SCTLR.A is clear. ARM DDI 0406C.d B3.2 assigns Strongly-Ordered
+attributes to data accesses with stage 1 disabled. Cortex-A15 QEMU aborts the
+unaligned accesses in this configuration. The recovery evidence records those
+differences and separately verifies the VM's bounded normal-memory behavior.
+Device accesses require explicit fetch or atomic-write opt-in where applicable.
+
 GXAR v4 appends the four fault registers to the v3 payload. The 180-byte
-format accepts v1–v3 with deterministic zero fault-register defaults.
+format accepts v1â€“v3 with deterministic zero fault-register defaults.
 
 CP15 supports MIDR and MPIDR reads, SCTLR and VBAR reads and writes, and the deprecated CP15 ISB, DSB and DMB operations. The exact A32 ISB SY instruction is also supported. MIDR is synthetic 0x000F0000 and MPIDR is zero. No additional feature registers advertise unimplemented facilities.
 
-SCTLR resets to 0x00C50078. V is the only mutable field. The fixed-one bits are 23, 22, 18, 16, 6, 5, 4 and 3. Requests to set other bits stop execution without changing architectural state. MMU, caches, alignment controls, endian changes and Thumb exception entry are unimplemented. User CP15 accesses except the enabled legacy barriers enter Undefined Instruction. Unallocated primary registers also enter Undefined Instruction. Unknown privileged selectors in allocated primary registers and unpredictable register operands or read-only writes stop execution. Control changes take effect at instruction boundaries.
+SCTLR resets to 0x00C50078. A and V are mutable. The fixed-one bits are 23, 22, 18, 16, 6, 5, 4 and 3. Requests to set other bits stop execution without changing architectural state. MMU, caches, endian changes and Thumb exception entry are unimplemented. User CP15 accesses except the enabled legacy barriers enter Undefined Instruction. Unallocated primary registers also enter Undefined Instruction. Unknown privileged selectors and unpredictable register operands or read-only writes stop execution. Control changes take effect at instruction boundaries.
 
-The [system-control contract](ARM32-4-CONTRACT.md) records the architectural scope and reference differences. IRQ/FIQ, abort delivery, MMU, Thumb execution, general load/store and branch families, Security and Virtualization Extensions, and Linux boot remain outside the profile.
+The [system-control contract](ARM32-4-CONTRACT.md) records the earlier architectural scope and reference differences. IRQ/FIQ delivery, MMU, Thumb execution, additional load/store and branch families, Security and Virtualization Extensions, and Linux boot remain outside the profile. BIC supports immediate and unshifted register operands with PC operands excluded.
 
 The [Arm ARM DDI 0406C.d](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e) defines SVC in A8.8.229, UDF in A8.8.248, exception entry in B1.9, MOV in A8.8.105 and exception return in B9.3.20. BranchWritePC is defined in A2. The fixed configuration selects the non-Hyp, non-Monitor paths.
 
 ## Serialization
 
-GXAR version 3 is 164 bytes. All multibyte values are little-endian. The first 156 bytes retain the version 2 payload layout with the updated header.
+GXAR version 4 is 180 bytes. All multibyte values are little-endian. The first 164 bytes retain the version 3 payload layout with the updated header.
 
 | Offset | Size | Contents |
 | ---: | ---: | --- |
 | 0 | 4 | GXAR magic |
-| 4 | 2 | Version 3 |
-| 6 | 2 | Payload length 156 |
+| 4 | 2 | Version 4 |
+| 6 | 2 | Payload length 172 |
 | 8 | 32 | R0-R7 |
 | 40 | 20 | Non-FIQ R8-R12 |
 | 60 | 20 | FIQ R8-R12 |
@@ -83,8 +92,12 @@ GXAR version 3 is 164 bytes. All multibyte values are little-endian. The first 1
 | 136 | 20 | SPSRs in FIQ, IRQ, SVC, ABT, UND order |
 | 156 | 4 | SCTLR |
 | 160 | 4 | VBAR |
+| 164 | 4 | DFSR |
+| 168 | 4 | DFAR |
+| 172 | 4 | IFSR |
+| 176 | 4 | IFAR |
 
-The plugin accepts the 156-byte version 2 and 76-byte version 1 SVC formats. Both migrate with SCTLR=0x00C50078 and VBAR=0, preserving the prior fixed low-vector behavior. Version 1 visible registers and CPSR are restored into the corresponding banks. Absent banks are zeroed and SPSRs receive the deterministic reset value. Invalid status or control contents are rejected. The vector interface validates the exact version and length before decoding, and restoration commits only after all fields validate. The inherited pointer interface requires a complete buffer of the size indicated by the header.
+The plugin accepts the 164-byte version 3, 156-byte version 2 and 76-byte version 1 SVC formats. All migrate with zero fault registers. Versions 1 and 2 also migrate with SCTLR=0x00C50078 and VBAR=0. Version 1 visible registers and CPSR are restored into the corresponding banks. Absent banks are zeroed and SPSRs receive the deterministic reset value. Invalid status or control contents are rejected. The vector interface validates the exact version and length before decoding, and restoration commits only after all fields validate. The inherited pointer interface requires a complete buffer of the size indicated by the header.
 
 ## Qualification
 

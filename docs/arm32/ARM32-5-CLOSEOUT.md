@@ -1,3 +1,19 @@
+# ARM32-5 bounded memory and fault qualification
+
+**ARM32_MEMORY_FAULTS_ACCEPTED_WITH_BASELINE_EXCEPTION**
+
+The [recovery report](ARM32-5R1-QUALIFICATION-RECOVERY.md) records the post-fix qualification, gates A–N, limitations and SSH result. The original partial closeout is preserved below.
+
+Both Debug and assertion-enabled Release passed all five ARM32 suites, with 6,981 checks per configuration. The selected CTest result was 9/10 in each configuration. The inherited IA-64 NaT assertion remains. All 92 isolated downstream outcomes match the authenticated baseline and ARM32-4 evidence, with 83 passes and nine inherited failures per configuration.
+
+Fresh [reference evidence](ARM32-5-reference-evidence.json) records 21 foundation, 88 banked, 31 exception, 41 system-control, 40 memory and 12 BIC steps. Two memory steps required explicit reference adjustments for MMU-disabled unaligned accesses. The VM independently tests its bounded normal-memory behavior. [Shared comparison](ARM32-5-shared-comparison.json) contains the isolated outcomes.
+
+The recorded build attempts emitted 861 Debug and 792 Release compiler warning lines, including repeated diagnostics across targets and rebuilds. LLVM emitted one expected CP15 barrier deprecation warning per control-reference run. No selected tests were skipped. The broader CTest suite was not run. An extra ELF validation target failed to link in the initial Debug attempt. The established qualification targets built successfully afterward.
+
+SSH push and remote query returned `Permission denied (publickey)`. Local commits remain intact. The shared phase marker was unchanged.
+
+## Historical partial closeout
+
 # ARM32-5 bounded memory and fault delivery
 
 **ARM32_MEMORY_FAULTS_PARTIAL**
@@ -16,7 +32,7 @@ Abort entry selects ABT, saves CPSR to SPSR_abt, sets I and A, preserves other m
 
 CP15 DFSR/DFAR and IFSR/IFAR are privileged read/write. The bounded short-format status values are 1 for alignment and 8 for synchronous external abort. DFSR.WnR records writes. Address registers hold the faulting address. Unsupported translation and permission faults are never synthesized. Fault-register reset values are deterministic emulator defaults.
 
-GXAR v4 is 180 bytes. The v3 payload through offset 163 is retained with the updated header. Four little-endian words at offsets 164, 168, 172 and 176 hold DFSR, DFAR, IFSR and IFAR. Versions 1–3 migrate with zero fault registers. Restore validates the complete payload before committing.
+GXAR v4 is 180 bytes. The v3 payload through offset 163 is retained with the updated header. Four little-endian words at offsets 164, 168, 172 and 176 hold DFSR, DFAR, IFSR and IFAR. Versions 1â€“3 migrate with zero fault registers. Restore validates the complete payload before committing.
 
 ## Gates
 
