@@ -61,7 +61,9 @@ enum class InstructionId : uint8_t {
     Pcaddi, Pcaddu12i, Pcaddu18i, Pcalau12i,
     Slt, Sltu, Slti, Sltui, Addu16iD, AlslW, AlslWU, AlslD, MaskEqz, MaskNez,
     MulW, MulhW, MulhWU, MulD, MulhD, MulhDU,
-    DivW, DivWU, DivD, DivDU, ModW, ModWU, ModD, ModDU
+    DivW, DivWU, DivD, DivDU, ModW, ModWU, ModD, ModDU,
+    CloW, CloD, ClzW, ClzD, CtoW, CtoD, CtzW, CtzD,
+    BstrinsW, BstrinsD, BstrpickW, BstrpickD
 };
 
 enum class DecodeClass : uint8_t {
@@ -93,6 +95,8 @@ struct DecodedInstruction {
     uint8_t rj = 0;
     uint8_t rk = 0;
     int64_t immediate = 0;
+    uint8_t msb = 0;
+    uint8_t lsb = 0;
     uint8_t length = static_cast<uint8_t>(kInstructionSize);
 };
 

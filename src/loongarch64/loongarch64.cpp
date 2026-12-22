@@ -22,7 +22,7 @@ struct OpcodePattern {
     uint32_t mask;
 };
 
-enum class OperandFormat { RRR, U12, Shift5, Shift6, I20, I12, I16, Shift2 };
+enum class OperandFormat { RRR, RR, FieldW, FieldD, U12, Shift5, Shift6, I20, I12, I16, Shift2 };
 
 struct IntegerOperation {
     uint32_t value;
@@ -33,7 +33,19 @@ struct IntegerOperation {
 };
 
 // GNU opcode values, checked against independently assembled fixtures.
-constexpr std::array<IntegerOperation, 56> kIntegerOperations{{
+constexpr std::array<IntegerOperation, 68> kIntegerOperations{{
+    {0x00001000u, 0xfffffc00u, InstructionId::CloW, OperandFormat::RR, "clo.w"},
+    {0x00001400u, 0xfffffc00u, InstructionId::ClzW, OperandFormat::RR, "clz.w"},
+    {0x00001800u, 0xfffffc00u, InstructionId::CtoW, OperandFormat::RR, "cto.w"},
+    {0x00001c00u, 0xfffffc00u, InstructionId::CtzW, OperandFormat::RR, "ctz.w"},
+    {0x00002000u, 0xfffffc00u, InstructionId::CloD, OperandFormat::RR, "clo.d"},
+    {0x00002400u, 0xfffffc00u, InstructionId::ClzD, OperandFormat::RR, "clz.d"},
+    {0x00002800u, 0xfffffc00u, InstructionId::CtoD, OperandFormat::RR, "cto.d"},
+    {0x00002c00u, 0xfffffc00u, InstructionId::CtzD, OperandFormat::RR, "ctz.d"},
+    {0x00600000u, 0xffe08000u, InstructionId::BstrinsW, OperandFormat::FieldW, "bstrins.w"},
+    {0x00800000u, 0xffc00000u, InstructionId::BstrinsD, OperandFormat::FieldD, "bstrins.d"},
+    {0x00608000u, 0xffe08000u, InstructionId::BstrpickW, OperandFormat::FieldW, "bstrpick.w"},
+    {0x00c00000u, 0xffc00000u, InstructionId::BstrpickD, OperandFormat::FieldD, "bstrpick.d"},
     {0x001c0000u, 0xffff8000u, InstructionId::MulW, OperandFormat::RRR, "mul.w"},
     {0x001c8000u, 0xffff8000u, InstructionId::MulhW, OperandFormat::RRR, "mulh.w"},
     {0x001d0000u, 0xffff8000u, InstructionId::MulhWU, OperandFormat::RRR, "mulh.wu"},
@@ -255,7 +267,12 @@ std::string formatInstruction(const DecodedInstruction& instruction) {
         if (operation->format != OperandFormat::I20) {
             out << ", r" << static_cast<unsigned>(instruction.rj);
         }
-        if (operation->format == OperandFormat::RRR) {
+        if (operation->format == OperandFormat::RR) {
+            return out.str();
+        } else if (operation->format == OperandFormat::FieldW || operation->format == OperandFormat::FieldD) {
+            out << ", " << static_cast<unsigned>(instruction.msb)
+                << ", " << static_cast<unsigned>(instruction.lsb);
+        } else if (operation->format == OperandFormat::RRR) {
             out << ", r" << static_cast<unsigned>(instruction.rk);
         } else {
             out << ", " << instruction.immediate;
@@ -388,6 +405,22 @@ DecodeResult decodeInstruction(uint32_t rawWord) {
         switch (operation.format) {
         case OperandFormat::RRR:
             break;
+        case OperandFormat::RR:
+            instruction.rk = 0;
+            break;
+        case OperandFormat::FieldW:
+        case OperandFormat::FieldD: {
+            const uint32_t mask = operation.format == OperandFormat::FieldW ? 31u : 63u;
+            instruction.msb = static_cast<uint8_t>((rawWord >> 16) & mask);
+            instruction.lsb = static_cast<uint8_t>((rawWord >> 10) & mask);
+            instruction.rk = 0;
+            // The manual defines inclusive fields. QEMU rejects reversed bounds.
+            if (instruction.lsb > instruction.msb) {
+                instruction.id = InstructionId::Invalid;
+                return {instruction, DecodeClass::InvalidOrUnclassified};
+            }
+            break;
+        }
         case OperandFormat::U12:
             instruction.immediate = (rawWord >> 10) & 0xfffu;
             instruction.rk = 0;
@@ -766,6 +799,34 @@ ia64::ISAExecutionResult ISAPlugin::execute(
     };
 
     switch (currentInstruction_.id) {
+    case InstructionId::CloW: value = std::countl_one(static_cast<uint32_t>(lhs)); writeResult = true; break;
+    case InstructionId::ClzW: value = std::countl_zero(static_cast<uint32_t>(lhs)); writeResult = true; break;
+    case InstructionId::CtoW: value = std::countr_one(static_cast<uint32_t>(lhs)); writeResult = true; break;
+    case InstructionId::CtzW: value = std::countr_zero(static_cast<uint32_t>(lhs)); writeResult = true; break;
+    case InstructionId::CloD: value = std::countl_one(lhs); writeResult = true; break;
+    case InstructionId::ClzD: value = std::countl_zero(lhs); writeResult = true; break;
+    case InstructionId::CtoD: value = std::countr_one(lhs); writeResult = true; break;
+    case InstructionId::CtzD: value = std::countr_zero(lhs); writeResult = true; break;
+    case InstructionId::BstrinsW: case InstructionId::BstrinsD:
+    case InstructionId::BstrpickW: case InstructionId::BstrpickD: {
+        const auto id = currentInstruction_.id;
+        const bool word = id == InstructionId::BstrinsW || id == InstructionId::BstrpickW;
+        const bool insert = id == InstructionId::BstrinsW || id == InstructionId::BstrinsD;
+        const unsigned low = currentInstruction_.lsb;
+        const unsigned width = currentInstruction_.msb - low + 1;
+        const uint64_t mask = width == 64 ? ~uint64_t{0} : (uint64_t{1} << width) - 1;
+        if (insert) {
+            // The destination is an input, including when it aliases rj.
+            const uint64_t old = state_.readGR(currentInstruction_.rd);
+            const uint64_t fieldMask = mask << low;
+            value = (old & ~fieldMask) | ((lhs & mask) << low);
+        } else {
+            value = (lhs >> low) & mask;
+        }
+        if (word) value = signExtend32(static_cast<uint32_t>(value));
+        writeResult = true;
+        break;
+    }
     case InstructionId::MulW:
         value = signExtend32(static_cast<uint32_t>(uint64_t{static_cast<uint32_t>(lhs)} * static_cast<uint32_t>(rhs)));
         writeResult = true; break;
