@@ -1,0 +1,154 @@
+GuideXOS Hypervisor - Phase RISCV-34 Report
+Authentic Linux writable filesystem qualification
+Date: 2026-12-20
+
+RESULT
+------
+Outcome A. Authentic Linux demonstrated bounded writable operations on the
+live initramfs filesystem. Debug and Release produced identical architectural
+evidence. The existing RISCV-33 read-only commands and launcher also passed
+unchanged baseline replays. No power-loss durability is established.
+
+Repository
+----------
+Branch RISCV, starting HEAD 5e582f2de41836e83033217f5db447d2a187fd09.
+The starting tracked tree was clean. The pre-existing untracked
+tests/fixtures/riscv_linux_execve/__pycache__/ was preserved and excluded.
+Its bytecode SHA-256 is 6b1a01ebbd2d12f45ed9c8318e7f8dc26d77aa873e5451a4800e7e78d3aa70da.
+The shared .phase and IA-64 implementation files were unchanged. No push,
+reset, clean, branch switch or QEMU run was performed. The phase marker now
+records RISCV-34 complete and RISCV-35 next.
+
+Pinned inputs
+-------------
+Linux v6.12 source commit adc218676eef25575469234709c2d87185ca223a
+Image:          60ccb1172ffbe4b49cbc4447e7ccb4b705b5d60a9e92d3f10cf02a0d46bbca2c
+vmlinux:        49a047dd85bac9e8da49f89907dfdcc845b8c9c564f9d6eb63ba76f68768d093
+config:         5dfc1dec7885ea79d1c6ca14262f7ff305d02ac37e74f01ee260cdd7317082ab
+source archive: efd408daeffacf42c89392b3eed88dc4d72920b39195cee8035f4114203284ad
+OpenSBI v1.8.1 source commit 74434f255873d74e56cc50aa762d1caf24c099f8
+firmware:       cc4410ef1a24fd5f9cbb9019f82802351b829187de75b756c45b60479245d7a3
+All pinned hashes matched. Firmware ELF and both historical child ELFs also
+matched their recorded hashes. The extracted source contains 62 unreadable
+Windows symlink entries. The source archive is the authoritative bundle check.
+
+Fixture and live guest results
+------------------------------
+The static RV64 PID 1 fixture extends the RISCV-33 UART launcher. The first
+run command invokes the writable workload. The accepted one-hart platform,
+restricted PMP domain, OpenSBI MRET and Linux U-mode entry are retained.
+The FDT keeps the accepted RISCV-33 compatible string. The separate child ELF
+is unchanged from RISCV-33 and has the qualified RISCV-29 hash.
+
+init.elf:                0c679d448f2eb88e51a011c3a37f02c618d04734a99e7e6b235f960e0284c68b
+child.elf:               035b5c35bf26ff9d7aa2702f12dc8bf18b7e15516ca19a6352a5568f4886b25f
+initramfs.cpio:           3b029dfcfd0c7fd2e70ec7fac8e5223098be298800eb8e3607a3f07b50a4de88
+platform-initramfs.dtb:  8d6b34ed4b05b181bcd9a7cde54f52beab2cfdbc5be603077c6509dbac2e94ae
+Both configurations generated identical inputs. The 23,912-byte uncompressed
+newc archive uses fixed timestamps and ownership. Linux reserved 0x6000 bytes
+at 0x81400000. The fixture contract rebuilt the archive and manifest and
+rejected malformed archives. This host-side check is separate from execution.
+
+The guest created /etc/riscv34-local with openat flags 194 (O_CREAT | O_EXCL |
+O_RDWR), wrote the 16 bytes 0123456789abcdef, sought to zero and read them.
+It sought to offset 4, wrote EDIT, read 0123EDIT89abcdef, closed and reopened
+the file, and read the modified contents. EOF returned 0. Exclusive create
+returned -17 (EEXIST) and opening a missing path returned -2 (ENOENT).
+A subsequent seek and read confirmed the contents were preserved. Unlinkat
+returned 0 and reopening returned -2.
+
+PID 1 created /etc/riscv34-shared and closed it before clone. Child PID 21,
+parent PID 1, independently opened it, read the original bytes, sought to
+offset 8, wrote CHLD, read 01234567CHLDcdef and closed it. The child continued
+through the existing execve and exit(42) path. PID 1 reaped PID 21 with wait4
+status 10752, reopened the file, verified the child's bytes, closed it,
+unlinked it and observed ENOENT on reopening. PID 1 wrote
+"guideXOS RISCV-34: writable fs ready" to UART0. The second launcher cycle
+used PID 22 and exit status 42. PID 1 acknowledged quit and continued through
+getpid and sched_yield in U-mode.
+
+The syscall observer checked 35 workload operations in order, their results,
+fd ownership, offsets, paths and byte contents. It sampled read buffers after
+Linux returned to U-mode and correlated the success write with UART TX.
+The syscall, wait4, process, console and page-walk records provide independent
+context. The guest checks each required syscall result and byte count.
+
+Architectural accounting
+------------------------
+Debug and Release matched across all 34 evidence files.
+Post-handoff retirements: 90,248,322; step calls: 90,261,224.
+U/S/M retirements: 3,531 / 85,825,494 / 4,419,297.
+Trap transitions: 12,772; interrupt transitions: 4,192; SBI calls: 4,392.
+Machine/supervisor timer interrupts: 1,946 / 1,937; external interrupts: 309.
+SRET/MRET: 2,385 / 10,387. Five expected COW store page faults were observed.
+Largest supervisor handler lifetime: 174,468 instructions. No dropped trap
+events, unmatched returns, privilege mismatches, uncertain lifetimes,
+architectural fault, terminal panic or host SBI provider were reported.
+Termination classification: process_lifecycle_complete, in U-mode after
+PID 1 continuation. The bounded run stopped at the observed completion point.
+
+Qualification
+-------------
+Both configurations built the 35 established targets plus the RISCV-33
+integration and observer and the new writable integration. Debug used -g -O2.
+The focused 38-test selection passed 38/38 in Debug (1507.39 s) and Release
+(1498.67 s). It includes EFI memory-map and IA-64 SAL checks and the existing
+RISCV-33 fixture and observer tests. The new writable fixture contract passed
+1/1 in each configuration. Authentic writable integration passed 1/1 in Debug
+(2946.74 s) and Release (3046.38 s). RISCV-33 integration passed 1/1 in Debug
+(1997.53 s) and Release (2076.68 s); all 33 replay files per configuration
+matched the corresponding historical evidence. All three direct IA-64
+regressions passed in both configurations. The full CTest suite was not run.
+
+The pre/post historical audit passed. It checked 1,845 historical files and
+8,247 directories, RISCV-31 (1,020 files, 1,377 directories), RISCV-32
+(920 files, 1,393 directories) and RISCV-33 (1,038 files, 1,413 directories).
+Hashes, lengths and timestamps matched the established manifests or snapshot.
+The documented RISCV-28 LastTest.log replacement remains an exception.
+The unreadable extracted Linux source symlinks remain a limitation.
+No historical build directory was used for CTest.
+
+Evidence and reproduction
+-------------------------
+Artifact root E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv34-artifacts
+Inputs are in inputs/Debug and inputs/Release. Guest evidence is in
+RISCV34/Debug and RISCV34/Release. RISCV33 contains baseline replays.
+See riscv34-pinned-and-fixture-hashes.json, the Debug/Release hash comparison,
+riscv33-baseline-comparison.json, riscv34-preservation-result.json, the
+pre/post manifests and the per-configuration build and test logs.
+
+From the repository root, with the established Windows CMake/Ninja toolchain
+and WSL RISC-V GNU 13.3.0, binutils 2.42, Python 3.12 and dtc 1.7.0, use the
+following commands. Set $r to a fresh artifact root for a new reproduction
+and adjust the artifact helper scripts' root paths before running them.
+The checked-in fixture build accepts an independently qualified child ELF.
+
+  $r = 'E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv34-artifacts'
+  $f = 'tests/fixtures/riscv_linux_writable_filesystem'
+  bash $f/build.sh <fresh-input-directory> <qualified-child.elf>
+  cmake -S . -B "$r/build-Release" -G Ninja -DCMAKE_BUILD_TYPE=Release "-DGUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT=$r"
+  cmake -S . -B "$r/build-Debug" -G Ninja -DCMAKE_BUILD_TYPE=Debug "-DCMAKE_CXX_FLAGS_DEBUG=-g -O2" "-DCMAKE_C_FLAGS_DEBUG=-g -O2" "-DGUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT=$r"
+  python -B "$r/run-writable.py" Release
+  python -B "$r/run-writable.py" Debug
+  python -B "$r/run-matrix.py" Release
+  python -B "$r/run-matrix.py" Debug
+  python -B "$r/compare.py"
+  python -B "$r/compare-baseline.py"
+  python -B "$r/preserve.py" post
+  git diff --check
+
+The matrix scripts configure the RISCV-33 input path, build the established
+target list and run the selected CTests and direct IA-64 binaries. Run
+preserve.py pre before qualification for a fresh preservation snapshot.
+The actual fixture builds used WSL bash with /mnt/d and /mnt/e paths, using
+the RISCV-33 child. Its hash matches the RISCV-29 input. The artifact build
+provenance's child_source label names the original RISCV-29 origin.
+
+Scope and next phase
+--------------------
+The live initramfs filesystem is RAM-backed. This proof establishes visibility
+across processes while the guest is running. It does not establish persistent
+storage, crash recovery, power-loss durability, general POSIX compliance or a
+shell. No production emulator, Linux, OpenSBI or IA-64 implementation changed.
+Recommend RISCV-35 qualify bounded file metadata and rename operations on the
+same live filesystem, with explicit error and cross-process visibility checks.

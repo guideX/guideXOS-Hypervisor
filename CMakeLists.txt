@@ -1624,6 +1624,32 @@ add_executable(test_riscv_linux_filesystem_observer
 add_test(NAME RiscVLinuxFilesystemObserverTests
          COMMAND test_riscv_linux_filesystem_observer)
 
+# RISCV-34 keeps the RISCV-33 launcher and adds a bounded writable workload.
+set(RISCV_LINUX_WRITABLE_INPUT_DIR "${GUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT}/inputs"
+    CACHE PATH "Path to RISCV-34 per-configuration writable fixtures")
+add_executable(test_riscv_linux_writable_filesystem
+    tests/test_riscv_linux_process_lifecycle.cpp
+    src/riscv/riscv_initramfs_contract.cpp
+    ${RISCV_LINUX_TEST_SOURCES})
+target_compile_definitions(test_riscv_linux_writable_filesystem
+    PRIVATE RISCV33_FILESYSTEM_CONSOLE=1 RISCV34_WRITABLE_FILESYSTEM=1
+            RISCV_LINUX_STARTUP_CONTINUATION=1 RISCV_LINUX_CONSOLE_CONTINUATION=1)
+target_link_libraries(test_riscv_linux_writable_filesystem PRIVATE bcrypt)
+add_test(NAME RiscVLinuxWritableFilesystemTests
+         COMMAND test_riscv_linux_writable_filesystem
+                 ${RISCV_OPENSBI_FW_BIN_COPY} ${RISCV_OPENSBI_FW_ELF_COPY}
+                 ${RISCV_LINUX_IMAGE_PATH} ${RISCV_LINUX_MANIFEST_COPY}
+                 ${RISCV_LINUX_CONFIG_PATH} ${RISCV_LINUX_VMLINUX_PATH}
+                 ${RISCV_LINUX_WRITABLE_INPUT_DIR}/$<CONFIG>/initramfs.cpio
+                 ${RISCV_LINUX_WRITABLE_INPUT_DIR}/$<CONFIG>/init.elf
+                 ${RISCV_LINUX_WRITABLE_INPUT_DIR}/$<CONFIG>/platform-initramfs.dtb
+                 "${GUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT}/RISCV34/$<CONFIG>")
+add_test(NAME RiscVLinuxWritableFixtureContractTests
+         COMMAND Python3::Interpreter -B
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/riscv_linux_writable_filesystem/test_fixture_contract.py
+                 ${RISCV_LINUX_WRITABLE_INPUT_DIR}/$<CONFIG>
+                 "${GUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT}/temporary/writable-contract-$<CONFIG>")
+
 foreach(riscv18_target IN ITEMS test_riscv_linux_image_loader
                                 test_riscv_linux_image_entry
                                 test_riscv_linux_startup_continuation

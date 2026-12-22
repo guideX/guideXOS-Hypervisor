@@ -2,6 +2,9 @@
 #if defined(RISCV33_FILESYSTEM_CONSOLE)
 #define RISCV32_COMMAND_LAUNCHER 1
 #include "riscv_linux_filesystem_observer.h"
+#if defined(RISCV34_WRITABLE_FILESYSTEM)
+#include "riscv_linux_writable_observer.h"
+#endif
 #endif
 #define main riscvPhase25ImageEntryMain
 #include "test_riscv_linux_image_entry.cpp"
@@ -36,12 +39,20 @@ constexpr uint64_t kStepCeiling = 140000000ULL;
 constexpr uint64_t kChildExitCode = 42;
 constexpr uint64_t kSecondChildExitCode = 42;
 #if defined(RISCV33_FILESYSTEM_CONSOLE)
+#if defined(RISCV34_WRITABLE_FILESYSTEM)
+constexpr char kPhaseName[] = "RISCV-34";
+#else
 constexpr char kPhaseName[] = "RISCV-33";
+#endif
 #else
 constexpr char kPhaseName[] = "RISCV-32";
 #endif
 #if defined(RISCV33_FILESYSTEM_CONSOLE)
+#if defined(RISCV34_WRITABLE_FILESYSTEM)
+constexpr char kArtifactPrefix[] = "riscv34-";
+#else
 constexpr char kArtifactPrefix[] = "riscv33-";
+#endif
 #else
 constexpr char kArtifactPrefix[] = "riscv32-";
 #endif
@@ -2139,7 +2150,7 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         std::vector<std::string> execEnvp;
         bool execArgvNullTerminated = false;
         bool execEnvpNullTerminated = false;
-        if (before == PrivilegeMode::User && a7 == 56) {
+        if (before == PrivilegeMode::User && (a7 == 56 || a7 == 35)) {
             openPath = ReadUserCString(cpu, a1, 128);
         } else if (before == PrivilegeMode::User && a7 == 64 && a2 <= 256) {
             std::vector<uint8_t> bytes;
@@ -2428,8 +2439,25 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                     call.returnValue = cpu.readGR(10);
                     call.returnedTaskPointer = returningTask;
                     call.returnedToUser = true;
+#if defined(RISCV34_WRITABLE_FILESYSTEM)
+                    if (call.number == 63 && userSymbols.contains("riscv34_workload_begin") &&
+                        userSymbols.contains("riscv34_workload_end") &&
+                        call.ecallPc >= userSymbols.at("riscv34_workload_begin") &&
+                        call.ecallPc < userSymbols.at("riscv34_workload_end") &&
+                        static_cast<int64_t>(call.returnValue) > 0 && call.returnValue <= 16) {
+                        std::vector<uint8_t> bytes;
+                        if (ReadUserBytes(cpu, call.args[1], static_cast<size_t>(call.returnValue), bytes))
+                            call.userBuffer.assign(bytes.begin(), bytes.end());
+                    }
+#endif
 #if defined(RISCV33_FILESYSTEM_CONSOLE)
                     if (returningTask == parentTaskPointer &&
+#if defined(RISCV34_WRITABLE_FILESYSTEM)
+                        !(userSymbols.contains("riscv34_workload_begin") &&
+                          userSymbols.contains("riscv34_workload_end") &&
+                          call.ecallPc >= userSymbols.at("riscv34_workload_begin") &&
+                          call.ecallPc < userSymbols.at("riscv34_workload_end")) &&
+#endif
                         (call.number == 56 || call.number == 57 || call.number == 61 ||
                          (call.number == 63 && call.ecallPc != readEcallPc))) {
                         riscv33_test::FsEvent event;
@@ -2814,7 +2842,11 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                     call.outputObserved = true;
                     lifecycleEvidenceChanged = true;
 #if defined(RISCV32_COMMAND_LAUNCHER)
-                    if (call.commandReadEventIndex < r32ReadEvents.size()) {
+                    if (call.commandReadEventIndex < r32ReadEvents.size()
+#if defined(RISCV34_WRITABLE_FILESYSTEM)
+                        && call.userBuffer != "guideXOS RISCV-34: writable fs ready\n"
+#endif
+                        ) {
                         auto& readEvent = r32ReadEvents[call.commandReadEventIndex];
                         readEvent.actualResponse = call.userBuffer;
                         readEvent.transmittedResponse = transmitted;
@@ -4140,7 +4172,18 @@ std::string RunProcessLifecycle(int argc, char** argv) {
     const bool filesystemProof = riscv33_test::ValidateFilesystem(fsEvents, expectedMotd) &&
         r33PartialCatWait && r33PartialCatSafe;
 #endif
+#if defined(RISCV34_WRITABLE_FILESYSTEM)
+    std::string writableEvidence;
+    const bool writableProof = userSymbols.contains("riscv34_workload_begin") &&
+        userSymbols.contains("riscv34_workload_end") &&
+        riscv34_test::Validate(syscalls, userSymbols.at("riscv34_workload_begin"),
+            userSymbols.at("riscv34_workload_end"), firstChildPid, writableEvidence);
+    WriteText(ArtifactPath(artifactDir, "writable-filesystem-evidence.json"), writableEvidence);
+#endif
     const bool fullProof =
+#if defined(RISCV34_WRITABLE_FILESYSTEM)
+        writableProof &&
+#endif
 #if defined(RISCV33_FILESYSTEM_CONSOLE)
         filesystemProof &&
 #endif
