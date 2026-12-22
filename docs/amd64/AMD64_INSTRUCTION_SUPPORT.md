@@ -9,6 +9,7 @@
 | NOT, NEG | F6 /2, /3 and F7 /2, /3 | 5 |
 | TEST | 84 /r, 85 /r | 5 |
 | ROL, ROR, RCL, RCR, SHL/SAL, SHR, SAR | D0/D1 implicit one, D2/D3 CL, C0/C1 imm8; /0, /1, /2, /3, /4, /5, /7 | 6 |
+| SHLD, SHRD | 0F A4 /r ib, 0F A5 /r, 0F AC /r ib, 0F AD /r | 7 |
 | LEA | 8D with memory addressing, 32 or 64 bits | 2 |
 | PUSH, POP | 50–5F, 68, 6A, FF /6, 8F /0 | 3 |
 | JMP, CALL, RET | EB, E9, FF /4, E8, FF /2, C3, C2 | 3 |

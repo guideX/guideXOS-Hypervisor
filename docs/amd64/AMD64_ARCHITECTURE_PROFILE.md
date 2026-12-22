@@ -10,7 +10,11 @@ The AMD64 plugin runs an explicitly initialized 64-bit integer context with sixt
 - AMD64-4 supplies Group 1 and accumulator immediate ADD, OR, ADC, SBB, AND, SUB, XOR and CMP. The decoder supports 8, 16, 32 and 64 bits where defined. RIP-relative addressing uses the complete instruction length, including the immediate.
 - AMD64-5 supplies both ModR/M directions for binary integer operations, unary INC, DEC, NEG and NOT, and register/memory TEST. These forms support 8, 16, 32 and 64 bits. FF /2, /4 and /6 retain their control and stack meanings.
 
+- AMD64-7 supplies SHLD and SHRD for 16-, 32- and 64-bit register or ordinary-RAM destinations, register sources, and imm8 or CL counts.
+
 - AMD64-6 supplies Group 2 SHL/SAL, SHR, SAR, ROL, ROR, RCL and RCR for register and checked ordinary-RAM destinations. Counts may be implicit one, CL or imm8. Extension /6 and LOCK remain unsupported.
+
+Double-precision shifts mask counts to five bits, or six bits for 64-bit operands. A zero count preserves flags and follows the existing width-specific destination write and RAM permission checks. Counts greater than the operand width preserve the destination value and flags as a deterministic policy. For defined nonzero counts, CF records the last bit shifted out and SF, ZF and PF describe the result. OF is updated for a one-bit shift. AF and undefined OF retain their entry values. See the [AMD64-7 qualification](AMD64_PHASE7_DOUBLE_PRECISION_SHIFT_QUALIFICATION.md).
 
 Group 2 masks counts to five bits, or six bits for 64-bit operands. Rotates use the operand width or the width plus one for the carry ring. A zero masked count preserves flags while the destination write still follows the operand-width and checked-memory rules. Undefined flags retain their entry values. See the [AMD64-6 qualification](AMD64_PHASE6_SHIFT_ROTATE_QUALIFICATION.md) for the flag rules and native evidence.
 
