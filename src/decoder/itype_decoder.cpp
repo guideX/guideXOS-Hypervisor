@@ -173,6 +173,13 @@ bool ITypeDecoder::toInstruction(const formats::IFormat& fmt, InstructionEx& ins
                     instr.SetOperands(fmt.r1, fmt.r3, 0);
                     return true;
 
+                case 0x5: // MUX2 (I4 halfword selection)
+                    instr = InstructionEx(InstructionType::MUX2, UnitType::I_UNIT);
+                    instr.SetPredicate(fmt.qp);
+                    instr.SetOperands(fmt.r1, fmt.r2, 0);
+                    instr.SetImmediate(fmt.imm);
+                    return true;
+
                 case 0x4: // MUX1 (I21 byte permutation / broadcast)
                     instr = InstructionEx(InstructionType::MUX1, UnitType::I_UNIT);
                     instr.SetPredicate(fmt.qp);
@@ -466,6 +473,16 @@ static bool decodeShift(uint64_t raw, uint8_t x2, uint8_t x6, formats::IFormat& 
         const uint8_t x2b = static_cast<uint8_t>(formats::extractBits(raw, 28, 2));
         const uint8_t x2c = static_cast<uint8_t>(formats::extractBits(raw, 30, 2));
 
+        // I4 MUX2 differs from I3 MUX1 in z_b. The eight selector
+        // bits occupy bits 20:27, including bit 27 above the register fields.
+        if (z_a == 0 && z_b == 1 && v_e == 0 &&
+            x2a == 3 && x2b == 2 && x2c == 2) {
+            result.opcode = 0x75;
+            result.has_imm = true;
+            result.imm = formats::extractBits(raw, 20, 8);
+            return true;
+        }
+
         // I21 MUX1 is the byte-permutation / broadcast instruction.  Binutils
         // encodes it as OpZaZbVeX2aX2bX2c(7,0,0,0,3,2,2) with the mux selector
         // in bits 20:23.  This form has x6 == 0x14 and was previously mistaken
@@ -528,6 +545,10 @@ static bool decodeShift(uint64_t raw, uint8_t x2, uint8_t x6, formats::IFormat& 
             return true;
         }
         
+        // The initial opcode contains the low bits of the raw extension.
+        // Do not let an unrecognized form alias the explicit MUX2 opcode.
+        if (result.opcode == 0x75) return false;
+
         // Check for immediate form (count encoded in instruction)
         if (x2 == 0x3) {
             result.has_imm = true;

@@ -298,7 +298,8 @@ enum class InstructionType {
     X_HINT,
     FETCHADD8_ACQ,
     FETCHADD8_REL,
-    FC_I        // Make the instruction cache coherent with data memory
+    FC_I,       // Make the instruction cache coherent with data memory
+    MUX2        // 16-bit element selection (I4)
 };
 
 enum class CompareCompleter : uint8_t {

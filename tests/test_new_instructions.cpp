@@ -5831,6 +5831,89 @@ void test_ia64_linux_stf8_no_update() {
     std::cout << "  stf8 no-update passed" << std::endl;
 }
 
+void test_ia64_mux2() {
+    CPUState cpu;
+    Memory memory(1024 * 1024);
+    InstructionDecoder decoder;
+    // Base slot and representative literals independently assembled with GNU
+    // binutils 2.40. The selector occupies bits 20:27, r1/r2 and qp are separate.
+    constexpr uint64_t base = 0xeea0050787ULL;
+    auto slot = [](unsigned imm, unsigned dst, unsigned src, unsigned qp) {
+        constexpr uint64_t fields = (0xffULL << 20) | (0x7fULL << 6) |
+                                    (0x7fULL << 13) | 0x3fULL;
+        return (base & ~fields) | (uint64_t(imm) << 20) |
+               (uint64_t(dst) << 6) | (uint64_t(src) << 13) | qp;
+    };
+    assert_equal("assembler mux2 zero", 0xeea0050787ULL, slot(0, 30, 40, 7));
+    assert_equal("assembler mux2 e1", 0xeeae150787ULL, slot(0xe1, 30, 40, 7));
+    assert_equal("assembler mux2 ff", 0xeeaff50787ULL, slot(255, 30, 40, 7));
+    uint64_t random = 0x6a09e667f3bcc909ULL;
+    const uint64_t patterns[] = {0, ~0ULL, 0x0123456789abcdefULL,
+        0xaa55aa55aa55aa55ULL, 0x1234123412341234ULL, 0x4444333322221111ULL};
+    for (unsigned imm = 0; imm < 256; ++imm) {
+        auto instr = decoder.DecodeSlot(slot(imm, 30, 40, 7), UnitType::I_UNIT, 0);
+        assert_true("mux2 type", instr.GetType() == InstructionType::MUX2);
+        assert_equal("mux2 destination", 30, instr.GetDst());
+        assert_equal("mux2 source", 40, instr.GetSrc1());
+        assert_equal("mux2 predicate", 7, instr.GetPredicate());
+        assert_equal("mux2 selector", imm, instr.GetImmediate());
+        cpu.SetPR(7, true);
+        for (unsigned sample = 0; sample < 22; ++sample) {
+            random ^= random << 13;
+            random ^= random >> 7;
+            random ^= random << 17;
+            const uint64_t value = sample < 6 ? patterns[sample] : random;
+            // Reference selects individual bytes from an explicit little-endian
+            // representation, using the manual's four selector pairs.
+            uint8_t input[8], output[8];
+            for (unsigned j = 0; j < 8; ++j) input[j] = uint8_t(value >> (8*j));
+            for (unsigned j = 0; j < 8; ++j) {
+                unsigned lane = j / 2;
+                unsigned selected = (imm >> (lane * 2)) & 3;
+                output[j] = input[2 * selected + j % 2];
+            }
+            uint64_t expected = 0;
+            for (unsigned j = 0; j < 8; ++j) expected |= uint64_t(output[j]) << (8*j);
+            cpu.SetGR(40, value);
+            cpu.SetGRNaT(40, (sample & 1) != 0);
+            cpu.SetGR(30, ~expected);
+            instr.Execute(cpu, memory);
+            assert_equal("mux2 result", expected, cpu.GetGR(30));
+            assert_equal("mux2 NaT", sample & 1, cpu.GetGRNaT(30));
+            assert_equal("mux2 source preserved", value, cpu.GetGR(40));
+            assert_equal("mux2 source NaT preserved", sample & 1, cpu.GetGRNaT(40));
+            auto alias = decoder.DecodeSlot(slot(imm, 40, 40, 7), UnitType::I_UNIT, 0);
+            alias.Execute(cpu, memory);
+            assert_equal("mux2 aliased result", expected, cpu.GetGR(40));
+            assert_equal("mux2 aliased NaT", sample & 1, cpu.GetGRNaT(40));
+        }
+        cpu.SetPR(7, false);
+        cpu.SetGR(30, 123);
+        cpu.SetGRNaT(30, true);
+        instr.Execute(cpu, memory);
+        assert_equal("nullified mux2 value", 123, cpu.GetGR(30));
+        assert_true("nullified mux2 NaT", cpu.GetGRNaT(30));
+        auto zeroSource = decoder.DecodeSlot(slot(imm, 30, 0, 0), UnitType::I_UNIT, 0);
+        zeroSource.Execute(cpu, memory);
+        assert_equal("mux2 r0 source", 0, cpu.GetGR(30));
+        assert_true("mux2 r0 source clears NaT", !cpu.GetGRNaT(30));
+        auto zeroTarget = decoder.DecodeSlot(slot(imm, 0, 40, 0), UnitType::I_UNIT, 0);
+        zeroTarget.Execute(cpu, memory);
+        assert_equal("mux2 r0 destination", 0, cpu.GetGR(0));
+        assert_true("mux2 r0 NaT", !cpu.GetGRNaT(0));
+    }
+    cpu.SetGR(40, 0x4444333322221111ULL);
+    auto authentic = decoder.DecodeSlot(0xeeae150780ULL, UnitType::I_UNIT, 0);
+    authentic.Execute(cpu, memory);
+    assert_equal("mux2 e1 lane order", 0x4444333311112222ULL, cpu.GetGR(30));
+    auto mux1 = decoder.DecodeSlot(0xeca0b386c0ULL, UnitType::I_UNIT, 0);
+    assert_true("mux1 remains distinct", mux1.GetType() == InstructionType::MUX1);
+    for (unsigned bit : {32U, 34U, 35U, 36U}) {
+        auto neighbor = decoder.DecodeSlot(0xeeae150780ULL ^ (1ULL << bit), UnitType::I_UNIT, 0);
+        assert_true("neighbor is not mux2", neighbor.GetType() != InstructionType::MUX2);
+    }
+}
+
 int main() {
     std::cout << "========================================" << std::endl;
     std::cout << "IA-64 Instruction Set Tests" << std::endl;
@@ -5863,6 +5946,7 @@ int main() {
         test_ia64_immediate_sub_raw_encoding();
         test_ia64_sub_minus_one_raw_encoding();
         test_shift_operations();
+        test_ia64_mux2();
         test_popcnt_instruction();
         test_ia64_czx1_r_instruction();
         test_extract_deposit();

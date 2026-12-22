@@ -1849,6 +1849,21 @@ void InstructionEx::Execute(CPUState& cpu, IMemory& memory, bool ignorePredicate
             cpu.SetGR(dst_, static_cast<uint64_t>(std::popcount(cpu.GetGR(src1_))));
             break;
 
+        case InstructionType::MUX2:
+            {
+                // Each two-bit selector names a 16-bit source element.
+                const uint64_t source = cpu.GetGR(src1_);
+                const bool nat = cpu.GetGRNaT(src1_);
+                uint64_t result = 0;
+                for (unsigned lane = 0; lane < 4; ++lane) {
+                    const unsigned index = (immediate_ >> (2 * lane)) & 3;
+                    result |= ((source >> (16 * index)) & 0xffffULL) << (16 * lane);
+                }
+                cpu.SetGR(dst_, result);
+                cpu.SetGRNaT(dst_, nat);
+            }
+            break;
+
         case InstructionType::MUX1:
             {
                 // mux1 rDst = rSrc1, mux: permute the eight source bytes.  The
@@ -3433,6 +3448,12 @@ std::string InstructionEx::GetDisassembly() const {
         case InstructionType::POPCNT:
             oss << "popcnt r" << static_cast<int>(dst_) << " = r"
                 << static_cast<int>(src1_);
+            break;
+
+        case InstructionType::MUX2:
+            oss << "mux2 r" << static_cast<int>(dst_) << " = r"
+                << static_cast<int>(src1_) << ", 0x" << std::hex
+                << (immediate_ & 0xff) << std::dec;
             break;
 
         case InstructionType::MUX1:
