@@ -1,4 +1,5 @@
 #include "decoder.h"
+#include "ia64_instruction_fault.h"
 #include "cpu_state.h"
 #include "IA64AddressTranslation.h"
 #include "memory.h"
@@ -3122,7 +3123,7 @@ void test_ia64_floating_stores_and_spill() {
     assert_equal("negative update decrements the base only after storing",
                  region7RamAlias + 0x50ff, cpu.GetGR(24));
 
-    cpu.SetGR(24, region7RamAlias + 0x5ff8);
+    cpu.SetGR(24, region7RamAlias + 0x6000);
     const uint64_t faultingBase = cpu.GetGR(24);
     bool storeFaulted = false;
     try {
@@ -5831,6 +5832,130 @@ void test_ia64_linux_stf8_no_update() {
     std::cout << "  stf8 no-update passed" << std::endl;
 }
 
+void test_ia64_alignment_mask() {
+    CPUState cpu;
+    Memory memory(0x4000);
+    InstructionDecoder decoder;
+    InstructionEx load(InstructionType::LD8, UnitType::M_UNIT);
+    load.SetOperands(5, 6);
+    InstructionEx exchange(InstructionType::XCHG4, UnitType::M_UNIT);
+    exchange.SetOperands(5, 6, 7);
+    auto expectFault = [&](const InstructionEx& instruction, uint64_t address) {
+        cpu.SetGR(6, address);
+        bool faulted = false;
+        try { instruction.Execute(cpu, memory); }
+        catch (const IA64InstructionFault& fault) {
+            faulted = fault.GetKind() == IA64InstructionFaultKind::UnalignedData &&
+                      fault.GetAddress() == address;
+        }
+        assert_true("unaligned reference faults", faulted);
+    };
+    cpu.SetPSR(8);
+    expectFault(load, 0x1001);
+    auto rum = decoder.DecodeSlot(0x28000200ULL, UnitType::M_UNIT, 0);
+    rum.Execute(cpu, memory);
+    assert_equal("alignment checking disabled", 0, cpu.GetPSR() & 8);
+    cpu.SetGR(6, 0x1001);
+    load.Execute(cpu, memory); // This profile supports ordinary accesses within a page.
+    expectFault(load, 0x1ffc); // Crossing a 4 KiB boundary always faults.
+    expectFault(exchange, 0x1001); // Semaphore alignment is unconditional.
+}
+
+void test_ia64_user_mask() {
+    CPUState cpu;
+    Memory memory(1024 * 1024);
+    InstructionDecoder decoder;
+    auto maskSlot = [](uint64_t opcode, uint32_t imm, unsigned qp) {
+        return opcode | (uint64_t(imm & 0x1fffff) << 6) |
+               (uint64_t((imm >> 21) & 3) << 31) |
+               (uint64_t((imm >> 23) & 1) << 36) | qp;
+    };
+    auto decode = [&](uint64_t opcode, uint32_t imm, unsigned qp) {
+        return decoder.DecodeSlot(maskSlot(opcode, imm, qp), UnitType::M_UNIT, 0);
+    };
+    // GNU binutils 2.40 assembled these independent instruction slots.
+    assert_equal("rum 8 assembler", 0x28000200ULL, maskSlot(0x28000000, 8, 0));
+    assert_equal("sum assembler", 0x20000f87ULL, maskSlot(0x20000000, 0x3e, 7));
+    assert_equal("rsm assembler", 0x38000200ULL, maskSlot(0x38000000, 8, 0));
+    assert_equal("ssm assembler", 0x30000200ULL, maskSlot(0x30000000, 8, 0));
+    assert_true("rsm distinct", decode(0x38000000, 8, 0).GetType() == InstructionType::RSM);
+    assert_true("ssm distinct", decode(0x30000000, 8, 0).GetType() == InstructionType::SSM);
+    constexpr uint64_t other = 0x1210085a6000ULL & ~(1ULL << 20);
+    for (unsigned mask = 0; mask < 64; ++mask) {
+        for (unsigned sp = 0; sp < 2; ++sp) {
+            for (unsigned cpl = 0; cpl < 4; ++cpl) {
+                for (bool set : {false, true}) {
+                    const auto type = set ? InstructionType::SUM : InstructionType::RUM;
+                    auto instr = decode(set ? 0x20000000 : 0x28000000, mask, 7);
+                    assert_true("user mask type", instr.GetType() == type);
+                    assert_equal("user mask immediate", mask, instr.GetImmediate());
+                    assert_equal("user mask predicate", 7, instr.GetPredicate());
+                    const uint64_t initial = (other & ~(3ULL << 32)) |
+                        (uint64_t(cpl) << 32) | (uint64_t(sp) << 20) | 0x3f;
+                    cpu.SetPSR(initial);
+                    cpu.SetPR(7, false);
+                    instr.Execute(cpu, memory);
+                    assert_equal("nullified mask", initial, cpu.GetPSR());
+                    cpu.SetPR(7, true);
+                    if (mask & 1) {
+                        bool faulted = false;
+                        try { instr.Execute(cpu, memory); }
+                        catch (const IA64InstructionFault& fault) {
+                            faulted = fault.GetKind() == IA64InstructionFaultKind::ReservedRegisterField;
+                        }
+                        assert_true("reserved user bit faults", faulted);
+                        assert_equal("fault preserves PSR", initial, cpu.GetPSR());
+                    } else {
+                        uint64_t selected = mask;
+                        if (sp) selected &= ~4ULL;
+                        instr.Execute(cpu, memory);
+                        assert_equal("user mask result", set ? initial | selected : initial & ~selected,
+                                     cpu.GetPSR());
+                    }
+                }
+            }
+        }
+    }
+    for (uint32_t mask : {0x40U, 0x100U, 0x200000U, 0x800000U, 0xffffffU}) {
+        auto instr = decode(0x28000000, mask, 7);
+        assert_equal("full immediate", mask, instr.GetImmediate());
+        cpu.SetPR(7, false);
+        cpu.SetPSR(other | 0x3e);
+        instr.Execute(cpu, memory);
+        cpu.SetPR(7, true);
+        bool faulted = false;
+        try { instr.Execute(cpu, memory); }
+        catch (const IA64InstructionFault& fault) {
+            faulted = fault.GetKind() == IA64InstructionFaultKind::ReservedRegisterField;
+        }
+        assert_true("reserved immediate faults", faulted);
+        assert_equal("reserved immediate preserves PSR", other | 0x3e, cpu.GetPSR());
+    }
+    auto rum = decode(0x28000000, 8, 0);
+    cpu.SetPSR(other | 0x3e);
+    rum.Execute(cpu, memory);
+    assert_equal("rum ac only", (other | 0x3e) & ~8ULL, cpu.GetPSR());
+    auto from = decoder.DecodeSlot(0x2108000200ULL, UnitType::M_UNIT, 0);
+    auto to = decoder.DecodeSlot(0x2148010000ULL, UnitType::M_UNIT, 0);
+    assert_true("mov from um", from.GetType() == InstructionType::MOV_FROM_PSR_UM);
+    assert_true("mov to um", to.GetType() == InstructionType::MOV_TO_PSR_UM);
+    from.Execute(cpu, memory);
+    assert_equal("read updated user mask", 0x36, cpu.GetGR(8));
+    cpu.SetGR(8, 0x3e);
+    to.Execute(cpu, memory);
+    assert_equal("mov writes shared PSR", (other & ~(1ULL << 20)) | 0x3e, cpu.GetPSR());
+    cpu.SetPSR(other | (1ULL << 20) | 0x30);
+    to.Execute(cpu, memory);
+    assert_equal("secure up preserved", (other | (1ULL << 20) | 0x3a), cpu.GetPSR());
+    cpu.SetGRNaT(8, true);
+    bool natFault = false;
+    try { to.Execute(cpu, memory); }
+    catch (const IA64InstructionFault& fault) {
+        natFault = fault.GetKind() == IA64InstructionFaultKind::RegisterNaTConsumption;
+    }
+    assert_true("mov um consumes NaT", natFault);
+}
+
 void test_ia64_mux2() {
     CPUState cpu;
     Memory memory(1024 * 1024);
@@ -5946,6 +6071,8 @@ int main() {
         test_ia64_immediate_sub_raw_encoding();
         test_ia64_sub_minus_one_raw_encoding();
         test_shift_operations();
+        test_ia64_alignment_mask();
+        test_ia64_user_mask();
         test_ia64_mux2();
         test_popcnt_instruction();
         test_ia64_czx1_r_instruction();

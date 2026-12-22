@@ -387,6 +387,57 @@ CopyResult runMempolicyCopy(bool interruptAfterLoad,
     return result;
 }
 
+void testUserMaskFaultRestart() {
+    InstructionDecoder decoder;
+    IA64ISAPlugin plugin(decoder);
+    plugin.reset();
+    Memory memory(1U << 20);
+    CPUState& cpu = plugin.getCPUState();
+    initializeInterrupts(plugin, cpu);
+    constexpr uint64_t reservedRum = 0x28000047ULL; // rum 1, p7
+    constexpr uint64_t validRum = 0x28000207ULL;    // rum 8, p7
+    constexpr uint64_t vector = kInterruptVectorBase + 0x5400;
+    writeBundle(memory, kLoadBundle, 0x09, {kNopM, reservedRum, 0});
+    writeBundle(memory, kLoadBundle + 16, 0x01, {0x2108000200ULL, 0, 0});
+    writeBundle(memory, vector, 0x11, {kNopM, 0, kRfi});
+    const uint64_t psr = IA64_PSR_IC | IA64_PSR_I | 0x3e;
+    cpu.SetPSR(psr);
+    cpu.SetIP(kLoadBundle);
+    cpu.SetPR(7, false);
+    require(plugin.step(memory) == ISAExecutionResult::CONTINUE &&
+            plugin.getCurrentSlot() == 1, "reach predicated mask");
+    require(plugin.step(memory) == ISAExecutionResult::CONTINUE &&
+            plugin.getCurrentSlot() == 2 && cpu.GetPSR() == psr,
+            "nullified reserved mask must not fault");
+    plugin.reset();
+    initializeInterrupts(plugin, cpu);
+    cpu.SetPSR(psr);
+    cpu.SetIP(kLoadBundle);
+    cpu.SetPR(7, true);
+    require(plugin.step(memory) == ISAExecutionResult::CONTINUE &&
+            plugin.getCurrentSlot() == 1, "reach faulting mask");
+    require(plugin.step(memory) == ISAExecutionResult::CONTINUE &&
+            cpu.GetIP() == vector && plugin.getCurrentSlot() == 0,
+            "reserved mask enters general exception vector");
+    require(cpu.GetCR(IA64_CR_IIP) == kLoadBundle &&
+            cpu.GetCR(IA64_CR_IPSR) == (psr | (1ULL << 41)) &&
+            cpu.GetCR(IA64_CR_ISR) == ((1ULL << 41) | 0x30),
+            "reserved mask saves the original slot and fault code");
+    writeBundle(memory, kLoadBundle, 0x09, {kNopM, validRum, 0});
+    for (int i = 0; i < 3; ++i)
+        require(plugin.step(memory) == ISAExecutionResult::CONTINUE, "fault handler rfi");
+    require(cpu.GetIP() == kLoadBundle && plugin.getCurrentSlot() == 1 &&
+            cpu.GetPSR() == (psr | (1ULL << 41)), "rfi restores fault slot and PSR");
+    require(plugin.step(memory) == ISAExecutionResult::CONTINUE &&
+            plugin.getCurrentSlot() == 2 && (cpu.GetPSR() & 0x3f) == 0x36,
+            "restarted rum clears only ac");
+    require(plugin.step(memory) == ISAExecutionResult::CONTINUE &&
+            cpu.GetIP() == kLoadBundle + 16 && plugin.getCurrentSlot() == 0,
+            "user mask instruction group boundary");
+    require(plugin.step(memory) == ISAExecutionResult::CONTINUE &&
+            cpu.GetGR(8) == 0x36, "next group reads the committed user mask");
+}
+
 void testRestartSlotsAndRefetch() {
     runResumeSlotCase(1);
     runResumeSlotCase(0);
@@ -425,6 +476,7 @@ void testInterruptedAndUninterruptedMempolicyCopy() {
 
 int main() {
     try {
+        testUserMaskFaultRestart();
         testRestartSlotsAndRefetch();
         testInterruptedAndUninterruptedMempolicyCopy();
         std::cout << "IA-64 interrupt restart and Linux memcpy regression passed\n";

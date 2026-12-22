@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ia64_instruction_fault.h"
 #include "IISA.h"
 #include "cpu_state.h"
 #include "decoder.h"
@@ -520,6 +521,7 @@ private:
                               uint64_t faultingInstructionIP,
                               uint64_t interruptedPsr);
     void enterBreakInstructionFault(uint64_t immediate);
+    void enterInstructionFault(const IA64InstructionFault& fault);
     bool isInterruptEligible(uint8_t vector) const;
     int findHighestEligibleInterrupt() const;
     void updateIntervalTimer();

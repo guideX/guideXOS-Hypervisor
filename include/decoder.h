@@ -299,7 +299,8 @@ enum class InstructionType {
     FETCHADD8_ACQ,
     FETCHADD8_REL,
     FC_I,       // Make the instruction cache coherent with data memory
-    MUX2        // 16-bit element selection (I4)
+    MUX2,       // 16-bit element selection (I4)
+    SUM, RUM, MOV_FROM_PSR_UM, MOV_TO_PSR_UM
 };
 
 enum class CompareCompleter : uint8_t {

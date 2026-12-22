@@ -5,6 +5,7 @@
 #include "ia64_opcodes.h"
 #include "cpu_state.h"
 #include "IA64AddressTranslation.h"
+#include "ia64_instruction_fault.h"
 #include "memory.h"
 #include <sstream>
 #include <cstdlib>
@@ -197,11 +198,22 @@ uint64_t translateIa64KernelDataAddress(CPUState& cpu,
         .physicalAddress;
 }
 
+// This profile supports unaligned ordinary references within a 4 KiB page
+// when ac is clear. Semaphore references always require natural alignment.
+void checkIa64Alignment(const CPUState& cpu, uint64_t address, size_t size,
+                        bool write, bool semaphore = false) {
+    if (size <= 1 || (address & (size - 1)) == 0) return;
+    if (semaphore || (cpu.GetPSR() & (1ULL << 3)) ||
+        (address & 0xFFFULL) + size > 0x1000ULL)
+        throw IA64InstructionFault(IA64InstructionFaultKind::UnalignedData, address, write);
+}
+
 void readIa64Data(CPUState& cpu,
                   const IMemory& memory,
                   uint64_t address,
                   uint8_t* destination,
                   size_t size) {
+    checkIa64Alignment(cpu, address, size, false);
     replayAddressTranslator().ReadData(cpu, memory, address, destination, size);
 }
 
@@ -210,6 +222,7 @@ void writeIa64Data(CPUState& cpu,
                    uint64_t address,
                    const uint8_t* source,
                    size_t size) {
+    checkIa64Alignment(cpu, address, size, true);
     replayAddressTranslator().WriteData(cpu, memory, address, source, size);
 }
 
@@ -1415,6 +1428,44 @@ void InstructionEx::Execute(CPUState& cpu, IMemory& memory, bool ignorePredicate
             cpu.SetGR(dst_, cpu.GetAR(src1_));
             break;
 
+        case InstructionType::MOV_FROM_PSR_UM:
+            if (dst_ == 0)
+                throw IA64InstructionFault(IA64InstructionFaultKind::IllegalOperation);
+            cpu.SetGR(dst_, cpu.GetPSR() & 0x3FULL);
+            cpu.SetGRNaT(dst_, false);
+            break;
+
+        case InstructionType::MOV_TO_PSR_UM:
+        case InstructionType::SUM:
+        case InstructionType::RUM:
+            {
+                constexpr uint64_t userFields = 0x3EULL; // PSR{5:1}; bit 0 is reserved.
+                constexpr uint64_t protectedUp = 1ULL << 2;
+                constexpr uint64_t secureMonitor = 1ULL << 20;
+                const uint64_t psr = cpu.GetPSR();
+                uint64_t value = immediate_;
+                if (type_ == InstructionType::MOV_TO_PSR_UM) {
+                    if (cpu.GetGRNaT(src1_))
+                        throw IA64InstructionFault(IA64InstructionFaultKind::RegisterNaTConsumption);
+                    value = cpu.GetGR(src1_);
+                }
+                if ((value & ~userFields) != 0)
+                    throw IA64InstructionFault(IA64InstructionFaultKind::ReservedRegisterField);
+                uint64_t writable = userFields;
+                if (psr & secureMonitor) writable &= ~protectedUp;
+                uint64_t next = psr;
+                if (type_ == InstructionType::MOV_TO_PSR_UM)
+                    next = (psr & ~writable) | (value & writable);
+                else if (type_ == InstructionType::SUM)
+                    next = psr | (value & writable);
+                else
+                    next = psr & ~(value & writable);
+                // Execution is synchronous. The new mask is visible to the
+                // next instruction group without an additional srlz.
+                cpu.SetPSR(next);
+            }
+            break;
+
         case InstructionType::MOV_FROM_PSR:
             // mov rDst = psr reads only PSR{36:35} and PSR{31:0}; all
             // other PSR bits, including the restart instruction field, read 0.
@@ -2289,6 +2340,8 @@ void InstructionEx::Execute(CPUState& cpu, IMemory& memory, bool ignorePredicate
         case InstructionType::CMPXCHG4_REL:
             {
                 const uint64_t address = cpu.GetGR(src1_);
+                checkIa64Alignment(cpu, address, 4, false, true);
+
                 uint32_t oldValue = 0;
                 readIa64Data(cpu, memory, address,
                              reinterpret_cast<uint8_t*>(&oldValue), sizeof(oldValue));
@@ -2306,6 +2359,8 @@ void InstructionEx::Execute(CPUState& cpu, IMemory& memory, bool ignorePredicate
         case InstructionType::CMPXCHG8_REL:
             {
                 const uint64_t address = cpu.GetGR(src1_);
+                checkIa64Alignment(cpu, address, 8, false, true);
+
                 uint64_t oldValue = 0;
                 readIa64Data(cpu, memory, address,
                              reinterpret_cast<uint8_t*>(&oldValue), sizeof(oldValue));
@@ -2323,6 +2378,8 @@ void InstructionEx::Execute(CPUState& cpu, IMemory& memory, bool ignorePredicate
             {
                 // xchg4: r1 = [r3]; [r3] = r2, unconditionally.
                 const uint64_t address = cpu.GetGR(src1_);
+                checkIa64Alignment(cpu, address, 4, false, true);
+
                 uint32_t oldValue = 0;
                 readIa64Data(cpu, memory, address,
                              reinterpret_cast<uint8_t*>(&oldValue), sizeof(oldValue));
@@ -2339,6 +2396,8 @@ void InstructionEx::Execute(CPUState& cpu, IMemory& memory, bool ignorePredicate
                 // xchg8: atomically return the old 64-bit memory value in r1
                 // and replace it with r2 at the address held in r3.
                 const uint64_t address = cpu.GetGR(src1_);
+                checkIa64Alignment(cpu, address, 8, false, true);
+
                 uint64_t oldValue = 0;
                 readIa64Data(cpu, memory, address,
                              reinterpret_cast<uint8_t*>(&oldValue), sizeof(oldValue));
@@ -2354,6 +2413,8 @@ void InstructionEx::Execute(CPUState& cpu, IMemory& memory, bool ignorePredicate
         case InstructionType::FETCHADD4_REL:
             {
                 const uint64_t address = cpu.GetGR(src1_);
+                checkIa64Alignment(cpu, address, 4, false, true);
+
                 uint32_t oldValue = 0;
                 readIa64Data(cpu, memory, address,
                              reinterpret_cast<uint8_t*>(&oldValue), sizeof(oldValue));
@@ -2370,6 +2431,8 @@ void InstructionEx::Execute(CPUState& cpu, IMemory& memory, bool ignorePredicate
         case InstructionType::FETCHADD8_REL:
             {
                 const uint64_t address = cpu.GetGR(src1_);
+                checkIa64Alignment(cpu, address, 8, false, true);
+
                 uint64_t oldValue = 0;
                 readIa64Data(cpu, memory, address,
                              reinterpret_cast<uint8_t*>(&oldValue), sizeof(oldValue));
@@ -3101,6 +3164,14 @@ std::string InstructionEx::GetDisassembly() const {
             }
             break;
 
+        case InstructionType::MOV_FROM_PSR_UM:
+            oss << "mov r" << static_cast<int>(dst_) << " = psr.um";
+            break;
+
+        case InstructionType::MOV_TO_PSR_UM:
+            oss << "mov psr.um = r" << static_cast<int>(src1_);
+            break;
+
         case InstructionType::MOV_FROM_PSR:
             oss << "mov r" << static_cast<int>(dst_) << " = psr";
             break;
@@ -3774,6 +3845,14 @@ std::string InstructionEx::GetDisassembly() const {
 
         case InstructionType::MF_A:
             oss << "mf.a";
+            break;
+
+        case InstructionType::SUM:
+            oss << "sum 0x" << std::hex << immediate_ << std::dec;
+            break;
+
+        case InstructionType::RUM:
+            oss << "rum 0x" << std::hex << immediate_ << std::dec;
             break;
 
         case InstructionType::SSM:

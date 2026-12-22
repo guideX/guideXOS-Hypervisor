@@ -9648,6 +9648,41 @@ uint64_t IA64ISAPlugin::handleEfiGetMemoryMap(IMemory& memory) {
     return EFI_STATUS_SUCCESS;
 }
 
+void IA64ISAPlugin::enterInstructionFault(const IA64InstructionFault& fault) {
+    const IA64InstructionFaultKind kind = fault.GetKind();
+    CPUState& cpu = state_.getCPUState();
+    const uint64_t psr = cpu.GetPSR();
+    const uint64_t slot = state_.currentSlot_ & 3U;
+    const uint64_t bundle = canonicalizeKernelInstructionPointer(cpu.GetIP()) & ~0xFULL;
+    const uint64_t savedPsr = (psr & ~(3ULL << 41)) | (slot << 41);
+    const bool nat = kind == IA64InstructionFaultKind::RegisterNaTConsumption;
+    const bool unaligned = kind == IA64InstructionFaultKind::UnalignedData;
+    const uint64_t code = kind == IA64InstructionFaultKind::ReservedRegisterField ? 0x30ULL : 0;
+    const bool collect = (psr & IA64_PSR_IC) != 0;
+    if (collect) {
+        cpu.SetCR(IA64_CR_IIP, bundle);
+        cpu.SetCR(IA64_CR_IPSR, savedPsr);
+        if (unaligned) cpu.SetCR(20, fault.GetAddress());
+        cpu.SetCR(23, cpu.GetCR(23) & ~(1ULL << 63));
+    }
+    cpu.SetCR(IA64_CR_ISR, (slot << 41) | code |
+        (collect ? 0 : (1ULL << 39)) |
+        (unaligned ? (1ULL << (fault.IsWrite() ? 33 : 34)) : 0));
+    // IVA entry preserves these fields, resets the others, and takes
+    // be/pp from DCR. In particular the handler runs at CPL 0.
+    constexpr uint64_t preserved = (1ULL << 2) | (1ULL << 4) | (1ULL << 5) |
+        (1ULL << 15) | (1ULL << 17) | (1ULL << 27) | (1ULL << 35) | (1ULL << 36);
+    const uint64_t dcr = cpu.GetCR(0);
+    cpu.SetPSR((psr & preserved) | (dcr & 2ULL) | ((dcr & 1ULL) << 21));
+    const uint64_t base = cpu.GetCR(IA64_CR_IVA) != 0
+        ? cpu.GetCR(IA64_CR_IVA) : state_.interruptVectorBase_;
+    cpu.SetIP(normalizeKernelEntryIP(base + (unaligned ? 0x5A00ULL : nat ? 0x5600ULL : 0x5400ULL)));
+    state_.currentSlot_ = 0;
+    state_.bundleValid_ = false;
+    capturePredicateGroupSnapshot();
+    hasCachedInstruction_ = false;
+}
+
 void IA64ISAPlugin::enterBreakInstructionFault(uint64_t immediate) {
     CPUState& cpu = state_.getCPUState();
     const uint64_t interruptedPsr = cpu.GetPSR();
@@ -10342,6 +10377,9 @@ bool IA64ISAPlugin::executeInstruction(IMemory& memory, const InstructionEx& ins
             std::cout << "[ALAT] " << instr.GetDisassembly()
                       << " misses in the zero-entry ALAT" << std::endl;
         }
+    } catch (const IA64InstructionFault& fault) {
+        enterInstructionFault(fault);
+        return true;
     } catch (const IA64TranslationFault& fault) {
         CPUState& cpu = state_.getCPUState();
         const uint64_t interruptedPsr = cpu.GetPSR();

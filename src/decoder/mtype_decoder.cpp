@@ -98,6 +98,14 @@ bool MTypeDecoder::decode(uint64_t raw_instruction, formats::MFormat& result) {
             return true;
         }
 
+        // M35/M36 user-mask moves are distinct from the privileged PSR forms.
+        if (major == 0x1 && x3 == 0x0 && m == 0 &&
+            (m28_x6 == 0x21 || m28_x6 == 0x29)) {
+            result.operation = m28_x6 == 0x21 ? formats::MFormat::MemOp::MOV_FROM_PSR_UM
+                                              : formats::MFormat::MemOp::MOV_TO_PSR_UM;
+            return true;
+        }
+
         // M15 moves the processor status register to a general register.
         // Binutils identifies x6=0x25 as "mov r1=psr"; this is distinct
         // from the indirect application/control-register move forms above.
@@ -207,6 +215,19 @@ bool MTypeDecoder::decode(uint64_t raw_instruction, formats::MFormat& result) {
         if (major == 0x0 && x3 == 0x0 && m == 0 &&
             x4 == 0x0 && x2 == 0x3) {
             result.operation = formats::MFormat::MemOp::SRLZ_D;
+            return true;
+        }
+
+        // M44 user-mask operations share the dispersed immediate with
+        // ssm/rsm. Preserve all 24 bits for the execution-time field check.
+        if (major == 0x0 && x3 == 0x0 && (x4 == 0x4 || x4 == 0x5)) {
+            result.imm24 = static_cast<uint32_t>(
+                formats::extractBits(raw_instruction, 6, 21) |
+                (static_cast<uint64_t>(formats::extractBits(raw_instruction, 31, 2)) << 21) |
+                (static_cast<uint64_t>(formats::extractBits(raw_instruction, 36, 1)) << 23));
+            result.operation = x4 == 0x4 ? formats::MFormat::MemOp::SUM
+                                       : formats::MFormat::MemOp::RUM;
+            result.has_imm = true;
             return true;
         }
 
@@ -700,6 +721,23 @@ bool MTypeDecoder::toInstruction(const formats::MFormat& fmt, InstructionEx& ins
         } else if (fmt.operation == formats::MFormat::MemOp::MF_A) {
             instr = InstructionEx(InstructionType::MF_A, UnitType::M_UNIT);
             instr.SetPredicate(fmt.qp);
+            return true;
+        }
+        else if (fmt.operation == formats::MFormat::MemOp::SUM ||
+                 fmt.operation == formats::MFormat::MemOp::RUM) {
+            instr = InstructionEx(fmt.operation == formats::MFormat::MemOp::SUM
+                ? InstructionType::SUM : InstructionType::RUM, UnitType::M_UNIT);
+            instr.SetPredicate(fmt.qp);
+            instr.SetImmediate(fmt.imm24);
+            return true;
+        }
+        else if (fmt.operation == formats::MFormat::MemOp::MOV_FROM_PSR_UM ||
+                 fmt.operation == formats::MFormat::MemOp::MOV_TO_PSR_UM) {
+            const bool from = fmt.operation == formats::MFormat::MemOp::MOV_FROM_PSR_UM;
+            instr = InstructionEx(from ? InstructionType::MOV_FROM_PSR_UM
+                                       : InstructionType::MOV_TO_PSR_UM, UnitType::M_UNIT);
+            instr.SetPredicate(fmt.qp);
+            instr.SetOperands(from ? fmt.r1 : 0, from ? 0 : fmt.r2, 0);
             return true;
         }
         else if (fmt.operation == formats::MFormat::MemOp::SSM) {

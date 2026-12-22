@@ -145,7 +145,8 @@ struct MFormat {
         MOV_FROM_CPUID,
         MOV_TO_PMC,
         MOV_FROM_PMC,
-        FC_I
+        FC_I,
+        SUM, RUM, MOV_FROM_PSR_UM, MOV_TO_PSR_UM
     } operation;
     
     // Access size
