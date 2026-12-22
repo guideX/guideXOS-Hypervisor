@@ -276,6 +276,11 @@ bool CPUState::enterTrap(uint8_t trapType) {
     return true;
 }
 
+void CPUState::enterRettError(uint8_t trapType) {
+    tbr_ = (tbr_ & 0xfffff000U) | (static_cast<uint32_t>(trapType) << 4);
+    errorMode_ = true;
+}
+
 uint32_t CPUState::readRegister(size_t index) const {
     if (index >= 32) throw std::out_of_range("SPARC V8 register index must be below 32");
     if (index == 0) return 0;
@@ -471,6 +476,22 @@ bool ISAPlugin::decodeWord(uint32_t address, uint32_t word,
         case 0x05: decoded.operation = Operation::Andn; decoded.mnemonic = "andn"; break;
         case 0x06: decoded.operation = Operation::Orn; decoded.mnemonic = "orn"; break;
         case 0x07: decoded.operation = Operation::Xnor; decoded.mnemonic = "xnor"; break;
+        case 0x28:
+            decoded.operation = decoded.rs1 == 0 ? Operation::ReadY : Operation::Unsupported;
+            decoded.mnemonic = decoded.rs1 == 0 ? "rdy" : "rdasr";
+            break;
+        case 0x29: decoded.operation = Operation::ReadPSR; decoded.mnemonic = "rdpsr"; break;
+        case 0x2a: decoded.operation = Operation::ReadWIM; decoded.mnemonic = "rdwim"; break;
+        case 0x2b: decoded.operation = Operation::ReadTBR; decoded.mnemonic = "rdtbr"; break;
+        case 0x30:
+            decoded.operation = decoded.rd == 0 ? Operation::WriteY : Operation::Unsupported;
+            decoded.mnemonic = decoded.rd == 0 ? "wry" : "wrasr";
+            break;
+        case 0x31: decoded.operation = Operation::WritePSR; decoded.mnemonic = "wrpsr"; break;
+        case 0x32: decoded.operation = Operation::WriteWIM; decoded.mnemonic = "wrwim"; break;
+        case 0x33: decoded.operation = Operation::WriteTBR; decoded.mnemonic = "wrtbr"; break;
+        case 0x38: decoded.operation = Operation::Jmpl; decoded.mnemonic = "jmpl"; break;
+        case 0x39: decoded.operation = Operation::Rett; decoded.mnemonic = "rett"; break;
         case 0x3c: decoded.operation = Operation::Save; decoded.mnemonic = "save"; break;
         case 0x3d: decoded.operation = Operation::Restore; decoded.mnemonic = "restore"; break;
         default:
@@ -489,12 +510,39 @@ bool ISAPlugin::decodeWord(uint32_t address, uint32_t word,
 
         const std::string source2 = decoded.immediate
             ? std::to_string(decoded.simm13) : registerName(decoded.rs2);
-        decoded.disassembly = decoded.mnemonic + " " + registerName(decoded.rs1) +
-            ", " + source2 + ", " + registerName(decoded.rd);
+        if (decoded.operation == Operation::ReadY || decoded.operation == Operation::ReadPSR ||
+            decoded.operation == Operation::ReadWIM || decoded.operation == Operation::ReadTBR) {
+            decoded.disassembly = decoded.mnemonic + " " + registerName(decoded.rd);
+        } else if (decoded.operation == Operation::WriteY || decoded.operation == Operation::WritePSR ||
+                   decoded.operation == Operation::WriteWIM || decoded.operation == Operation::WriteTBR) {
+            decoded.disassembly = decoded.mnemonic + " " + registerName(decoded.rs1) + ", " + source2;
+        } else if (decoded.operation == Operation::Jmpl || decoded.operation == Operation::Rett) {
+            decoded.disassembly = decoded.mnemonic + " " + registerName(decoded.rs1) + " + " + source2;
+            if (decoded.operation == Operation::Jmpl) decoded.disassembly += ", " + registerName(decoded.rd);
+        } else {
+            decoded.disassembly = decoded.mnemonic + " " + registerName(decoded.rs1) +
+                ", " + source2 + ", " + registerName(decoded.rd);
+        }
         return true;
     }
 
     const uint8_t op3 = static_cast<uint8_t>((word >> 19) & 0x3fU);
+    if (op3 == 0x00 || op3 == 0x04) {
+        decoded.operation = op3 == 0 ? Operation::LoadWord : Operation::StoreWord;
+        decoded.mnemonic = op3 == 0 ? "ld" : "st";
+        decoded.rs1 = static_cast<uint8_t>((word >> 14) & 31U);
+        decoded.immediate = (word & 0x2000U) != 0;
+        decoded.rs2 = static_cast<uint8_t>(word & 31U);
+        uint32_t imm = word & 0x1fffU;
+        if (imm & 0x1000U) imm |= 0xffffe000U;
+        decoded.simm13 = static_cast<int32_t>(imm);
+        const std::string addressText = "[" + registerName(decoded.rs1) + " + " +
+            (decoded.immediate ? std::to_string(decoded.simm13) : registerName(decoded.rs2)) + "]";
+        decoded.disassembly = op3 == 0
+            ? "ld " + addressText + ", " + registerName(decoded.rd)
+            : "st " + registerName(decoded.rd) + ", " + addressText;
+        return true;
+    }
     if (!isAllocatedMemoryOp3(op3)) {
         std::ostringstream message;
         message << "unallocated SPARC V8 memory op3=0x" << std::hex
@@ -543,7 +591,7 @@ size_t ISAPlugin::getInstructionLength(ia64::IMemory& memory, uint64_t address) 
 }
 
 ia64::ISAExecutionResult ISAPlugin::execute(
-    ia64::IMemory&,
+    ia64::IMemory& memory,
     const ia64::ISADecodeResult& decodeResult) {
     if (state_.inErrorMode()) return ia64::ISAExecutionResult::PROCESSOR_ERROR;
     if (!decodeResult.valid || decodeResult.internalData != &decoded_ ||
@@ -561,7 +609,15 @@ ia64::ISAExecutionResult ISAPlugin::execute(
         return ia64::ISAExecutionResult::EXCEPTION;
     }
 
-    if (decoded_.operation == Operation::Sethi) {
+    const Operation op = decoded_.operation;
+    const bool supervisor = (state_.psr() & kResetSupervisor) != 0;
+    const bool privileged = op == Operation::ReadPSR || op == Operation::ReadWIM ||
+        op == Operation::ReadTBR || op == Operation::WritePSR ||
+        op == Operation::WriteWIM || op == Operation::WriteTBR;
+    if (privileged && !supervisor) {
+        return instructionTrap(0x03, ExecutionFaultKind::PrivilegedInstruction, "privileged instruction");
+    }
+    if (op == Operation::Sethi) {
         state_.writeRegister(decoded_.rd,
             static_cast<uint32_t>(decoded_.imm22 << 10));
     } else {
@@ -571,6 +627,86 @@ ia64::ISAExecutionResult ISAPlugin::execute(
             : state_.readRegister(decoded_.rs2);
         uint32_t value = 0;
         switch (decoded_.operation) {
+        case Operation::ReadY: value = state_.y(); break;
+        case Operation::ReadPSR: value = state_.psr(); break;
+        case Operation::ReadWIM: value = state_.wim(); break;
+        case Operation::ReadTBR: value = state_.tbr(); break;
+        case Operation::WriteY:
+            state_.setY(lhs ^ rhs);
+            return retireSequential();
+        case Operation::WritePSR: {
+            const uint32_t result = lhs ^ rhs;
+            if ((result & 31U) >= state_.windowCount()) {
+                return instructionTrap(0x02, ExecutionFaultKind::IllegalInstruction, "invalid PSR CWP");
+            }
+            constexpr uint32_t writable = 0x00f03fffU;
+            state_.setPSR((state_.psr() & ~writable) | (result & writable));
+            return retireSequential();
+        }
+        case Operation::WriteWIM:
+            state_.setWIM(lhs ^ rhs);
+            return retireSequential();
+        case Operation::WriteTBR:
+            state_.setTBR(((lhs ^ rhs) & 0xfffff000U) | (state_.tbr() & 0xff0U));
+            return retireSequential();
+        case Operation::Jmpl:
+        case Operation::Rett: {
+            const uint32_t target = lhs + rhs;
+            if (op == Operation::Rett) {
+                const uint32_t candidate = (state_.currentWindow() + 1U) % state_.windowCount();
+                if (state_.psr() & kTrapEnable) {
+                    return instructionTrap(supervisor ? 0x02 : 0x03,
+                        supervisor ? ExecutionFaultKind::IllegalInstruction : ExecutionFaultKind::PrivilegedInstruction,
+                        "RETT with traps enabled");
+                }
+                const uint8_t tt = !supervisor ? 0x03 :
+                    (state_.wim() & (1U << candidate)) ? 0x06 : (target & 3U) ? 0x07 : 0;
+                if (tt) {
+                    setFault(tt == 0x03 ? ExecutionFaultKind::PrivilegedInstruction :
+                        tt == 0x06 ? ExecutionFaultKind::WindowUnderflow : ExecutionFaultKind::InstructionAddressMisaligned,
+                        decoded_.address, decoded_.word, true, tt, "RETT error mode");
+                    state_.enterRettError(tt);
+                    return ia64::ISAExecutionResult::PROCESSOR_ERROR;
+                }
+                const uint32_t psr = state_.psr();
+                state_.setPSR((psr & ~(31U | kResetSupervisor)) | candidate |
+                    ((psr & kPreviousSupervisor) ? kResetSupervisor : 0U) | kTrapEnable);
+            } else {
+                if (target & 3U) return instructionTrap(0x07, ExecutionFaultKind::InstructionAddressMisaligned,
+                                                        "misaligned JMPL target");
+                state_.writeRegister(decoded_.rd, state_.pc());
+            }
+            const uint32_t delay = state_.npc();
+            state_.setPC(delay);
+            state_.setNPC(target);
+            lastFault_.reset();
+            return ia64::ISAExecutionResult::CONTINUE;
+        }
+        case Operation::LoadWord:
+        case Operation::StoreWord: {
+            const uint32_t address = lhs + rhs;
+            if (address & 3U) return instructionTrap(0x07, ExecutionFaultKind::DataAlignment, "unaligned word access");
+            const uint64_t size = memory.GetTotalSize();
+            if (address > size || size - address < 4U) {
+                return instructionTrap(0x09, ExecutionFaultKind::DataAccess, "word access outside guest memory");
+            }
+            uint8_t bytes[4]{};
+            try {
+                if (op == Operation::LoadWord) {
+                    memory.Read(address, bytes, 4);
+                    value = (uint32_t(bytes[0]) << 24) | (uint32_t(bytes[1]) << 16) |
+                        (uint32_t(bytes[2]) << 8) | uint32_t(bytes[3]);
+                } else {
+                    const uint32_t data = state_.readRegister(decoded_.rd);
+                    for (unsigned i = 0; i < 4; ++i) bytes[i] = uint8_t(data >> (24U - 8U * i));
+                    memory.Write(address, bytes, 4);
+                    return retireSequential();
+                }
+            } catch (...) {
+                return instructionTrap(0x09, ExecutionFaultKind::DataAccess, "word memory access denied");
+            }
+            break;
+        }
         case Operation::Save:
         case Operation::Restore: {
             const bool save = decoded_.operation == Operation::Save;
@@ -603,11 +739,21 @@ ia64::ISAExecutionResult ISAPlugin::execute(
         state_.writeRegister(decoded_.rd, value);
     }
 
+    return retireSequential();
+}
+
+ia64::ISAExecutionResult ISAPlugin::retireSequential() {
     const uint32_t nextPC = state_.npc();
     state_.setPC(nextPC);
     state_.setNPC(nextPC + 4U);
     lastFault_.reset();
     return ia64::ISAExecutionResult::CONTINUE;
+}
+
+ia64::ISAExecutionResult ISAPlugin::instructionTrap(uint8_t trapType, ExecutionFaultKind kind,
+                                                   const char* message) {
+    setFault(kind, decoded_.address, decoded_.word, true, trapType, message);
+    return deliverWindowTrap(trapType);
 }
 
 ia64::ISAExecutionResult ISAPlugin::step(ia64::IMemory& memory) {

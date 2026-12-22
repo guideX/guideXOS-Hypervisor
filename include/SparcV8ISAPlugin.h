@@ -20,7 +20,10 @@ enum class ExecutionFaultKind {
     InstructionAccess,
     UnsupportedInstruction,
     WindowOverflow,
-    WindowUnderflow
+    WindowUnderflow,
+    PrivilegedInstruction,
+    DataAccess,
+    DataAlignment
 };
 
 struct ExecutionFault {
@@ -71,6 +74,7 @@ public:
     bool inErrorMode() const { return errorMode_; }
     // Returns false when ET is clear and the processor enters error mode.
     bool enterTrap(uint8_t trapType);
+    void enterRettError(uint8_t trapType);
 
     std::vector<uint8_t> serializeBytes() const;
     bool deserializeBytes(const std::vector<uint8_t>& bytes);
@@ -143,7 +147,10 @@ private:
         Orn,
         Xnor,
         Save,
-        Restore
+        Restore,
+        ReadY, ReadPSR, ReadWIM, ReadTBR,
+        WriteY, WritePSR, WriteWIM, WriteTBR,
+        Jmpl, Rett, LoadWord, StoreWord
     };
 
     struct DecodedInstruction {
@@ -170,6 +177,9 @@ private:
                   uint32_t instruction, bool hasInstruction,
                   int expectedTrapType, std::string message);
     ia64::ISAExecutionResult deliverWindowTrap(uint8_t trapType);
+    ia64::ISAExecutionResult retireSequential();
+    ia64::ISAExecutionResult instructionTrap(uint8_t trapType, ExecutionFaultKind kind,
+                                             const char* message);
 };
 
 } // namespace sparcv8

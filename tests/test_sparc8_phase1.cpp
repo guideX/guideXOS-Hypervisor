@@ -458,6 +458,7 @@ void testProductionVMAndContinuation() {
 const std::string kWindowFixture = (std::filesystem::path(__FILE__).parent_path() /
                                     "fixtures" / "sparc8_windows.bin").string();
 #include "sparc8_window_cases.h"
+#include "sparc8_phase3_cases.h"
 
 } // namespace
 
@@ -465,6 +466,9 @@ int main(int argc, char** argv) {
     try {
         if (argc == 2 && std::string(argv[1]) == "--reference-trace") {
             return windowReferenceTrace();
+        }
+        if (argc == 2 && std::string(argv[1]) == "--phase3-trace") {
+            return phase3ReferenceTrace();
         }
         testArchitecturalState();
         testFixtureExecutionAndDecode();
@@ -476,11 +480,15 @@ int main(int argc, char** argv) {
         testAssembledWindowFixture();
         testWindowTraps();
         testWindowLifecycle();
+        testPrivilegedReturnAndMemory();
+        testPrivilegedFixture();
+        testPrivilegedSnapshots();
+        testGuestRecovery();
     } catch (const std::exception& error) {
         ++failures;
         std::cerr << "[SPARC8-1] unexpected exception: " << error.what() << '\n';
     }
 
-    std::cout << "SPARC8-1/2 checks: " << checks << ", failures: " << failures << '\n';
+    std::cout << "SPARC8-1/2/3 checks: " << checks << ", failures: " << failures << '\n';
     return failures == 0 ? 0 : 1;
 }
