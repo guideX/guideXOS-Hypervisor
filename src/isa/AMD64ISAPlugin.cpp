@@ -581,6 +581,41 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
         return result;
     }
 
+    // Double-precision shifts use ModR/M.reg as the source and a separate count.
+    uint8_t secondOpcode = 0;
+    if (opcode == 0x0F) {
+        if (!readByte(secondOpcode)) return fail("truncated two-byte opcode or instruction fetch failed");
+        if (secondOpcode == 0xA4 || secondOpcode == 0xA5 ||
+            secondOpcode == 0xAC || secondOpcode == 0xAD) {
+            using Op = AMD64DecodedInstruction::Operation;
+            const unsigned width = (rexPresent && (rex & 8U)) ? 64U : operandOverride ? 16U : 32U;
+            uint8_t modrm = 0;
+            if (!readByte(modrm)) return fail("truncated double-shift ModR/M byte or instruction fetch failed");
+            if (!decodeRm(modrm, width, instruction.destination)) return fail(rmError);
+            const unsigned reg = ((modrm >> 3) & 7U) + ((rexPresent && (rex & 4U)) ? 8U : 0U);
+            instruction.source = regOperand(reg, width);
+            if ((secondOpcode & 1U) == 0) {
+                uint64_t count = 0;
+                if (!readImmediate(1, count)) return fail("truncated double-shift immediate or instruction fetch failed");
+                instruction.count = immediateOperand(count, 8);
+            } else {
+                instruction.count = regOperand(1, 8);
+            }
+            const bool left = secondOpcode == 0xA4 || secondOpcode == 0xA5;
+            instruction.operation = left ? Op::SHLD : Op::SHRD;
+            instruction.width = static_cast<uint8_t>(width);
+            instruction.disassembly = std::string(left ? "shld " : "shrd ") +
+                operandName(instruction.destination) + ", " + operandName(instruction.source) +
+                ", " + operandName(instruction.count);
+            decoded_ = instruction;
+            result.valid = true;
+            result.instructionLength = instruction.length;
+            result.disassembly = instruction.disassembly;
+            result.internalData = &*decoded_;
+            return result;
+        }
+    }
+
     // Stack and near control transfers use the 64-bit default operand size.
     // The 66 form is deliberately outside this profile, including when REX.W is present.
     const bool shortJcc = opcode >= 0x70 && opcode <= 0x7F;
@@ -648,11 +683,9 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
         }
         bool conditional = shortJcc;
         if (opcode == 0x0F) {
-            uint8_t second = 0;
-            if (!readByte(second)) return fail("truncated two-byte opcode or instruction fetch failed");
-            if (second < 0x80 || second > 0x8F) return fail("unsupported opcode in two-byte map");
+            if (secondOpcode < 0x80 || secondOpcode > 0x8F) return fail("unsupported opcode in two-byte map");
             conditional = true;
-            instruction.condition = second & 15U;
+            instruction.condition = secondOpcode & 15U;
         } else if (shortJcc) {
             instruction.condition = opcode & 15U;
         }
@@ -897,6 +930,36 @@ ISAExecutionResult AMD64ISAPlugin::execute(IMemory& memory,
             } else if (instruction.operation == Op::NEG) {
                 updateArithmeticFlags(state_, Op::SUB, instruction.width, 0, lhs, value, false);
             }
+        } else if (instruction.operation == Op::SHLD || instruction.operation == Op::SHRD) {
+            const unsigned width = instruction.width;
+            const uint64_t mask = widthMask(width);
+            const uint64_t sign = 1ULL << (width - 1);
+            const uint64_t dst = readOperand(instruction.destination, state_, memory, nextRip);
+            const uint64_t src = readOperand(instruction.source, state_, memory, nextRip);
+            const unsigned count = static_cast<unsigned>(readOperand(instruction.count, state_, memory, nextRip))
+                                   & (width == 64 ? 63U : 31U);
+            const bool left = instruction.operation == Op::SHLD;
+            uint64_t value = dst;
+            uint64_t flags = state_.getRFLAGS();
+            if (count > width) {
+                // The result and status flags are undefined. Preserve the entry destination and flags.
+            } else if (count != 0) {
+                // A full-width shift takes the source directly, avoiding a host shift by 64.
+                value = count == width ? src : left
+                    ? ((dst << count) | (src >> (width - count))) & mask
+                    : ((dst >> count) | (src << (width - count))) & mask;
+                const bool carry = left ? ((dst >> (width - count)) & 1ULL) != 0
+                                        : ((dst >> (count - 1)) & 1ULL) != 0;
+                setFlag(flags, 1ULL, carry);
+                setFlag(flags, 1ULL << 2, evenParity(static_cast<uint8_t>(value)));
+                setFlag(flags, 1ULL << 6, value == 0);
+                setFlag(flags, 1ULL << 7, (value & sign) != 0);
+                if (count == 1) setFlag(flags, 1ULL << 11, ((dst ^ value) & sign) != 0);
+                // AF and multi-bit OF retain their entry values.
+            }
+            // Even a zero count performs the width-specific write and checks RAM write access.
+            writeOperand(instruction.destination, state_, memory, nextRip, value);
+            state_.setRFLAGS(flags);
         } else if (instruction.operation == Op::ROL || instruction.operation == Op::ROR ||
                    instruction.operation == Op::RCL || instruction.operation == Op::RCR ||
                    instruction.operation == Op::SHL || instruction.operation == Op::SHR ||
