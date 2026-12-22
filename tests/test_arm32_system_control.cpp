@@ -301,8 +301,8 @@ int memoryWorkload(bool print, bool replay) {
     auto& s=static_cast<State&>(p->getState());
     for (unsigned i=0; i<64; ++i) {
         if (print) {
-            std::printf("TRACE {\"index\":%u,\"cpsr\":%u,\"sctlr\":%u,\"vbar\":%u,\"dfsr\":%u,\"dfar\":%u,\"registers\":[",
-                        i,s.getCPSR(),s.getSCTLR(),s.getVBAR(),s.getDFSR(),s.getDFAR());
+            std::printf("TRACE {\"index\":%u,\"cpsr\":%u,\"sctlr\":%u,\"vbar\":%u,\"dfsr\":%u,\"dfar\":%u,\"ifsr\":%u,\"ifar\":%u,\"registers\":[",
+                        i,s.getCPSR(),s.getSCTLR(),s.getVBAR(),s.getDFSR(),s.getDFAR(),s.getIFSR(),s.getIFAR());
             for (unsigned r=0;r<16;++r) std::printf("%s%u",r?",":"",s.readRegister(r));
             std::printf("],\"spsr\":%u}\n",s.hasSPSR()?s.getSPSR():0);
         }
@@ -325,6 +325,8 @@ int memoryWorkload(bool print, bool replay) {
     return 1;
 }
 }
+
+#include "arm32_memory_qualification.inc"
 
 int traceArm32Memory() { return memoryWorkload(true,false); }
 int runArm32MemoryTests() {
@@ -361,6 +363,9 @@ int runArm32MemoryTests() {
     auto before=p.serialize_state();
     check(run(0xe5910000)==Result::EXCEPTION && s.getPC()==0x100 &&
           p.serialize_state()==before, "backing failure is not a guest abort");
+    qualifyBic();
+    qualifyMemorySnapshots();
+    qualifyTransfers();
     check(memoryWorkload(false,true)==0, "production workload");
     std::cout << "ARM32 memory checks: " << checks << ", failures: " << failures << '\n';
     return failures ? 1 : 0;

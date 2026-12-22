@@ -143,10 +143,10 @@ void focused() {
         check(p.step(mem)==ia64::ISAExecutionResult::CONTINUE && s.getPC()==0x1200 &&
               s.getCPSR()==0x40000010,"ARMv7 return aligns PC after restoring status");
     }
-    s.reset(); s.setPC(0x1000); word(mem,0x1000,0xE5910000); auto old=p.serialize_state();
+    s.reset(); s.setPC(0x1000); word(mem,0x1000,0xE7910082); auto old=p.serialize_state();
     auto decoded=p.decode(mem);
     check(!decoded.valid && decoded.disassembly.find("UNSUPPORTED")!=std::string::npos &&
-          p.step(mem)==ia64::ISAExecutionResult::EXCEPTION && p.serialize_state()==old,"unsupported load remains diagnostic");
+          p.step(mem)==ia64::ISAExecutionResult::EXCEPTION && p.serialize_state()==old,"unsupported shifted load remains diagnostic");
     // A second SVC in SVC overwrites the same SPSR and LR, as on hardware.
     s.reset(); s.setPC(0x1000); mode(s,0x10); word(mem,0x1000,0xEF000000); word(mem,8,0xEF000001);
     check(p.step(mem)==ia64::ISAExecutionResult::CONTINUE,"first SVC");

@@ -484,6 +484,10 @@ bool ARM32ISAPlugin::decodeInstruction(uint32_t raw, uint32_t address,
         error = "writes to R15 require branch or exception-return semantics";
         return false;
     }
+    if (operation == Operation::BIC && (rn == 15 || (!immediateOperand && rm == 15))) {
+        error = "BIC PC source operands are outside the bounded profile";
+        return false;
+    }
     if (operation == Operation::MOV && rn != 0) {
         error = "MOV requires the reserved Rn field to be zero";
         return false;

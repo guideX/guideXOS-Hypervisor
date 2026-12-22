@@ -313,10 +313,12 @@ int runArm32SystemControlTests();
 int traceArm32SystemControl(const std::string& name);
 int runArm32MemoryTests();
 int traceArm32Memory();
+int traceArm32Bic();
 
 int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--memory") return runArm32MemoryTests();
     if (argc > 1 && std::string(argv[1]) == "--trace-memory") return traceArm32Memory();
+    if (argc > 1 && std::string(argv[1]) == "--trace-bic") return traceArm32Bic();
     if (argc > 1 && std::string(argv[1]) == "--system-control") return runArm32SystemControlTests();
     if (argc > 2 && std::string(argv[1]) == "--trace-system-control") return traceArm32SystemControl(argv[2]);
     if (argc > 1 && std::string(argv[1]) == "--exceptions") return runArm32ExceptionTests();

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <sstream>
 #include <iomanip>
+#include <stdexcept>
 
 namespace ia64 {
 
@@ -265,7 +266,9 @@ void Memory::mmuWrite(uint64_t address, const uint8_t* src, size_t size) {
 bool Memory::tryDeviceRead(uint64_t address, uint8_t* dest, size_t size) const {
     for (IMemoryMappedDevice* device : devices_) {
         if (device != nullptr && device->HandlesRange(address, size)) {
-            return device->Read(address, dest, size);
+            if (!device->Read(address, dest, size))
+                throw std::runtime_error("Memory-mapped device rejected read");
+            return true;
         }
     }
 
@@ -275,7 +278,9 @@ bool Memory::tryDeviceRead(uint64_t address, uint8_t* dest, size_t size) const {
 bool Memory::tryDeviceWrite(uint64_t address, const uint8_t* src, size_t size) {
     for (IMemoryMappedDevice* device : devices_) {
         if (device != nullptr && device->HandlesRange(address, size)) {
-            return device->Write(address, src, size);
+            if (!device->Write(address, src, size))
+                throw std::runtime_error("Memory-mapped device rejected write");
+            return true;
         }
     }
 
