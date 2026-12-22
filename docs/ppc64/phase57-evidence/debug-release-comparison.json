@@ -1,0 +1,27 @@
+{
+  "mulld-authentic-state.txt": {
+    "debug_sha256": "220e5c9f5bd626b6cf3fed67ff4e6b39f220f57249e6c278ab310dcca8d5be54",
+    "release_sha256": "220e5c9f5bd626b6cf3fed67ff4e6b39f220f57249e6c278ab310dcca8d5be54",
+    "match": true
+  },
+  "mulld-following.txt": {
+    "debug_sha256": "1858170d0af4dbfcb99bda16ae55d9df943e200b165ec99d77753ff809ae5cc4",
+    "release_sha256": "1858170d0af4dbfcb99bda16ae55d9df943e200b165ec99d77753ff809ae5cc4",
+    "match": true
+  },
+  "continued-trace.txt": {
+    "debug_sha256": "4c081a9f8e90b6a16410d1e6163474aa433ec8d208dc203156cbebd69c7eec5a",
+    "release_sha256": "4c081a9f8e90b6a16410d1e6163474aa433ec8d208dc203156cbebd69c7eec5a",
+    "match": true
+  },
+  "focused-checks.txt": {
+    "debug_sha256": "80393bb5c6c74dc6885d161fd0017d4ba566cf6a45e80cf1a97fd062ca10fc39",
+    "release_sha256": "80393bb5c6c74dc6885d161fd0017d4ba566cf6a45e80cf1a97fd062ca10fc39",
+    "match": true
+  },
+  "linux-elf-symbol-evidence.txt": {
+    "debug_sha256": "1b3d98192aae2dcc89e0cf34eb9e5a0d7524c56e886a446439b69440c2d229cf",
+    "release_sha256": "1b3d98192aae2dcc89e0cf34eb9e5a0d7524c56e886a446439b69440c2d229cf",
+    "match": true
+  }
+}

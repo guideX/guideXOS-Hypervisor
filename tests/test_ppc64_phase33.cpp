@@ -1378,6 +1378,14 @@ struct AuthenticReplay {
     std::vector<std::array<uint64_t, 32>> phase54MullwPrecedingGprs;
     std::vector<std::string> phase54MullwFollowingInstructions;
     std::vector<PPC64RegisterView> phase54MullwFollowingStates;
+    bool mulldFetched = false, mulldRetired = false;
+    uint64_t mulldTotalBefore = 0, mulldCyclesBefore = 0, mulldCyclesAfter = 0;
+    uint64_t mulldTimeBefore = 0, mulldTimeAfter = 0;
+    uint64_t mulldRamBefore = 0, mulldRamAfter = 0;
+    uint32_t mulldWord = 0;
+    PPC64RegisterView mulldBefore{}, mulldAfter{};
+    PPC64VirtualInterruptSnapshot mulldInterruptBefore{}, mulldInterruptAfter{};
+    std::vector<std::string> mulldPreceding, mulldFollowing;
     bool phase56MfocrfFetched = false, phase56MfocrfRetired = false;
     uint64_t phase56TotalBefore = 0, phase56CyclesBefore = 0, phase56CyclesAfter = 0;
     uint64_t phase56TimeBefore = 0, phase56TimeAfter = 0;
@@ -2563,6 +2571,18 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
                 result.phase53DivwInterruptBefore =
                     vm.getPPC64InterruptSnapshot();
             }
+            if (captureMfocrf && before.nip == 0xC000000000BA0DB4ULL &&
+                following.kind == DecodedKind::MULLD && !result.mulldFetched) {
+                result.mulldFetched = true;
+                result.mulldWord = following.raw;
+                result.mulldBefore = before;
+                result.mulldTotalBefore = result.prefixRetired + result.continuationRetired;
+                result.mulldCyclesBefore = vm.getCyclesExecuted();
+                result.mulldTimeBefore = vm.getPPC64Timebase();
+                result.mulldRamBefore = fingerprintRam(*memory);
+                result.mulldInterruptBefore = vm.getPPC64InterruptSnapshot();
+                result.mulldPreceding.assign(lastInstructions.begin(), lastInstructions.end());
+            }
             if (captureMfocrf && following.kind == DecodedKind::MFOCRF &&
                 before.nip == 0xC000000000BA0DB0ULL && !result.phase56MfocrfFetched) {
                 result.phase56MfocrfFetched = true;
@@ -2665,6 +2685,20 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
             }
             const bool retired = vm.step();
             const PPC64RegisterView after = vm.getPPC64RegisterView();
+            if (result.mulldFetched && !result.mulldRetired &&
+                before.nip == 0xC000000000BA0DB4ULL) {
+                result.mulldAfter = after;
+                result.mulldRetired = retired && after.nip == before.nip + 4U;
+                result.mulldCyclesAfter = vm.getCyclesExecuted();
+                result.mulldTimeAfter = vm.getPPC64Timebase();
+                result.mulldRamAfter = fingerprintRam(*memory);
+                result.mulldInterruptAfter = vm.getPPC64InterruptSnapshot();
+            } else if (result.mulldRetired && result.mulldFollowing.size() < 32U) {
+                std::ostringstream context;
+                context << "nip=" << hex(before.nip) << " raw=" << wordHex(following.raw)
+                    << " instruction=" << next.disassembly << " next=" << hex(after.nip);
+                result.mulldFollowing.push_back(context.str());
+            }
             if (result.phase56MfocrfFetched && !result.phase56MfocrfRetired &&
                 before.nip == 0xC000000000BA0DB0ULL) {
                 result.phase56After = after;

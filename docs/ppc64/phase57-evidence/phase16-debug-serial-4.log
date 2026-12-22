@@ -1,0 +1,19 @@
+Registered ISA plugin: PPC64
+Registered ISA plugin: IA-64
+[2026-12-22T15:16:20] native stdout logging started
+Log file: E:\CodexArtifacts\guideXOS_Hypervisor\PPC64\Phase57\regression-debug\logs\native-20261222-151620.log
+[2026-12-22T15:16:20] native stderr logging started
+Log file: E:\CodexArtifacts\guideXOS_Hypervisor\PPC64\Phase57\regression-debug\logs\native-error-20261222-151620.log
+PPC64 Phase 16 nonblocking stdout transport acceptance
+[phase16-A-through-F-bounded-output-accounting]
+[phase16-D-zero-progress-retry]
+[phase16-C-guest-retries-H_BUSY-after-reader-recovery]
+[phase16-GH-failure-cancellation-and-teardown]
+[phase16-FI-generation-and-two-VM-isolation]
+[phase16-handle-character-device-classification]
+[phase16-A-L-authentic-guest-over-real-stdio-pipes]
+[phase16-BCH-stalled-reader-recovery-and-cancel]
+[phase16-BCE-authentic-guest-stall-recovery-control-checkpoint]
+[phase16-G-real-broken-pipe]
+[phase16-L-slow-reader-child-process-pipeline]
+PPC64 Phase 16: 1522 checks, 0 failures

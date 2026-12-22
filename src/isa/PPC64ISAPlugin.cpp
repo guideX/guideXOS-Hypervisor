@@ -1898,6 +1898,14 @@ DecodedInstruction PPC64ISAPlugin::decodeWord(uint32_t word) {
                 instr.kind = DecodedKind::DIVW;
                 instr.supported = true;
 #endif
+            } else if (base == XO_MULLD) {
+#if defined(PPC64_LEGACY_MULLD_UNSUPPORTED)
+                instr.kind = DecodedKind::UNSUPPORTED;
+                instr.supported = false;
+#else
+                instr.kind = DecodedKind::MULLD;
+                instr.supported = true;
+#endif
             } else if (base == XO_MULLW) {
 #if defined(PPC64_LEGACY_MULLW_UNSUPPORTED)
                 // Phase 53 is an archival replay target. Keep its captured
@@ -2230,6 +2238,13 @@ std::string PPC64ISAPlugin::disassembleDecoded(const DecodedInstruction& instr, 
             if (instr.rc) {
                 out << ".";
             }
+            out << " r" << static_cast<int>(instr.rt)
+                << ",r" << static_cast<int>(instr.ra)
+                << ",r" << static_cast<int>(instr.rb);
+            break;
+        case DecodedKind::MULLD:
+            out << (instr.oe ? "mulldo" : "mulld");
+            if (instr.rc) out << ".";
             out << " r" << static_cast<int>(instr.rt)
                 << ",r" << static_cast<int>(instr.ra)
                 << ",r" << static_cast<int>(instr.rb);
@@ -4089,6 +4104,27 @@ ISAExecutionResult PPC64ISAPlugin::executeDecoded(IMemory& memory,
                 }
                 updateCR0(state_, recordValue);
             }
+            state_.nip = cia + INSN_WIDTH;
+            return ISAExecutionResult::CONTINUE;
+        }
+        case DecodedKind::MULLD: {
+            // Unsigned multiplication gives the low 64 bits modulo 2^64.
+            // Magnitudes permit a representability test without signed overflow.
+            const uint64_t a = state_.gpr[instr.ra];
+            const uint64_t b = state_.gpr[instr.rb];
+            const uint64_t result = a * b;
+            if (instr.oe) {
+                const bool negative = ((a ^ b) >> 63U) != 0U;
+                const uint64_t ma = (a >> 63U) ? uint64_t{0} - a : a;
+                const uint64_t mb = (b >> 63U) ? uint64_t{0} - b : b;
+                const uint64_t limit = negative ? 0x8000000000000000ULL
+                                                : 0x7FFFFFFFFFFFFFFFULL;
+                const bool overflow = mb != 0U && ma > limit / mb;
+                setXEROverflow(state_, overflow);
+                setXEROverflow32(state_, overflow);
+            }
+            state_.gpr[instr.rt] = result;
+            if (instr.rc) updateCR0(state_, result);
             state_.nip = cia + INSN_WIDTH;
             return ISAExecutionResult::CONTINUE;
         }

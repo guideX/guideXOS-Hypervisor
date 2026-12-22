@@ -1,0 +1,1 @@
+GNU PowerPC64 binutils 2.42 assembled and disassembled 128 encodings. Keystone 0.9.2 and Capstone 5.0.7 (Python package 5.0.9) support the non-OE forms. GNU verified all four forms. QEMU 8.2.2 linux-user -cpu power9 executed 2064 cases. Output matched Python signed arbitrary-precision arithmetic. Fixture tests/fixtures/ppc64_phase57_qemu.csv was generated from actual.bin.

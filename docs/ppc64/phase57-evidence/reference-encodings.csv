@@ -1,0 +1,129 @@
+assembly,word,disassembly
+"mulld 0,31,5",7c1f29d2,"mulld r0, r31, r5"
+"mulld 1,30,5",7c3e29d2,"mulld r1, r30, r5"
+"mulld 2,29,5",7c5d29d2,"mulld r2, r29, r5"
+"mulld 3,28,5",7c7c29d2,"mulld r3, r28, r5"
+"mulld 4,27,5",7c9b29d2,"mulld r4, r27, r5"
+"mulld 5,26,5",7cba29d2,"mulld r5, r26, r5"
+"mulld 6,25,5",7cd929d2,"mulld r6, r25, r5"
+"mulld 7,24,5",7cf829d2,"mulld r7, r24, r5"
+"mulld 8,23,5",7d1729d2,"mulld r8, r23, r5"
+"mulld 9,22,5",7d3629d2,"mulld r9, r22, r5"
+"mulld 10,21,5",7d5529d2,"mulld r10, r21, r5"
+"mulld 11,20,5",7d7429d2,"mulld r11, r20, r5"
+"mulld 12,19,5",7d9329d2,"mulld r12, r19, r5"
+"mulld 13,18,5",7db229d2,"mulld r13, r18, r5"
+"mulld 14,17,5",7dd129d2,"mulld r14, r17, r5"
+"mulld 15,16,5",7df029d2,"mulld r15, r16, r5"
+"mulld 16,15,5",7e0f29d2,"mulld r16, r15, r5"
+"mulld 17,14,5",7e2e29d2,"mulld r17, r14, r5"
+"mulld 18,13,5",7e4d29d2,"mulld r18, r13, r5"
+"mulld 19,12,5",7e6c29d2,"mulld r19, r12, r5"
+"mulld 20,11,5",7e8b29d2,"mulld r20, r11, r5"
+"mulld 21,10,5",7eaa29d2,"mulld r21, r10, r5"
+"mulld 22,9,5",7ec929d2,"mulld r22, r9, r5"
+"mulld 23,8,5",7ee829d2,"mulld r23, r8, r5"
+"mulld 24,7,5",7f0729d2,"mulld r24, r7, r5"
+"mulld 25,6,5",7f2629d2,"mulld r25, r6, r5"
+"mulld 26,5,5",7f4529d2,"mulld r26, r5, r5"
+"mulld 27,4,5",7f6429d2,"mulld r27, r4, r5"
+"mulld 28,3,5",7f8329d2,"mulld r28, r3, r5"
+"mulld 29,2,5",7fa229d2,"mulld r29, r2, r5"
+"mulld 30,1,5",7fc129d2,"mulld r30, r1, r5"
+"mulld 31,0,5",7fe029d2,"mulld r31, r0, r5"
+"mulld. 0,31,5",7c1f29d3,"mulld. r0, r31, r5"
+"mulld. 1,30,5",7c3e29d3,"mulld. r1, r30, r5"
+"mulld. 2,29,5",7c5d29d3,"mulld. r2, r29, r5"
+"mulld. 3,28,5",7c7c29d3,"mulld. r3, r28, r5"
+"mulld. 4,27,5",7c9b29d3,"mulld. r4, r27, r5"
+"mulld. 5,26,5",7cba29d3,"mulld. r5, r26, r5"
+"mulld. 6,25,5",7cd929d3,"mulld. r6, r25, r5"
+"mulld. 7,24,5",7cf829d3,"mulld. r7, r24, r5"
+"mulld. 8,23,5",7d1729d3,"mulld. r8, r23, r5"
+"mulld. 9,22,5",7d3629d3,"mulld. r9, r22, r5"
+"mulld. 10,21,5",7d5529d3,"mulld. r10, r21, r5"
+"mulld. 11,20,5",7d7429d3,"mulld. r11, r20, r5"
+"mulld. 12,19,5",7d9329d3,"mulld. r12, r19, r5"
+"mulld. 13,18,5",7db229d3,"mulld. r13, r18, r5"
+"mulld. 14,17,5",7dd129d3,"mulld. r14, r17, r5"
+"mulld. 15,16,5",7df029d3,"mulld. r15, r16, r5"
+"mulld. 16,15,5",7e0f29d3,"mulld. r16, r15, r5"
+"mulld. 17,14,5",7e2e29d3,"mulld. r17, r14, r5"
+"mulld. 18,13,5",7e4d29d3,"mulld. r18, r13, r5"
+"mulld. 19,12,5",7e6c29d3,"mulld. r19, r12, r5"
+"mulld. 20,11,5",7e8b29d3,"mulld. r20, r11, r5"
+"mulld. 21,10,5",7eaa29d3,"mulld. r21, r10, r5"
+"mulld. 22,9,5",7ec929d3,"mulld. r22, r9, r5"
+"mulld. 23,8,5",7ee829d3,"mulld. r23, r8, r5"
+"mulld. 24,7,5",7f0729d3,"mulld. r24, r7, r5"
+"mulld. 25,6,5",7f2629d3,"mulld. r25, r6, r5"
+"mulld. 26,5,5",7f4529d3,"mulld. r26, r5, r5"
+"mulld. 27,4,5",7f6429d3,"mulld. r27, r4, r5"
+"mulld. 28,3,5",7f8329d3,"mulld. r28, r3, r5"
+"mulld. 29,2,5",7fa229d3,"mulld. r29, r2, r5"
+"mulld. 30,1,5",7fc129d3,"mulld. r30, r1, r5"
+"mulld. 31,0,5",7fe029d3,"mulld. r31, r0, r5"
+"mulldo 0,31,5",7c1f2dd2,GNU required
+"mulldo 1,30,5",7c3e2dd2,GNU required
+"mulldo 2,29,5",7c5d2dd2,GNU required
+"mulldo 3,28,5",7c7c2dd2,GNU required
+"mulldo 4,27,5",7c9b2dd2,GNU required
+"mulldo 5,26,5",7cba2dd2,GNU required
+"mulldo 6,25,5",7cd92dd2,GNU required
+"mulldo 7,24,5",7cf82dd2,GNU required
+"mulldo 8,23,5",7d172dd2,GNU required
+"mulldo 9,22,5",7d362dd2,GNU required
+"mulldo 10,21,5",7d552dd2,GNU required
+"mulldo 11,20,5",7d742dd2,GNU required
+"mulldo 12,19,5",7d932dd2,GNU required
+"mulldo 13,18,5",7db22dd2,GNU required
+"mulldo 14,17,5",7dd12dd2,GNU required
+"mulldo 15,16,5",7df02dd2,GNU required
+"mulldo 16,15,5",7e0f2dd2,GNU required
+"mulldo 17,14,5",7e2e2dd2,GNU required
+"mulldo 18,13,5",7e4d2dd2,GNU required
+"mulldo 19,12,5",7e6c2dd2,GNU required
+"mulldo 20,11,5",7e8b2dd2,GNU required
+"mulldo 21,10,5",7eaa2dd2,GNU required
+"mulldo 22,9,5",7ec92dd2,GNU required
+"mulldo 23,8,5",7ee82dd2,GNU required
+"mulldo 24,7,5",7f072dd2,GNU required
+"mulldo 25,6,5",7f262dd2,GNU required
+"mulldo 26,5,5",7f452dd2,GNU required
+"mulldo 27,4,5",7f642dd2,GNU required
+"mulldo 28,3,5",7f832dd2,GNU required
+"mulldo 29,2,5",7fa22dd2,GNU required
+"mulldo 30,1,5",7fc12dd2,GNU required
+"mulldo 31,0,5",7fe02dd2,GNU required
+"mulldo. 0,31,5",7c1f2dd3,GNU required
+"mulldo. 1,30,5",7c3e2dd3,GNU required
+"mulldo. 2,29,5",7c5d2dd3,GNU required
+"mulldo. 3,28,5",7c7c2dd3,GNU required
+"mulldo. 4,27,5",7c9b2dd3,GNU required
+"mulldo. 5,26,5",7cba2dd3,GNU required
+"mulldo. 6,25,5",7cd92dd3,GNU required
+"mulldo. 7,24,5",7cf82dd3,GNU required
+"mulldo. 8,23,5",7d172dd3,GNU required
+"mulldo. 9,22,5",7d362dd3,GNU required
+"mulldo. 10,21,5",7d552dd3,GNU required
+"mulldo. 11,20,5",7d742dd3,GNU required
+"mulldo. 12,19,5",7d932dd3,GNU required
+"mulldo. 13,18,5",7db22dd3,GNU required
+"mulldo. 14,17,5",7dd12dd3,GNU required
+"mulldo. 15,16,5",7df02dd3,GNU required
+"mulldo. 16,15,5",7e0f2dd3,GNU required
+"mulldo. 17,14,5",7e2e2dd3,GNU required
+"mulldo. 18,13,5",7e4d2dd3,GNU required
+"mulldo. 19,12,5",7e6c2dd3,GNU required
+"mulldo. 20,11,5",7e8b2dd3,GNU required
+"mulldo. 21,10,5",7eaa2dd3,GNU required
+"mulldo. 22,9,5",7ec92dd3,GNU required
+"mulldo. 23,8,5",7ee82dd3,GNU required
+"mulldo. 24,7,5",7f072dd3,GNU required
+"mulldo. 25,6,5",7f262dd3,GNU required
+"mulldo. 26,5,5",7f452dd3,GNU required
+"mulldo. 27,4,5",7f642dd3,GNU required
+"mulldo. 28,3,5",7f832dd3,GNU required
+"mulldo. 29,2,5",7fa22dd3,GNU required
+"mulldo. 30,1,5",7fc12dd3,GNU required
+"mulldo. 31,0,5",7fe02dd3,GNU required

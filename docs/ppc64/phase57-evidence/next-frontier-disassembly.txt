@@ -1,0 +1,4 @@
+NIP=0xC000000000BA0E4C
+word=0x1E7E0003
+GNU PowerPC64 binutils 2.42, objdump -D -b binary -m powerpc:common64 -EB
+0: 1e 7e 00 03  mulli r19,r30,3
