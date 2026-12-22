@@ -670,6 +670,20 @@ void Cpu::invalidateExclusiveMonitor(uint64_t physicalAddress,
 
 void Cpu::takeMemoryAbort(uint64_t faultAddress, MMUAccess access,
                           uint8_t faultStatus, bool duringTableWalk) {
+    if (faultStatus == 0xfe) {
+        lastFault_ = Fault::UnsupportedFeature;
+        lastError_ = "memory access or watchpoint mode outside the bounded profile";
+        return;
+    }
+    if (faultStatus == 0xff) {
+        const bool lower = ((pstate_ & kPstateElMask) >> 2) == 0;
+        farEl1_ = faultAddress;
+        takeSynchronousException(lower ? 0x34 : 0x35,
+                                 0x22u | (access == MMUAccess::Write ? 1u << 6 : 0), pc_);
+        lastFault_ = Fault::None;
+        lastError_.clear();
+        return;
+    }
     const bool instruction = access == MMUAccess::Instruction;
     const bool write = access == MMUAccess::Write;
     const uint8_t originEl = static_cast<uint8_t>((pstate_ & kPstateElMask) >> 2);
@@ -697,8 +711,30 @@ void Cpu::takeMemoryAbort(uint64_t faultAddress, MMUAccess access,
 bool Cpu::readGuestMemory(const ia64::IMemory& memory, uint64_t virtualAddress,
                           uint8_t* destination, size_t size, MMUAccess access,
                           Decoded* fetchFault, uint8_t* status,
-                          bool* duringWalk, uint64_t* faultAddress) const {
+                          bool* duringWalk, uint64_t* faultAddress, bool ordinaryAccess, size_t alignment) const {
+    const auto checkWatch = [&](uint64_t va) {
+        if (access != MMUAccess::Read) return true;
+        uint64_t reported = va;
+        const WatchResult result = dataWatchpoint(va, size, false, reported);
+        if (result == WatchResult::None) return true;
+        if (status) *status = result == WatchResult::Match && ordinaryAccess ? 0xff : 0xfe;
+        if (duringWalk) *duringWalk = false;
+        if (faultAddress) *faultAddress = reported;
+        return false;
+    };
     if ((effectiveSctlrEl1_ & 1u) == 0) {
+        const auto* bus = dynamic_cast<const AArch64PhysicalMemory*>(&memory);
+        if (bus && bus->containsMmioRange(virtualAddress, size)) {
+            const size_t required = alignment ? alignment : size;
+            const uint8_t fault = required > 1 && (virtualAddress & (required - 1)) ? 0x21 : 0xfe;
+            if ((required > 1 && (virtualAddress & (required - 1))) || alignment) {
+                if (status) *status = fault;
+                if (duringWalk) *duringWalk = false;
+                if (faultAddress) *faultAddress = virtualAddress;
+                return false;
+            }
+        }
+        if (!checkWatch(virtualAddress)) return false;
         try {
             memory.Read(virtualAddress, destination, size);
         } catch (const AArch64PhysicalAccessFault& exception) {
@@ -743,26 +779,32 @@ bool Cpu::readGuestMemory(const ia64::IMemory& memory, uint64_t virtualAddress,
         const size_t count = (size - completed < pageRemaining) ? size - completed : pageRemaining;
         const MMUResult translated = translateGuestAddress(memory, va, access);
         if (!translated.success) return fail(translated.faultStatus, translated.duringTableWalk, va);
-        if (physicalBus == nullptr) {
-            const uint64_t total = static_cast<uint64_t>(memory.GetTotalSize());
-            if (translated.physicalAddress > total || count > total - translated.physicalAddress) {
-                const uint64_t validBytes = translated.physicalAddress > total
-                    ? 0 : total - translated.physicalAddress;
-                return fail(0x10, false, va + (validBytes < count ? validBytes : count));
-            }
-        } else if (physicalBus->containsMmioRange(translated.physicalAddress, count)) {
-            if (translated.attributes.memoryAttribute != 0x00u) {
-                return fail(0x10, false, va);
-            }
-            // A device access is one transaction. Do not split it at a page
-            // boundary or turn a paired access into multiple register calls.
-            if (segments.size() != 0 || count != size) {
-                return fail(0x10, false, va);
-            }
-        }
+        // Device memory requires natural alignment. Pair alignment is the
+        // element width, supplied by the instruction execution path.
+        const size_t requiredAlignment = alignment ? alignment : size;
+        if (translated.attributes.memoryAttribute == 0 && requiredAlignment > 1 &&
+            (virtualAddress & (requiredAlignment - 1))) return fail(0x21, false, virtualAddress);
+        if (alignment && translated.attributes.memoryAttribute == 0)
+            return fail(0xfe, false, virtualAddress); // paired Device accesses are not modeled
         segments.push_back({translated.physicalAddress, completed, count,
                             translated.attributes.memoryAttribute});
         completed += count;
+    }
+    if (!checkWatch(virtualAddress)) return false;
+    // Output-memory faults follow translation and synchronous debug checks.
+    // Validate every segment before issuing any physical transaction.
+    for (const Segment& segment : segments) {
+        if (physicalBus == nullptr) {
+            const uint64_t total = static_cast<uint64_t>(memory.GetTotalSize());
+            if (segment.pa > total || segment.size > total - segment.pa) {
+                const uint64_t validBytes = segment.pa > total ? 0 : total - segment.pa;
+                return fail(0x10, false, virtualAddress + segment.offset +
+                    (validBytes < segment.size ? validBytes : segment.size));
+            }
+        } else if (physicalBus->containsMmioRange(segment.pa, segment.size)) {
+            if (segment.attribute != 0 || segments.size() != 1 || segment.size != size)
+                return fail(0x10, false, virtualAddress + segment.offset);
+        }
     }
     for (const Segment& segment : segments) {
         try {
@@ -780,8 +822,29 @@ bool Cpu::readGuestMemory(const ia64::IMemory& memory, uint64_t virtualAddress,
 bool Cpu::writeGuestMemory(ia64::IMemory& memory, uint64_t virtualAddress,
                            const uint8_t* source, size_t size,
                            uint8_t* status, bool* duringWalk,
-                           uint64_t* faultAddress) {
+                           uint64_t* faultAddress, bool ordinaryAccess, size_t alignment) {
+    const auto checkWatch = [&]() {
+        uint64_t reported = virtualAddress;
+        const WatchResult result = dataWatchpoint(virtualAddress, size, true, reported);
+        if (result == WatchResult::None) return true;
+        if (status) *status = result == WatchResult::Match && ordinaryAccess ? 0xff : 0xfe;
+        if (duringWalk) *duringWalk = false;
+        if (faultAddress) *faultAddress = reported;
+        return false;
+    };
     if ((effectiveSctlrEl1_ & 1u) == 0) {
+        const auto* bus = dynamic_cast<const AArch64PhysicalMemory*>(&memory);
+        if (bus && bus->containsMmioRange(virtualAddress, size)) {
+            const size_t required = alignment ? alignment : size;
+            const uint8_t fault = required > 1 && (virtualAddress & (required - 1)) ? 0x21 : 0xfe;
+            if ((required > 1 && (virtualAddress & (required - 1))) || alignment) {
+                if (status) *status = fault;
+                if (duringWalk) *duringWalk = false;
+                if (faultAddress) *faultAddress = virtualAddress;
+                return false;
+            }
+        }
+        if (!checkWatch()) return false;
         try {
             memory.Write(virtualAddress, source, size);
             invalidateExclusiveMonitor(virtualAddress, size);
@@ -813,24 +876,32 @@ bool Cpu::writeGuestMemory(ia64::IMemory& memory, uint64_t virtualAddress,
         const size_t count = (size - completed < pageRemaining) ? size - completed : pageRemaining;
         const MMUResult translated = translateGuestAddress(memory, va, MMUAccess::Write);
         if (!translated.success) return fail(translated.faultStatus, translated.duringTableWalk, va);
-        if (physicalBus == nullptr) {
-            const uint64_t total = static_cast<uint64_t>(memory.GetTotalSize());
-            if (translated.physicalAddress > total || count > total - translated.physicalAddress) {
-                const uint64_t validBytes = translated.physicalAddress > total
-                    ? 0 : total - translated.physicalAddress;
-                return fail(0x10, false, va + (validBytes < count ? validBytes : count));
-            }
-        } else if (physicalBus->containsMmioRange(translated.physicalAddress, count)) {
-            if (translated.attributes.memoryAttribute != 0x00u) {
-                return fail(0x10, false, va);
-            }
-            if (segments.size() != 0 || count != size) {
-                return fail(0x10, false, va);
-            }
-        }
+        // Device memory requires natural alignment. Pair alignment is the
+        // element width, supplied by the instruction execution path.
+        const size_t requiredAlignment = alignment ? alignment : size;
+        if (translated.attributes.memoryAttribute == 0 && requiredAlignment > 1 &&
+            (virtualAddress & (requiredAlignment - 1))) return fail(0x21, false, virtualAddress);
+        if (alignment && translated.attributes.memoryAttribute == 0)
+            return fail(0xfe, false, virtualAddress); // paired Device accesses are not modeled
         segments.push_back({translated.physicalAddress, completed, count,
                             translated.attributes.memoryAttribute});
         completed += count;
+    }
+    if (!checkWatch()) return false;
+    // Output-memory faults follow translation and synchronous debug checks.
+    // Validate every segment before issuing any physical transaction.
+    for (const Segment& segment : segments) {
+        if (physicalBus == nullptr) {
+            const uint64_t total = static_cast<uint64_t>(memory.GetTotalSize());
+            if (segment.pa > total || segment.size > total - segment.pa) {
+                const uint64_t validBytes = segment.pa > total ? 0 : total - segment.pa;
+                return fail(0x10, false, virtualAddress + segment.offset +
+                    (validBytes < segment.size ? validBytes : segment.size));
+            }
+        } else if (physicalBus->containsMmioRange(segment.pa, segment.size)) {
+            if (segment.attribute != 0 || segments.size() != 1 || segment.size != size)
+                return fail(0x10, false, virtualAddress + segment.offset);
+        }
     }
     // Translate and bounds-check the entire virtual range before the first
     // physical write, so a later-page permission fault cannot partially store.
@@ -1218,19 +1289,37 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
         if (isUnsigned || isUnscaledOrIndexed) {
             const uint32_t sizeCode = (word >> 30) & 3u;
             const uint32_t opc = (word >> 22) & 3u;
-            if (opc > 1u) {
+            if ((opc == 2 && sizeCode == 3) || (opc == 3 && sizeCode >= 2)) {
                 return invalid(word, address, Fault::UnsupportedFeature,
-                               "signed byte/halfword and sign-extending scalar loads are outside this profile");
+                               "prefetch or reserved scalar encoding outside this profile");
             }
-            const bool isLoad = opc == 1u;
-            const bool sf = sizeCode == 3u; // 64-bit GPR transfer only for 8-byte accesses
+            const bool isLoad = opc != 0;
+            const bool sf = opc == 2 || (opc < 2 && sizeCode == 3); // 64-bit GPR transfer only for 8-byte accesses
             Decoded d;
             d.sf64 = sf;
+            d.signedLoad = opc >= 2;
             d.accessBytes = static_cast<uint8_t>(1u << sizeCode);
             d.word = word;
             d.address = address;
             d.rn = static_cast<uint8_t>((word >> 5) & 31u);
             d.rd = static_cast<uint8_t>(word & 31u);
+            if (isUnscaledOrIndexed && (word & 0x00200c00u) == 0x00200800u) {
+                const unsigned option = (word >> 13) & 7;
+                if (option != 2 && option != 3 && option != 6 && option != 7)
+                    return undefinedInstruction(word, address, "reserved register offset option");
+                d.op = isLoad ? Op::LdrImm : Op::StrImm;
+                d.registerOffset = true;
+                d.rm = (word >> 16) & 31;
+                d.offsetOption = option;
+                d.offsetShift = (word & (1u << 12)) ? sizeCode : 0;
+                d.valid = true;
+                d.disassembly = std::string(isLoad ? "ldr" : "str") +
+                    (d.signedLoad ? "s" : "") + " (register offset)";
+                return d;
+            }
+            if (isUnscaledOrIndexed && (word & (1u << 21)))
+                return invalid(word, address, Fault::UnsupportedFeature,
+                               "atomic or special memory operation outside this profile");
             if (isUnsigned) {
                 d.op = isLoad ? Op::LdrImm : Op::StrImm;
                 d.addrMode = 0;
@@ -1299,6 +1388,21 @@ Decoded Cpu::decodeWord(uint32_t word, uint64_t address) {
                 std::snprintf(buf, sizeof(buf), "%s %s, [%s], #%lld",
                               mnemonic, rt.c_str(), base.c_str(),
                               static_cast<long long>(d.signedOffset));
+            }
+            if (d.signedLoad) {
+                const char* width = d.accessBytes == 1 ? "b" : d.accessBytes == 2 ? "h" : "w";
+                const char* stem = (d.op == Op::Ldur) ? "ldurs" : "ldrs";
+                const std::string mnemonic = std::string(stem) + width;
+                if (d.addrMode == 1)
+                    std::snprintf(buf, sizeof(buf), "%s %s, [%s, #%lld]!", mnemonic.c_str(),
+                                  rt.c_str(), base.c_str(), static_cast<long long>(d.signedOffset));
+                else if (d.addrMode == 2)
+                    std::snprintf(buf, sizeof(buf), "%s %s, [%s], #%lld", mnemonic.c_str(),
+                                  rt.c_str(), base.c_str(), static_cast<long long>(d.signedOffset));
+                else
+                    std::snprintf(buf, sizeof(buf), "%s %s, [%s, #%lld]", mnemonic.c_str(),
+                                  rt.c_str(), base.c_str(), static_cast<long long>(
+                                      d.op == Op::LdrImm ? d.memOffset : static_cast<uint64_t>(d.signedOffset)));
             }
             d.disassembly = buf;
             return d;
@@ -2774,7 +2878,7 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
         const uint64_t address = decoded.rn == 31 ? activeSpRef() : x_[decoded.rn];
         if ((address & (size - 1u)) != 0) {
             takeMemoryAbort(address, MMUAccess::Read, 0x21u, false);
-            return Fault::None;
+            return lastFault_;
         }
         uint64_t physicalAddress = address;
         if ((effectiveSctlrEl1_ & 1u) != 0) {
@@ -2784,7 +2888,7 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
                 takeMemoryAbort(address, MMUAccess::Read,
                                 translated.faultStatus,
                                 translated.duringTableWalk);
-                return Fault::None;
+                return lastFault_;
             }
             physicalAddress = translated.physicalAddress;
         }
@@ -2796,7 +2900,7 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
             if (!readGuestMemory(memory, address, bytes, size, MMUAccess::Read,
                                  nullptr, &dfsc, &walkFault, &faultVa)) {
                 takeMemoryAbort(faultVa, MMUAccess::Read, dfsc, walkFault);
-                return Fault::None;
+                return lastFault_;
             }
         } catch (const std::exception& ex) {
             lastFault_ = Fault::MemoryFault;
@@ -2825,7 +2929,7 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
         const uint64_t address = decoded.rn == 31 ? activeSpRef() : x_[decoded.rn];
         if ((address & (size - 1u)) != 0) {
             takeMemoryAbort(address, MMUAccess::Write, 0x21u, false);
-            return Fault::None;
+            return lastFault_;
         }
         bool succeeds = false;
         uint64_t physicalAddress = address;
@@ -2837,7 +2941,7 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
                     takeMemoryAbort(address, MMUAccess::Write,
                                     translated.faultStatus,
                                     translated.duringTableWalk);
-                    return Fault::None;
+                    return lastFault_;
                 }
                 physicalAddress = translated.physicalAddress;
             }
@@ -2860,7 +2964,7 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
                 if (!writeGuestMemory(memory, address, bytes, size,
                                       &dfsc, &walkFault, &faultVa)) {
                     takeMemoryAbort(faultVa, MMUAccess::Write, dfsc, walkFault);
-                    return Fault::None;
+                    return lastFault_;
                 }
             } catch (const std::exception& ex) {
                 lastFault_ = Fault::MemoryFault;
@@ -3114,7 +3218,7 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
         if (!addressRangeIsRepresentable(target, size)) {
             if ((effectiveSctlrEl1_ & 1u) != 0) {
                 takeMemoryAbort(target, MMUAccess::Read, 0x00, false);
-                return Fault::None;
+                return lastFault_;
             }
             lastFault_ = Fault::MemoryFault;
             lastError_ = "LDR literal access range wraps the 64-bit address space";
@@ -3126,9 +3230,9 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
             bool walkFault = false;
             uint64_t faultVa = target;
             if (!readGuestMemory(memory, target, bytes, size, MMUAccess::Read,
-                                nullptr, &dfsc, &walkFault, &faultVa)) {
+                                nullptr, &dfsc, &walkFault, &faultVa, true)) {
                 takeMemoryAbort(faultVa, MMUAccess::Read, dfsc, walkFault);
-                return Fault::None;
+                return lastFault_;
             }
         } catch (const std::exception& ex) {
             lastFault_ = Fault::MemoryFault;
@@ -3184,12 +3288,12 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
     case Op::LdrImm: {
         // Base register 31 is SP; destination 31 is WZR/XZR (discarded).
         const uint64_t base = (decoded.rn == 31) ? activeSpRef() : x_[decoded.rn];
-        const uint64_t address = base + decoded.memOffset; // wraps mod 2^64
+        const uint64_t address = base + scalarOffset(decoded); // wraps mod 2^64
         const size_t size = decoded.accessBytes;
         if (!addressRangeIsRepresentable(address, size)) {
             if ((effectiveSctlrEl1_ & 1u) != 0) {
                 takeMemoryAbort(address, MMUAccess::Read, 0x00, false);
-                return Fault::None;
+                return lastFault_;
             }
             lastFault_ = Fault::MemoryFault;
             lastError_ = "LDR data access range wraps the 64-bit address space";
@@ -3201,9 +3305,9 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
             bool walkFault = false;
             uint64_t faultVa = address;
             if (!readGuestMemory(memory, address, bytes, size, MMUAccess::Read,
-                                nullptr, &dfsc, &walkFault, &faultVa)) {
+                                nullptr, &dfsc, &walkFault, &faultVa, true)) {
                 takeMemoryAbort(faultVa, MMUAccess::Read, dfsc, walkFault);
-                return Fault::None;
+                return lastFault_;
             }
         } catch (const std::exception& ex) {
             // Failed loads change nothing: destination and PC preserved.
@@ -3222,6 +3326,11 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
         for (size_t i = 0; i < size; ++i) {
             value |= static_cast<uint64_t>(bytes[i]) << (8 * i);
         }
+        if (decoded.signedLoad) {
+            const unsigned bits = static_cast<unsigned>(size * 8);
+            const uint64_t sign = UINT64_C(1) << (bits - 1);
+            value = (value ^ sign) - sign;
+        }
         if (decoded.rd != 31) {
             // 32-bit loads zero-extend into the full 64-bit register.
             x_[decoded.rd] = decoded.sf64 ? value : (value & 0xFFFFFFFFu);
@@ -3234,12 +3343,12 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
         // Base register 31 is SP; source 31 is WZR/XZR (stores zero).
         // The memory access always happens (and can fault) even for XZR.
         const uint64_t base = (decoded.rn == 31) ? activeSpRef() : x_[decoded.rn];
-        const uint64_t address = base + decoded.memOffset; // wraps mod 2^64
+        const uint64_t address = base + scalarOffset(decoded); // wraps mod 2^64
         const size_t size = decoded.accessBytes;
         if (!addressRangeIsRepresentable(address, size)) {
             if ((effectiveSctlrEl1_ & 1u) != 0) {
                 takeMemoryAbort(address, MMUAccess::Write, 0x00, false);
-                return Fault::None;
+                return lastFault_;
             }
             lastFault_ = Fault::MemoryFault;
             lastError_ = "STR data access range wraps the 64-bit address space";
@@ -3258,9 +3367,9 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
             uint8_t dfsc = 0;
             bool walkFault = false;
             uint64_t faultVa = address;
-            if (!writeGuestMemory(memory, address, bytes, size, &dfsc, &walkFault, &faultVa)) {
+            if (!writeGuestMemory(memory, address, bytes, size, &dfsc, &walkFault, &faultVa, true)) {
                 takeMemoryAbort(faultVa, MMUAccess::Write, dfsc, walkFault);
-                return Fault::None;
+                return lastFault_;
             }
         } catch (const std::exception& ex) {
             // Single bounded Write call: rejected stores report MemoryFault
@@ -3440,7 +3549,7 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
             if ((effectiveSctlrEl1_ & 1u) != 0) {
                 takeMemoryAbort(address, isLoad ? MMUAccess::Read : MMUAccess::Write,
                                 0x00, false);
-                return Fault::None;
+                return lastFault_;
             }
             lastFault_ = Fault::MemoryFault;
             lastError_ = "LDP/STP access range wraps the 64-bit address space";
@@ -3453,9 +3562,9 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
                 bool walkFault = false;
                 uint64_t faultVa = address;
                 if (!readGuestMemory(memory, address, bytes, datasize * 2,
-                                     MMUAccess::Read, nullptr, &dfsc, &walkFault, &faultVa)) {
+                                     MMUAccess::Read, nullptr, &dfsc, &walkFault, &faultVa, true, datasize)) {
                     takeMemoryAbort(faultVa, MMUAccess::Read, dfsc, walkFault);
-                    return Fault::None;
+                    return lastFault_;
                 }
             } catch (const std::exception& ex) {
                 lastFault_ = Fault::MemoryFault;
@@ -3499,9 +3608,9 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
                 bool walkFault = false;
                 uint64_t faultVa = address;
                 if (!writeGuestMemory(memory, address, bytes, datasize * 2,
-                                      &dfsc, &walkFault, &faultVa)) {
+                                      &dfsc, &walkFault, &faultVa, true, datasize)) {
                     takeMemoryAbort(faultVa, MMUAccess::Write, dfsc, walkFault);
-                    return Fault::None;
+                    return lastFault_;
                 }
             } catch (const std::exception& ex) {
                 lastFault_ = Fault::MemoryFault;
@@ -3541,7 +3650,7 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
             if ((effectiveSctlrEl1_ & 1u) != 0) {
                 takeMemoryAbort(address, isLoad ? MMUAccess::Read : MMUAccess::Write,
                                 0x00, false);
-                return Fault::None;
+                return lastFault_;
             }
             lastFault_ = Fault::MemoryFault;
             lastError_ = isLoad ? "LDUR access range wraps the 64-bit address space"
@@ -3555,9 +3664,9 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
                 bool walkFault = false;
                 uint64_t faultVa = address;
                 if (!readGuestMemory(memory, address, bytes, size, MMUAccess::Read,
-                                     nullptr, &dfsc, &walkFault, &faultVa)) {
+                                     nullptr, &dfsc, &walkFault, &faultVa, true)) {
                     takeMemoryAbort(faultVa, MMUAccess::Read, dfsc, walkFault);
-                    return Fault::None;
+                    return lastFault_;
                 }
             } catch (const std::exception& ex) {
                 lastFault_ = Fault::MemoryFault;
@@ -3571,6 +3680,11 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
             uint64_t value = 0;
             for (size_t i = 0; i < size; ++i) {
                 value |= static_cast<uint64_t>(bytes[i]) << (8 * i);
+            }
+            if (decoded.signedLoad) {
+                const unsigned bits = static_cast<unsigned>(size * 8);
+                const uint64_t sign = UINT64_C(1) << (bits - 1);
+                value = (value ^ sign) - sign;
             }
             if (decoded.rd != 31) {
                 x_[decoded.rd] = decoded.sf64 ? value : (value & 0xFFFFFFFFu);
@@ -3590,9 +3704,9 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
                 uint8_t dfsc = 0;
                 bool walkFault = false;
                 uint64_t faultVa = address;
-                if (!writeGuestMemory(memory, address, bytes, size, &dfsc, &walkFault, &faultVa)) {
+                if (!writeGuestMemory(memory, address, bytes, size, &dfsc, &walkFault, &faultVa, true)) {
                     takeMemoryAbort(faultVa, MMUAccess::Write, dfsc, walkFault);
-                    return Fault::None;
+                    return lastFault_;
                 }
             } catch (const std::exception& ex) {
                 lastFault_ = Fault::MemoryFault;
@@ -3625,7 +3739,7 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
             if ((effectiveSctlrEl1_ & 1u) != 0) {
                 takeMemoryAbort(address, isLoad ? MMUAccess::Read : MMUAccess::Write,
                                 0x00, false);
-                return Fault::None;
+                return lastFault_;
             }
             lastFault_ = Fault::MemoryFault;
             lastError_ = isLoad ? "LDR indexed access range wraps the 64-bit address space"
@@ -3639,9 +3753,9 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
                 bool walkFault = false;
                 uint64_t faultVa = address;
                 if (!readGuestMemory(memory, address, bytes, size, MMUAccess::Read,
-                                     nullptr, &dfsc, &walkFault, &faultVa)) {
+                                     nullptr, &dfsc, &walkFault, &faultVa, true)) {
                     takeMemoryAbort(faultVa, MMUAccess::Read, dfsc, walkFault);
-                    return Fault::None;
+                    return lastFault_;
                 }
             } catch (const std::exception& ex) {
                 lastFault_ = Fault::MemoryFault;
@@ -3655,6 +3769,11 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
             uint64_t value = 0;
             for (size_t i = 0; i < size; ++i) {
                 value |= static_cast<uint64_t>(bytes[i]) << (8 * i);
+            }
+            if (decoded.signedLoad) {
+                const unsigned bits = static_cast<unsigned>(size * 8);
+                const uint64_t sign = UINT64_C(1) << (bits - 1);
+                value = (value ^ sign) - sign;
             }
             if (decoded.rd != 31) {
                 x_[decoded.rd] = decoded.sf64 ? value : (value & 0xFFFFFFFFu);
@@ -3674,9 +3793,9 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
                 uint8_t dfsc = 0;
                 bool walkFault = false;
                 uint64_t faultVa = address;
-                if (!writeGuestMemory(memory, address, bytes, size, &dfsc, &walkFault, &faultVa)) {
+                if (!writeGuestMemory(memory, address, bytes, size, &dfsc, &walkFault, &faultVa, true)) {
                     takeMemoryAbort(faultVa, MMUAccess::Write, dfsc, walkFault);
-                    return Fault::None;
+                    return lastFault_;
                 }
             } catch (const std::exception& ex) {
                 lastFault_ = Fault::MemoryFault;
@@ -3951,6 +4070,65 @@ Fault Cpu::executeDecoded(const Decoded& decoded) {
     if (snapshotBoundaryActive_) return Fault::SnapshotBoundary;
     DenyMemory deny;
     return executeDecoded(decoded, deny);
+}
+
+uint64_t Cpu::scalarOffset(const Decoded& decoded) const noexcept {
+    if (!decoded.registerOffset) return decoded.memOffset;
+    const uint64_t raw = decoded.rm == 31 ? 0 : x_[decoded.rm];
+    uint64_t value = raw;
+    if (decoded.offsetOption == 2) value = static_cast<uint32_t>(raw);
+    if (decoded.offsetOption == 6) {
+        const uint64_t low = static_cast<uint32_t>(raw);
+        value = (low ^ (UINT64_C(1) << 31)) - (UINT64_C(1) << 31);
+    }
+    return value << decoded.offsetShift;
+}
+
+Cpu::WatchResult Cpu::dataWatchpoint(uint64_t address, size_t size, bool write,
+                                     uint64_t& reported) const noexcept {
+    constexpr uint64_t mde = UINT64_C(1) << 15, kde = UINT64_C(1) << 13;
+    if (!size || !(debugState_.mdscr() & mde) || debugState_.osLocked() ||
+        debugState_.doubleLocked()) return WatchResult::None;
+    const unsigned el = (pstate_ & kPstateElMask) >> 2;
+    if (el > 1 || (el == 1 && (!(debugState_.mdscr() & kde) || (pstate_ & (1u << 9)))))
+        return WatchResult::None;
+    bool matched = false;
+    uint64_t matchAddress = address;
+    for (size_t i = 0; i < AArch64DebugState::kWatchpoints; ++i) {
+        const auto& wp = debugState_.watchpoint(i);
+        const uint32_t c = wp.control;
+        // PAC bit 0 selects EL1, bit 1 selects EL0.
+        if (!(c & 1) || !(((c >> 1) & 3) & (el ? 1u : 2u))) continue;
+        const unsigned ssc = (c >> 14) & 3;
+        if (ssc == 2 || (ssc == 3 && !(c & (1u << 13)))) continue;
+        const unsigned lsc = (c >> 3) & 3;
+        if (!(lsc & (write ? 2u : 1u))) continue;
+        const unsigned mask = (c >> 24) & 31;
+        const unsigned bas = (c >> 5) & 255;
+        // Reserved BAS/MASK combinations have constrained-unpredictable behavior.
+        const unsigned shifted = bas ? bas / (bas & (~bas + 1u)) : 0;
+        if (!bas || (shifted & (shifted + 1u)) || (mask && (mask < 3 || bas != 255)) ||
+            (mask && (wp.value & ((UINT64_C(1) << mask) - 1))) ||
+            ((wp.value & 4) && (bas & 0xf0))) return WatchResult::Unsupported;
+        const unsigned bottom = (wp.value & 4) ? 2 : 3;
+        const unsigned compareBottom = mask > bottom ? mask : bottom;
+        const uint64_t compareMask = ~((UINT64_C(1) << compareBottom) - 1);
+        for (size_t byte = 0; byte < size; ++byte) {
+            const uint64_t va = address + byte;
+            if ((va & compareMask) != (wp.value & compareMask) ||
+                !(bas & (1u << (va & ((1u << bottom) - 1u))))) continue;
+            if (c & (1u << 20)) return WatchResult::Unsupported; // linked context
+            if (!matched) {
+                // Report an address in the naturally aligned 64-byte block
+                // containing the match, as permitted for contiguous accesses.
+                matchAddress = (address >> 6) == (va >> 6) ? address : va;
+                matched = true;
+            }
+            break;
+        }
+    }
+    if (matched) reported = matchAddress;
+    return matched ? WatchResult::Match : WatchResult::None;
 }
 
 unsigned Cpu::instructionBreakpointEvent() const noexcept {

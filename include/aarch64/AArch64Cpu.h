@@ -289,6 +289,10 @@ struct Decoded {
     uint8_t shift = 0;         // Immediate shift (ADD/SUB, imm6); move-wide pos = hw*16
     int64_t branchOffset = 0;  // B/BL/CBZ/CBNZ/B.cond signed byte offset (scaled by 4)
     uint64_t memOffset = 0;    // LDR/STR scaled unsigned byte offset (imm12 << 2 or 3)
+    bool signedLoad = false;
+    bool registerOffset = false;
+    uint8_t offsetOption = 0;
+    uint8_t offsetShift = 0;
     uint8_t accessBytes = 4;   // byte width for scalar GPR LDR/STR transfers
     // Addressing mode for LDP/STP and LDR/STR indexed forms:
     //   0 = offset (signed-offset pair, or unsigned-offset single; no writeback)
@@ -567,6 +571,10 @@ private:
     Fault executePstateImmediate(const Decoded& decoded);
     // 0 = no event, 1 = address match, 2 = unsupported enabled mode.
     unsigned instructionBreakpointEvent() const noexcept;
+    enum class WatchResult { None, Match, Unsupported };
+    uint64_t scalarOffset(const Decoded& decoded) const noexcept;
+    WatchResult dataWatchpoint(uint64_t address, size_t size, bool write,
+                               uint64_t& reported) const noexcept;
     bool acceptPendingIrq();
     void takeIrqException();
     void takeSynchronousException(uint8_t exceptionClass, uint32_t iss,
@@ -581,12 +589,14 @@ private:
                          uint8_t* destination, size_t size, MMUAccess access,
                          Decoded* fetchFault, uint8_t* status = nullptr,
                          bool* duringWalk = nullptr,
-                         uint64_t* faultAddress = nullptr) const;
+                         uint64_t* faultAddress = nullptr,
+                         bool ordinaryAccess = false, size_t alignment = 0) const;
     bool writeGuestMemory(ia64::IMemory& memory, uint64_t virtualAddress,
                           const uint8_t* source, size_t size,
                           uint8_t* status = nullptr,
                           bool* duringWalk = nullptr,
-                          uint64_t* faultAddress = nullptr);
+                          uint64_t* faultAddress = nullptr,
+                          bool ordinaryAccess = false, size_t alignment = 0);
     MMUResult translateGuestAddress(const ia64::IMemory& memory,
                                     uint64_t virtualAddress,
                                     MMUAccess access) const;
