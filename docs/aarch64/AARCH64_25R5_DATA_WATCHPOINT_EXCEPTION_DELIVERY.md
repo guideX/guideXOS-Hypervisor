@@ -132,6 +132,13 @@ assertions, including initialization in DebuggerTests. The qualification
 overlay enables assertions for that test, exposing the same slot failure
 as Debug. Other legacy Release tests retain the project's default NDEBUG.
 
+A detached worktree at the starting commit reproduced both failures in a
+fresh Debug build. The baseline run passed 0/2 and failed at the same
+assertions, with CTest exit 8. See `baseline-configure.log`,
+`baseline-build.log` and `baseline-ctest.log`. The temporary worktree was
+removed after the run. The baseline source remains available at the
+starting commit.
+
 The final incremental builds log zero warnings in each configuration.
 The initial full Debug build logged 5,478 warning lines, 92 distinct, with
 none attributed to AArch64 sources. The initial full Release build log was
