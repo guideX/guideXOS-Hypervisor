@@ -1,1 +1,2 @@
 tests/fixtures/riscv_linux_filesystem_console/** text eol=lf
+tests/fixtures/riscv_linux_file_metadata/** text eol=lf

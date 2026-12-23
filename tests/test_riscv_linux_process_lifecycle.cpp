@@ -5,6 +5,9 @@
 #if defined(RISCV34_WRITABLE_FILESYSTEM)
 #include "riscv_linux_writable_observer.h"
 #endif
+#if defined(RISCV35_FILE_METADATA)
+#include "riscv_linux_metadata_observer.h"
+#endif
 #endif
 #define main riscvPhase25ImageEntryMain
 #include "test_riscv_linux_image_entry.cpp"
@@ -18,6 +21,7 @@
 #endif
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <unordered_map>
@@ -39,7 +43,9 @@ constexpr uint64_t kStepCeiling = 140000000ULL;
 constexpr uint64_t kChildExitCode = 42;
 constexpr uint64_t kSecondChildExitCode = 42;
 #if defined(RISCV33_FILESYSTEM_CONSOLE)
-#if defined(RISCV34_WRITABLE_FILESYSTEM)
+#if defined(RISCV35_FILE_METADATA)
+constexpr char kPhaseName[] = "RISCV-35";
+#elif defined(RISCV34_WRITABLE_FILESYSTEM)
 constexpr char kPhaseName[] = "RISCV-34";
 #else
 constexpr char kPhaseName[] = "RISCV-33";
@@ -48,7 +54,9 @@ constexpr char kPhaseName[] = "RISCV-33";
 constexpr char kPhaseName[] = "RISCV-32";
 #endif
 #if defined(RISCV33_FILESYSTEM_CONSOLE)
-#if defined(RISCV34_WRITABLE_FILESYSTEM)
+#if defined(RISCV35_FILE_METADATA)
+constexpr char kArtifactPrefix[] = "riscv35-";
+#elif defined(RISCV34_WRITABLE_FILESYSTEM)
 constexpr char kArtifactPrefix[] = "riscv34-";
 #else
 constexpr char kArtifactPrefix[] = "riscv33-";
@@ -159,6 +167,8 @@ struct SyscallEvent {
     uint64_t taskPointer = 0;
     std::array<uint64_t, 6> args{};
     std::string path;
+    std::string secondPath;
+    std::vector<uint8_t> resultBytes;
     std::string userBuffer;
     uint64_t outputOffset = UINT64_MAX;
     uint64_t outputBytes = 0;
@@ -2145,13 +2155,21 @@ std::string RunProcessLifecycle(int argc, char** argv) {
         }
 
         std::string openPath;
+        std::string secondPath;
         std::string syscallBuffer;
         std::vector<std::string> execArgv;
         std::vector<std::string> execEnvp;
         bool execArgvNullTerminated = false;
         bool execEnvpNullTerminated = false;
-        if (before == PrivilegeMode::User && (a7 == 56 || a7 == 35)) {
+        if (before == PrivilegeMode::User && (a7 == 56 || a7 == 35
+#if defined(RISCV35_FILE_METADATA)
+            || a7 == 38 || a7 == 79 || a7 == 276
+#endif
+            )) {
             openPath = ReadUserCString(cpu, a1, 128);
+#if defined(RISCV35_FILE_METADATA)
+            if (a7 == 276) secondPath = ReadUserCString(cpu, a3, 128);
+#endif
         } else if (before == PrivilegeMode::User && a7 == 64 && a2 <= 256) {
             std::vector<uint8_t> bytes;
             if (ReadUserBytes(cpu, a1, static_cast<size_t>(a2), bytes))
@@ -2357,7 +2375,12 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                 const std::string imageIdentity = taskPointer == parentTaskPointer
                     ? "parent" : taskPointer == childTaskPointer ? "child" : "other_user";
 #endif
-                if (userInstructionTrace.size() < 4096) {
+                if (userInstructionTrace.size() < 4096
+#if defined(RISCV35_FILE_METADATA)
+                    && !(userSymbols.contains("__riscv35_begin") && userSymbols.contains("__riscv35_end") &&
+                         pc >= userSymbols.at("__riscv35_begin") && pc < userSymbols.at("__riscv35_end"))
+#endif
+                    ) {
                     userInstructionTrace.push_back({retired, taskPointer,
                         TaskPid(tasks, taskPointer), pc, step.insn.rawWord,
                         spBefore, architecturalTp, satpBefore, imageIdentity});
@@ -2439,6 +2462,29 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                     call.returnValue = cpu.readGR(10);
                     call.returnedTaskPointer = returningTask;
                     call.returnedToUser = true;
+#if defined(RISCV35_FILE_METADATA)
+                    if (userSymbols.contains("__riscv35_begin") && userSymbols.contains("__riscv35_end") &&
+                        call.ecallPc >= userSymbols.at("__riscv35_begin") &&
+                        call.ecallPc < userSymbols.at("__riscv35_end")) {
+                        const int64_t result = static_cast<int64_t>(call.returnValue);
+                        uint64_t address = 0;
+                        size_t count = 0;
+                        if (result == 0 && call.number == 80) { address = call.args[1]; count = 128; }
+                        if (result == 0 && call.number == 79) { address = call.args[2]; count = 128; }
+                        if (result == 0 && call.number == 59) { address = call.args[0]; count = 8; }
+                        if (result > 0 && (call.number == 63 || call.number == 67) &&
+                            static_cast<uint64_t>(result) <= call.args[2] && result <= 16) {
+                            address = call.args[1]; count = static_cast<size_t>(result);
+                        }
+                        if (count) ReadUserBytes(cpu, address, count, call.resultBytes);
+                        if (std::getenv("RISCV35_TRACE_PROGRESS")) {
+                            std::cerr << "RISCV35 pid=" << call.callerPid
+                                      << " syscall=" << call.number << " result=" << result
+                                      << " path=" << call.path << " destination=" << call.secondPath
+                                      << " bytes=" << call.resultBytes.size() << std::endl;
+                        }
+                    }
+#endif
 #if defined(RISCV34_WRITABLE_FILESYSTEM)
                     if (call.number == 63 && userSymbols.contains("riscv34_workload_begin") &&
                         userSymbols.contains("riscv34_workload_end") &&
@@ -2452,6 +2498,11 @@ std::string RunProcessLifecycle(int argc, char** argv) {
 #endif
 #if defined(RISCV33_FILESYSTEM_CONSOLE)
                     if (returningTask == parentTaskPointer &&
+#if defined(RISCV35_FILE_METADATA)
+                        !(userSymbols.contains("__riscv35_begin") && userSymbols.contains("__riscv35_end") &&
+                          call.ecallPc >= userSymbols.at("__riscv35_begin") &&
+                          call.ecallPc < userSymbols.at("__riscv35_end")) &&
+#endif
 #if defined(RISCV34_WRITABLE_FILESYSTEM)
                         !(userSymbols.contains("riscv34_workload_begin") &&
                           userSymbols.contains("riscv34_workload_end") &&
@@ -2598,6 +2649,9 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                 call.taskPointer = taskPointer;
                 call.args = {{a0, a1, a2, a3, a4, cpu.readGR(15)}};
                 call.path = std::move(openPath);
+#if defined(RISCV35_FILE_METADATA)
+                call.secondPath = std::move(secondPath);
+#endif
                 call.userBuffer = std::move(syscallBuffer);
                 call.argv = std::move(execArgv);
                 call.envp = std::move(execEnvp);
@@ -2843,6 +2897,9 @@ std::string RunProcessLifecycle(int argc, char** argv) {
                     lifecycleEvidenceChanged = true;
 #if defined(RISCV32_COMMAND_LAUNCHER)
                     if (call.commandReadEventIndex < r32ReadEvents.size()
+#if defined(RISCV35_FILE_METADATA)
+                        && call.userBuffer != "guideXOS RISCV-35: metadata and rename ready\n"
+#endif
 #if defined(RISCV34_WRITABLE_FILESYSTEM)
                         && call.userBuffer != "guideXOS RISCV-34: writable fs ready\n"
 #endif
@@ -4180,7 +4237,18 @@ std::string RunProcessLifecycle(int argc, char** argv) {
             userSymbols.at("riscv34_workload_end"), firstChildPid, writableEvidence);
     WriteText(ArtifactPath(artifactDir, "writable-filesystem-evidence.json"), writableEvidence);
 #endif
+#if defined(RISCV35_FILE_METADATA)
+    std::string metadataEvidence;
+    const bool metadataProof = userSymbols.contains("__riscv35_begin") &&
+        userSymbols.contains("__riscv35_end") &&
+        riscv35_test::Validate(syscalls, userSymbols.at("__riscv35_begin"),
+            userSymbols.at("__riscv35_end"), firstChildPid, metadataEvidence);
+    WriteText(ArtifactPath(artifactDir, "metadata-rename-evidence.json"), metadataEvidence);
+#endif
     const bool fullProof =
+#if defined(RISCV35_FILE_METADATA)
+        metadataProof &&
+#endif
 #if defined(RISCV34_WRITABLE_FILESYSTEM)
         writableProof &&
 #endif

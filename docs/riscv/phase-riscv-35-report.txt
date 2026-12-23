@@ -1,0 +1,143 @@
+GuideXOS Hypervisor - Phase RISCV-35 Report
+Authentic Linux file metadata and rename qualification
+Date: 2026-12-22
+
+RESULT
+------
+Outcome A. Authentic Linux v6.12 on the guideXOS RISC-V platform proved
+bounded metadata, rename and cross-process visibility on the live RAM-backed
+initramfs. Power-loss durability remains unproven.
+
+Repository
+----------
+Branch RISCV. Starting HEAD d10450f32f6f7cf51a8547b4f735eefd0a58deb9.
+The tracked tree was clean. The existing untracked Python bytecode was
+preserved and excluded. No push, QEMU run, or production emulator change.
+The shared .phase and IA-64 implementation files were unchanged.
+
+Inputs and fixture
+------------------
+Linux v6.12 commit adc218676eef25575469234709c2d87185ca223a
+OpenSBI v1.8.1 commit 74434f255873d74e56cc50aa762d1caf24c099f8
+Verified pinned SHA-256 values
+linuxImage: 60ccb1172ffbe4b49cbc4447e7ccb4b705b5d60a9e92d3f10cf02a0d46bbca2c
+vmlinux: 49a047dd85bac9e8da49f89907dfdcc845b8c9c564f9d6eb63ba76f68768d093
+linuxConfig: 5dfc1dec7885ea79d1c6ca14262f7ff305d02ac37e74f01ee260cdd7317082ab
+linuxSourceArchive: efd408daeffacf42c89392b3eed88dc4d72920b39195cee8035f4114203284ad
+openSbiFirmware: cc4410ef1a24fd5f9cbb9019f82802351b829187de75b756c45b60479245d7a3
+openSbiFirmwareElf: 255c24f037ffaa15a8fb4a3d0447910654e0c39aa98a591fd5a562f567f10fd0
+riscv28ChildElf: 7cee7f4b5c769c24cd54e656fd6bda13cee6a601b969cd013ae04a875f7e9ce1
+riscv29ChildElf: 035b5c35bf26ff9d7aa2702f12dc8bf18b7e15516ca19a6352a5568f4886b25f
+
+Identical Debug and Release fixture SHA-256 values
+init.elf: b0ccc0417f75b2e4884cc37fcda01ebf353229902c6b6304513aa0ba2eb0a36d
+child.elf: 035b5c35bf26ff9d7aa2702f12dc8bf18b7e15516ca19a6352a5568f4886b25f
+initramfs.cpio: f5e9d81935c303a38d9492f2672b5e6f534f89b3b7ed9d14cf88cdb0f5eddb83
+platform-initramfs.dtb: 9e0376533597f595ba0f3665be1d9642258314ef4bda401f41df48e0bb800c62
+
+The 28,408-byte deterministic newc archive is reserved at 0x81400000
+with a 0x7000-byte Linux reservation. The RV64 stat layout and syscall
+numbers were compiled against the pinned Linux UAPI headers using
+abi_contract.c. The guest uses renameat2 with flags zero for ordinary
+renames and RENAME_NOREPLACE for the exclusive case.
+
+Guest proof
+-----------
+PID 1 created /etc/riscv35-a with mode 0600 and eight bytes, verified
+descriptor and pathname device/inode, type, size and link count, overwrote
+two bytes and extended it to twelve bytes. A second file held OLD!.
+The missing source and missing parent returned -2, and NOREPLACE returned
+-17. Both files and their contents remained intact after the errors.
+
+Child PID 21 (PPID 1) independently opened the source and checked its
+metadata and contents. Two pipes coordinated readiness and release.
+PID 1 renamed a to b and then b over c. The original names disappeared,
+the destination retained the source identity and twelve bytes, and the
+open replaced descriptor retained OLD! with link count zero. The child
+opened c and read its original descriptor after the rename. Both processes
+closed their descriptors. The child exited with 42 and PID 1 reaped status
+10752, removed c, observed ENOENT and wrote the guest UART marker
+"guideXOS RISCV-35: metadata and rename ready". The second launcher cycle
+also passed. PID 1 continued after quit.
+
+The read-only observer captured 81 workload syscall returns, including
+128-byte stat structures, paths, device/inode identity, content and pipe
+synchronization. The guest checked each syscall result and byte count.
+An initial diagnostic run exposed destination-path sampling after the
+privilege transition. Sampling was moved to the user ecall boundary and
+both final integrations passed.
+
+Architectural accounting
+-----------------------
+Debug and Release matched across all 34 evidence files.
+Post-handoff retirements 88,991,865; steps 89,004,675.
+U/S/M retirements 4,874 / 84,602,158 / 4,384,833.
+Trap transitions 12,680; interrupt transitions 4,128; SBI calls 4,318.
+Machine/supervisor timer interrupts 1,912 / 1,907; external interrupts 309.
+SRET/MRET 2,401 / 10,279. Five expected COW store faults.
+Largest supervisor handler lifetime 176,684 instructions. No dropped
+events, unmatched returns, privilege mismatches, uncertain lifetimes,
+architectural faults, terminal panic or host SBI provider.
+Stop classification process_lifecycle_complete, in U-mode.
+
+Qualification
+-------------
+Debug used -g -O2. Both configurations built the established targets.
+Focused CTest selection 38/38 passed in each configuration.
+Metadata fixture contract 1/1 and writable fixture contract 1/1 passed
+in each configuration. The final authentic metadata integration ran the
+CTest-generated command directly and passed 45 checks in each configuration.
+RISCV-34 authentic baseline 1/1 passed in each configuration, with all
+34 replay files matching the historical evidence. Three direct IA-64
+regressions passed in each configuration. The full CTest suite was not run.
+
+Historical preservation passed for 1,845 historical files and 8,247
+directories, RISCV-31 (1,020 files, 1,377 directories), RISCV-32
+(920 files, 1,393 directories), RISCV-33 (1,038 files, 1,413 directories)
+and RISCV-34 (998 files, 1,421 directories). The preflight regenerated
+RISCV-34 preservation-pre.json with identical contents and a changed
+modification time. Its original modification time was not retained.
+The documented RISCV-28 LastTest.log replacement remains an exception.
+The 62 unreadable extracted Linux symlinks remain a limitation. The
+source archive is the authoritative Linux content check.
+
+Evidence and reproduction
+-------------------------
+Artifact root E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv35-artifacts
+Inputs are in inputs/Debug and inputs/Release. Final evidence is in
+RISCV35/Debug and RISCV35/Release. See the pinned-and-fixture-hashes,
+debug-release-evidence-hash-comparison, riscv34-baseline-comparison and
+preservation-result JSON files, plus per-configuration logs. Earlier
+diagnostics remain in RISCV35-diagnostic and diagnostic logs.
+
+From the repository root with the established Windows CMake/Ninja toolchain,
+WSL RV64 GNU 13.3.0, binutils 2.42, Python 3.12 and dtc 1.7.0, use a fresh
+artifact root and adjust the artifact helper scripts' root paths for a
+new reproduction. The fixture accepts the qualified RISCV-33 child ELF.
+
+  $r = 'E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv35-artifacts'
+  $f = 'tests/fixtures/riscv_linux_file_metadata'
+  bash $f/build.sh <fresh-input-directory> <qualified-child.elf>
+  cmake -S . -B "$r/build-Release" -G Ninja -DCMAKE_BUILD_TYPE=Release "-DGUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT=$r"
+  cmake -S . -B "$r/build-Debug" -G Ninja -DCMAKE_BUILD_TYPE=Debug "-DCMAKE_CXX_FLAGS_DEBUG=-g -O2" "-DCMAKE_C_FLAGS_DEBUG=-g -O2" "-DGUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT=$r"
+  python -B "$r/build-and-first-run.py"
+  python -B "$r/qualify-matrix.py" Debug
+  python -B "$r/qualify-matrix.py" Release
+  python -B "$r/run-final.py"
+  python -B "$r/compare-metadata.py"
+  python -B "$r/compare-riscv34.py"
+  python -B "$r/preserve.py" post
+  git diff --check
+
+The build-and-first-run script configures the historical baseline input
+paths. run-final.py rebuilds the metadata target and executes the generated
+integration commands. The ABI contract is compiled with the RV64 compiler
+and -I <pinned-linux-source>/include/uapi. Run preserve.py pre before
+qualification to establish a fresh snapshot.
+
+Scope and next phase
+--------------------
+This proof covers the live RAM-backed filesystem. It does not establish
+persistent storage, crash recovery, power-loss durability or general POSIX
+compliance. Recommend RISCV-36 investigate a bounded block-backed filesystem
+and explicit persistence/reboot evidence.

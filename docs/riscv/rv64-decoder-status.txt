@@ -1142,3 +1142,21 @@ Validation and next target:
   The proof covers the live RAM-backed filesystem. See
   phase-riscv-34-report.txt and the evidence under
   E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv34-artifacts.
+
+--- Phase RISCV-35: authentic Linux file metadata and rename ---
+
+- RV64 decoder and execution coverage remain unchanged. The live initramfs
+  workload checked fstat and newfstatat metadata, bounded writes and file
+  extension, stable device and inode identity, and renameat2 replacement.
+- A child independently opened the source, waited on a pipe, and verified
+  the new pathname and its existing descriptor after the parent renamed it.
+  The replaced destination retained its contents through its open descriptor
+  and reported zero links. Missing paths returned ENOENT and NOREPLACE
+  returned EEXIST. The parent reaped the child and continued after cleanup.
+- Debug and Release matched across 34 evidence files at 88,991,865
+  post-handoff retirements. Both passed 38 focused tests, the fixture contract,
+  authentic integration, RISCV-34 baseline and three direct IA-64 regressions.
+  Historical preservation passed with the documented audit limitations.
+- No production emulator or IA-64 implementation changed. The proof covers
+  live RAM-backed storage. See phase-riscv-35-report.txt and
+  E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv35-artifacts.

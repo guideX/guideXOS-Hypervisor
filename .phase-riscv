@@ -1,4 +1,4 @@
 project=guideXOS_Hypervisor
 arch=riscv
-last_completed=RISCV-34
-next_expected=RISCV-35
+last_completed=RISCV-35
+next_expected=RISCV-36
