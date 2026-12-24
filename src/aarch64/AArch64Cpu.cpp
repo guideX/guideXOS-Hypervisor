@@ -336,6 +336,7 @@ Cpu::Cpu(const Cpu& other) {
     spEl0_ = other.spEl0_; spEl1_ = other.spEl1_; pc_ = other.pc_;
     pstate_ = other.pstate_; elrEl1_ = other.elrEl1_; spsrEl1_ = other.spsrEl1_;
     vbarEl1_ = other.vbarEl1_; esrEl1_ = other.esrEl1_; farEl1_ = other.farEl1_;
+    contextIdrEl1_ = other.contextIdrEl1_;
     sctlrEl1_ = other.sctlrEl1_; tcrEl1_ = other.tcrEl1_;
     ttbr0El1_ = other.ttbr0El1_; ttbr1El1_ = other.ttbr1El1_; mairEl1_ = other.mairEl1_;
     effectiveSctlrEl1_ = other.effectiveSctlrEl1_;
@@ -358,6 +359,7 @@ Cpu& Cpu::operator=(const Cpu& other) {
     spEl0_ = other.spEl0_; spEl1_ = other.spEl1_; pc_ = other.pc_;
     pstate_ = other.pstate_; elrEl1_ = other.elrEl1_; spsrEl1_ = other.spsrEl1_;
     vbarEl1_ = other.vbarEl1_; esrEl1_ = other.esrEl1_; farEl1_ = other.farEl1_;
+    contextIdrEl1_ = other.contextIdrEl1_;
     sctlrEl1_ = other.sctlrEl1_; tcrEl1_ = other.tcrEl1_;
     ttbr0El1_ = other.ttbr0El1_; ttbr1El1_ = other.ttbr1El1_; mairEl1_ = other.mairEl1_;
     effectiveSctlrEl1_ = other.effectiveSctlrEl1_;
@@ -381,6 +383,7 @@ Cpu::Cpu(Cpu&& other) {
     spEl0_ = other.spEl0_; spEl1_ = other.spEl1_; pc_ = other.pc_;
     pstate_ = other.pstate_; elrEl1_ = other.elrEl1_; spsrEl1_ = other.spsrEl1_;
     vbarEl1_ = other.vbarEl1_; esrEl1_ = other.esrEl1_; farEl1_ = other.farEl1_;
+    contextIdrEl1_ = other.contextIdrEl1_;
     sctlrEl1_ = other.sctlrEl1_; tcrEl1_ = other.tcrEl1_;
     ttbr0El1_ = other.ttbr0El1_; ttbr1El1_ = other.ttbr1El1_; mairEl1_ = other.mairEl1_;
     effectiveSctlrEl1_ = other.effectiveSctlrEl1_;
@@ -403,6 +406,7 @@ Cpu& Cpu::operator=(Cpu&& other) {
     spEl0_ = other.spEl0_; spEl1_ = other.spEl1_; pc_ = other.pc_;
     pstate_ = other.pstate_; elrEl1_ = other.elrEl1_; spsrEl1_ = other.spsrEl1_;
     vbarEl1_ = other.vbarEl1_; esrEl1_ = other.esrEl1_; farEl1_ = other.farEl1_;
+    contextIdrEl1_ = other.contextIdrEl1_;
     sctlrEl1_ = other.sctlrEl1_; tcrEl1_ = other.tcrEl1_;
     ttbr0El1_ = other.ttbr0El1_; ttbr1El1_ = other.ttbr1El1_; mairEl1_ = other.mairEl1_;
     effectiveSctlrEl1_ = other.effectiveSctlrEl1_;
@@ -568,6 +572,7 @@ void Cpu::reset(uint64_t entryPoint, ExceptionLevel initialLevel) {
     vbarEl1_ = 0;
     esrEl1_ = 0;
     farEl1_ = 0;
+    contextIdrEl1_ = 0;
     sctlrEl1_ = kSctlrEl1FixedOneMask;
     tcrEl1_ = ttbr0El1_ = ttbr1El1_ = mairEl1_ = 0;
     effectiveSctlrEl1_ = kSctlrEl1FixedOneMask;
@@ -2327,6 +2332,7 @@ Fault Cpu::executeSystemRegister(const Decoded& decoded) {
     const uint16_t vbarKey = sysregKey(3, 0, 12, 0, 0);
     const uint16_t esrKey = sysregKey(3, 0, 5, 2, 0);
     const uint16_t farKey = sysregKey(3, 0, 6, 0, 0);
+    const uint16_t contextIdrKey = sysregKey(3, 0, 13, 0, 1);
     const uint16_t sctlrKey = sysregKey(3, 0, 1, 0, 0);
     const uint16_t cpacrKey = sysregKey(3, 0, 1, 0, 2);
     const uint16_t idAa64Pfr0Key = sysregKey(3, 0, 0, 4, 0);
@@ -2359,7 +2365,7 @@ Fault Cpu::executeSystemRegister(const Decoded& decoded) {
                        key == currentElKey || key == nzcvKey || key == daifKey ||
                        key == spEl0Key || key == spselKey || key == spsrKey ||
                        key == elrKey || key == vbarKey || key == esrKey ||
-                       key == farKey || key == sctlrKey || key == tcrKey ||
+                       key == farKey || key == contextIdrKey || key == sctlrKey || key == tcrKey ||
                        key == ttbr0Key || key == ttbr1Key || key == mairKey ||
                        deviceRegister;
     if (!known) {
@@ -2665,6 +2671,15 @@ Fault Cpu::executeSystemRegister(const Decoded& decoded) {
             if (decoded.rd != 31) x_[decoded.rd] = farEl1_;
         } else {
             farEl1_ = decoded.rd == 31 ? 0 : x_[decoded.rd];
+        }
+    } else if (key == contextIdrKey) {
+        if (isRead) {
+            if (decoded.rd != 31) x_[decoded.rd] = contextIdrEl1_;
+        } else {
+            // CONTEXTIDR_EL1.PROCID is [31:0]; [63:32] are RES0. AArch64
+            // uses TTBR0/TTBR1 for ASIDs, independently of this debug ID.
+            contextIdrEl1_ = decoded.rd == 31
+                ? 0u : static_cast<uint32_t>(x_[decoded.rd]);
         }
     }
 
@@ -3052,9 +3067,9 @@ Fault Cpu::executeDecoded(const Decoded& decoded, ia64::IMemory& memory) {
         }
         // BRK is a breakpoint instruction exception. The debugger can
         // replace the BRK at ELR_EL1 with the original instruction and retry.
-        const uint8_t ec = (static_cast<uint8_t>((pstate_ & kPstateElMask) >> 2) == 0)
-            ? 0x3C : 0x3D;
-        takeSynchronousException(ec, decoded.imm16, pc_);
+        // EC 0x3C is the AArch64 BRK instruction exception at either the
+        // current EL or a lower EL. EC 0x3D is the AArch32 BKPT class.
+        takeSynchronousException(0x3C, decoded.imm16, pc_);
         break;
     }
     case Op::Eret: {
@@ -4117,7 +4132,14 @@ Cpu::WatchResult Cpu::dataWatchpoint(uint64_t address, size_t size, bool write,
             const uint64_t va = address + byte;
             if ((va & compareMask) != (wp.value & compareMask) ||
                 !(bas & (1u << (va & ((1u << bottom) - 1u))))) continue;
-            if (c & (1u << 20)) return WatchResult::Unsupported; // linked context
+            if (c & (1u << 20)) {
+                const unsigned link = (c >> 16) & 15u;
+                // A Linked watchpoint naming an absent/non-context comparator
+                // is constrained unpredictable. This profile chooses the
+                // architecturally permitted disabled behavior.
+                if (link != AArch64DebugState::kContextCapableIndex ||
+                    !linkedContextMatches(link)) continue;
+            }
             if (!matched) {
                 // Report an address in the naturally aligned 64-byte block
                 // containing the match, as permitted for contiguous accesses.
@@ -4154,15 +4176,27 @@ unsigned Cpu::instructionBreakpointEvent() const noexcept {
         if (type == 0) {
             if (bp.value == pc_) match = true;
         } else if (type == 1) {
-            // Linked address matching needs a context comparator.
-            if (bp.value == pc_) return 2;
+            const unsigned link = (c >> 16) & 15u;
+            if (bp.value == pc_ && linkedContextMatches(link)) match = true;
         } else if (type == 2) {
-            // Context matches require context-aware execution support.
-            return 2;
+            // An unlinked Context ID comparator is itself an event source.
+            if (i == AArch64DebugState::kContextCapableIndex &&
+                ((c >> 24) & 31u) == 0 &&
+                static_cast<uint32_t>(bp.value) == contextIdrEl1_) match = true;
         }
-        // Type 3 has linking enabled and cannot generate a standalone event.
+        // Type 3 participates in linked address/watchpoint matches only.
     }
     return match ? 1 : 0;
+}
+
+bool Cpu::linkedContextMatches(unsigned index) const noexcept {
+    if (index != AArch64DebugState::kContextCapableIndex ||
+        index >= AArch64DebugState::kBreakpoints) return false;
+    const auto& context = debugState_.breakpoint(index);
+    return (context.control & 1u) != 0 &&
+           ((context.control >> 20) & 15u) == 3u &&
+           ((context.control >> 24) & 31u) == 0 &&
+           static_cast<uint32_t>(context.value) == contextIdrEl1_;
 }
 
 Fault Cpu::step(ia64::IMemory& memory) {
@@ -4214,13 +4248,13 @@ std::string Cpu::dumpState() const {
     std::snprintf(buf, sizeof(buf),
                   "  pstate = 0x%08x (N=%d Z=%d C=%d V=%d DAIF=0x%x)\n"
                   "  ELR_EL1=0x%016llx SPSR_EL1=0x%08x VBAR_EL1=0x%016llx\n"
-                  "  ESR_EL1=0x%08x FAR_EL1=0x%016llx\n",
+                  "  ESR_EL1=0x%08x FAR_EL1=0x%016llx CONTEXTIDR_EL1=0x%08x\n",
                   pstate_,
                   flagN() ? 1 : 0, flagZ() ? 1 : 0, flagC() ? 1 : 0, flagV() ? 1 : 0,
                   static_cast<unsigned>(pstate_ & kPstateDAIF),
                   static_cast<unsigned long long>(elrEl1_), spsrEl1_,
                   static_cast<unsigned long long>(vbarEl1_), esrEl1_,
-                  static_cast<unsigned long long>(farEl1_));
+                  static_cast<unsigned long long>(farEl1_), contextIdrEl1_);
     out += buf;
     return out;
 }

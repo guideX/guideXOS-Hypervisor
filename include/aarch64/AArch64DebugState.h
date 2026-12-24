@@ -6,7 +6,7 @@
 
 namespace aarch64 {
 
-// Armv8.0 debug register backing state. Debug event delivery is not implemented.
+// Armv8.0 debug register backing state for the bounded EL0/EL1 profile.
 class AArch64DebugState {
 public:
     static constexpr uint32_t kRevision = 1;

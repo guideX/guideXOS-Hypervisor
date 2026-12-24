@@ -41,9 +41,11 @@ inline constexpr std::size_t kSerializedStateV1Size = 4 + 4 + 31 * 8 + 8 + 8 + 4
 inline constexpr std::size_t kSerializedStateV2Size = 320;
 inline constexpr std::size_t kSerializedStateSize = 400;
 inline constexpr std::size_t kSerializedStateV4Size = 488;
+inline constexpr std::size_t kSerializedStateV5Size = 496;
 inline constexpr uint32_t kStateMagic = 0x41363431u; // "A641"
 inline constexpr uint32_t kStateVersion = 3u;
 inline constexpr uint32_t kStateVersionDebug = 4u;
+inline constexpr uint32_t kStateVersionContext = 5u;
 
 // ISAState implementation holding an AArch64 architectural snapshot.
 class AArch64State : public ia64::ISAState {
@@ -56,7 +58,8 @@ public:
     void serialize(uint8_t* buffer) const override;
     void deserialize(const uint8_t* buffer) override;
     size_t getStateSize() const override {
-        return debug_.isReset() ? kSerializedStateSize : kSerializedStateV4Size;
+        return contextIdrEl1_ != 0 ? kSerializedStateV5Size :
+               debug_.isReset() ? kSerializedStateSize : kSerializedStateV4Size;
     }
     std::string toString() const override;
     void reset() override;
@@ -75,6 +78,7 @@ public:
     uint64_t vbarEl1() const { return vbarEl1_; }
     uint32_t esrEl1() const { return esrEl1_; }
     uint64_t farEl1() const { return farEl1_; }
+    uint32_t contextIdrEl1() const { return contextIdrEl1_; }
     uint64_t sctlrEl1() const { return sctlrEl1_; }
     uint64_t tcrEl1() const { return tcrEl1_; }
     uint64_t ttbr0El1() const { return ttbr0El1_; }
@@ -93,6 +97,7 @@ private:
     uint64_t vbarEl1_ = 0;
     uint32_t esrEl1_ = 0;
     uint64_t farEl1_ = 0;
+    uint32_t contextIdrEl1_ = 0;
     uint64_t sctlrEl1_ = kSctlrEl1FixedOneMask;
     uint64_t tcrEl1_ = 0;
     uint64_t ttbr0El1_ = 0;

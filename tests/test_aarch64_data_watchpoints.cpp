@@ -110,7 +110,9 @@ void matching() {
         m.cpu().setDebugState(s); m.cpu().writeX(1, 0x8004); m.put(0x1000, ldr);
         auto r = m.run(1);
         bool hit = n == 0 || n == 2 || n == 5 || n == 8 || n == 11;
-        bool unsupported = n == 6 || n == 7 || n == 9;
+        // An invalid WT/LBN link is architecturally constrained unpredictable;
+        // this implementation chooses disabled behavior and performs the access.
+        bool unsupported = n == 7 || n == 9;
         CHECK(r.fault == (unsupported ? Fault::UnsupportedFeature : Fault::None));
         CHECK(r.instructionsRetired == (hit || unsupported ? 0u : 1u));
     }

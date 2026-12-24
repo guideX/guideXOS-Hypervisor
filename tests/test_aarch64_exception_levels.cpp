@@ -329,7 +329,7 @@ void testBrkReturnAddressAndVectorClassification() {
     CHECK(fromEl1.step(memory) == Fault::None);
     CHECK_EQ(vbar + 0x200, fromEl1.pc());
     CHECK_EQ(0x1100u, fromEl1.elrEl1());
-    CHECK_EQ(0xF6001234u, fromEl1.esrEl1()); // EC=0x3D for same EL
+    CHECK_EQ(0xF2001234u, fromEl1.esrEl1()); // AArch64 BRK EC=0x3C at same EL
 }
 
 void testSystemRegistersAndPstateControls() {

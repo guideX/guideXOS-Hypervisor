@@ -86,8 +86,10 @@ std::unique_ptr<ia64::ISAState> AArch64State::clone() const {
 
 void AArch64State::serialize(uint8_t* buffer) const {
     putU32LE(buffer + 0, kStateMagic);
-    const bool extended = !debug_.isReset();
-    putU32LE(buffer + 4, extended ? kStateVersionDebug : kStateVersion);
+    const bool contextExtended = contextIdrEl1_ != 0;
+    const bool extended = contextExtended || !debug_.isReset();
+    putU32LE(buffer + 4, contextExtended ? kStateVersionContext :
+                         extended ? kStateVersionDebug : kStateVersion);
     size_t offset = 8;
     for (unsigned i = 0; i < 31; ++i, offset += 8) {
         putU64LE(buffer + offset, x_[i]);
@@ -145,6 +147,7 @@ void AArch64State::serialize(uint8_t* buffer) const {
         putU32LE(buffer + 480, debug_.receive());
         putU32LE(buffer + 484, debug_.transmit());
     }
+    if (contextExtended) putU64LE(buffer + 488, contextIdrEl1_);
 }
 
 void AArch64State::deserialize(const uint8_t* buffer) {
@@ -153,7 +156,7 @@ void AArch64State::deserialize(const uint8_t* buffer) {
     }
     const uint32_t version = getU32LE(buffer + 4);
     if (version != 1u && version != 2u && version != kStateVersion &&
-        version != kStateVersionDebug) {
+        version != kStateVersionDebug && version != kStateVersionContext) {
         throw std::invalid_argument("AArch64State: unsupported version");
     }
 
@@ -251,7 +254,7 @@ void AArch64State::deserialize(const uint8_t* buffer) {
     }
 
     AArch64DebugState debug;
-    if (version == kStateVersionDebug) {
+    if (version == kStateVersionDebug || version == kStateVersionContext) {
         if (getU32LE(buffer + 400) != 88 ||
             getU32LE(buffer + 404) != AArch64DebugState::kRevision ||
             getU32LE(buffer + 408) != 2 || getU32LE(buffer + 412) != 2 ||
@@ -275,6 +278,14 @@ void AArch64State::deserialize(const uint8_t* buffer) {
         debug.setLockState((locks & 1u) != 0, (locks & 2u) != 0);
         debug.setDccData(getU32LE(buffer + 480), getU32LE(buffer + 484));
     }
+    uint32_t contextIdr = 0;
+    if (version == kStateVersionContext) {
+        const uint64_t serializedContext = getU64LE(buffer + 488);
+        if ((serializedContext >> 32) != 0) {
+            throw std::invalid_argument("AArch64State: CONTEXTIDR_EL1 reserved bits are nonzero");
+        }
+        contextIdr = static_cast<uint32_t>(serializedContext);
+    }
 
     // Version 1-3 checkpoints produced before the fixed RES1 fields were
     // modeled contain zero in these positions. Upgrade their in-memory view
@@ -293,6 +304,7 @@ void AArch64State::deserialize(const uint8_t* buffer) {
     vbarEl1_ = vbar;
     esrEl1_ = esr;
     farEl1_ = far;
+    contextIdrEl1_ = contextIdr;
     sctlrEl1_ = sctlr;
     tcrEl1_ = tcr;
     ttbr0El1_ = ttbr0;
@@ -318,6 +330,7 @@ void AArch64State::reset() {
 
 void AArch64State::capture(const Cpu& cpu) {
     debug_ = cpu.debugState();
+    contextIdrEl1_ = cpu.contextIdrEl1();
     for (unsigned i = 0; i < 31; ++i) {
         x_[i] = cpu.readX(i);
     }
@@ -357,6 +370,7 @@ void AArch64State::applyTo(Cpu& cpu) const {
     cpu.vbarEl1_ = vbarEl1_;
     cpu.esrEl1_ = esrEl1_;
     cpu.farEl1_ = farEl1_;
+    cpu.contextIdrEl1_ = contextIdrEl1_;
     cpu.sctlrEl1_ = sctlrEl1_;
     cpu.tcrEl1_ = tcrEl1_;
     cpu.ttbr0El1_ = ttbr0El1_;
@@ -511,7 +525,8 @@ bool AArch64ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
     std::lock_guard<std::recursive_mutex> lock(cpu_.executionMutex_);
     if (cpu_.snapshotBoundaryActive_ &&
         (!cpu_.allowCoordinatedSnapshotCodec_ || cpu_.snapshotBoundaryOwner_ != std::this_thread::get_id())) return false;
-    if (data.size() != kSerializedStateSize && data.size() != kSerializedStateV4Size && data.size() != kSerializedStateV2Size &&
+    if (data.size() != kSerializedStateSize && data.size() != kSerializedStateV4Size &&
+        data.size() != kSerializedStateV5Size && data.size() != kSerializedStateV2Size &&
         data.size() != kSerializedStateV1Size) {
         return false;
     }
@@ -520,7 +535,8 @@ bool AArch64ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
         (version == 2u && data.size() != kSerializedStateV2Size) ||
         (version == 3u && data.size() != kSerializedStateSize) ||
         (version == 4u && data.size() != kSerializedStateV4Size) ||
-        (version < 1u || version > 4u)) return false;
+        (version == 5u && data.size() != kSerializedStateV5Size) ||
+        (version < 1u || version > 5u)) return false;
     AArch64State snapshot;
     try {
         snapshot.deserialize(data.data());

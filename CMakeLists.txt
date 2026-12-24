@@ -711,12 +711,14 @@ add_test(NAME AArch64DebugRegisterAccessTests COMMAND test_aarch64_debug_registe
 add_test(NAME AArch64InstructionBreakpointTests COMMAND test_aarch64_instruction_breakpoints)
 add_test(NAME AArch64DataWatchpointTests COMMAND test_aarch64_data_watchpoints)
 add_test(NAME AArch64DebugStateFoundationTests COMMAND test_aarch64_debug_state)
+add_test(NAME AArch64LinkedContextDebugTests COMMAND test_aarch64_linked_context_debug)
 set_tests_properties(AArch64DeviceSnapshotTests PROPERTIES TIMEOUT 60)
 set_tests_properties(AArch64GenericTimerTests PROPERTIES TIMEOUT 120)
 set_tests_properties(AArch64GICv3Tests PROPERTIES TIMEOUT 120)
 set_tests_properties(AArch64PlatformTests PROPERTIES TIMEOUT 120)
 set_tests_properties(AArch64LinuxBootTests PROPERTIES TIMEOUT 120)
 set_tests_properties(AArch64BranchRegisterTests PROPERTIES TIMEOUT 120)
+set_tests_properties(AArch64LinkedContextDebugTests PROPERTIES TIMEOUT 120)
 
 # Installation rules (optional)
 install(TARGETS ia64emu DESTINATION bin)
@@ -970,8 +972,16 @@ add_executable(test_aarch64_instruction_breakpoints
     ${ALL_SOURCES}
     ${HEADERS}
 )
+add_executable(test_aarch64_linked_context_debug
+    tests/test_aarch64_linked_context_debug.cpp
+    src/aarch64/AArch64ExecutionSnapshot.cpp
+    ${AARCH64_SOURCES}
+    ${ALL_SOURCES}
+    ${HEADERS}
+)
 if(WIN32)
     target_link_libraries(test_aarch64_instruction_breakpoints PRIVATE ws2_32 bcrypt psapi)
+    target_link_libraries(test_aarch64_linked_context_debug PRIVATE ws2_32 bcrypt psapi)
 endif()
 if(WIN32)
     target_link_libraries(test_aarch64_debug_registers PRIVATE ws2_32 bcrypt psapi)

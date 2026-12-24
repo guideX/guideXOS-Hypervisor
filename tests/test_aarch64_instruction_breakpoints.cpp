@@ -113,13 +113,11 @@ void matching() {
                               AArch64DebugState::kBcrBas | 5 | (type << 20)));
         m.cpu().setDebugState(s); m.cpu().setPstate(5); m.put(0x1000, ADD);
         auto r = m.run(1);
-        if (type == 3) {
-            CHECK(r.fault == Fault::None && r.instructionsRetired == 1);
-            CHECK(m.cpu().pc() == 0x1004 && m.cpu().readX(5) == 1);
-        } else {
-            CHECK(r.fault == Fault::UnsupportedFeature && r.instructionsRetired == 0);
-            CHECK(m.cpu().pc() == 0x1000 && m.cpu().readX(5) == 0);
-        }
+        // BT=1 with an invalid/non-context LBN is disabled by the bounded
+        // profile. BT=2 compares the context value and does not match here.
+        // BT=3 participates only in linked matches. None is a standalone hit.
+        CHECK(r.fault == Fault::None && r.instructionsRetired == 1);
+        CHECK(m.cpu().pc() == 0x1004 && m.cpu().readX(5) == 1);
     }
     // A failed fetch precedes comparison.
     Machine m;

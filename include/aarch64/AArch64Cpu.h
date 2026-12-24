@@ -486,6 +486,12 @@ public:
         farEl1_ = value;
     }
     uint64_t sctlrEl1() const { return sctlrEl1_; }
+    uint32_t contextIdrEl1() const { return contextIdrEl1_; }
+    void setContextIdrEl1(uint64_t value) {
+        std::lock_guard<std::recursive_mutex> lock(executionMutex_);
+        if (snapshotBoundaryActive_) return;
+        contextIdrEl1_ = static_cast<uint32_t>(value);
+    }
     uint64_t cpacrEl1() const { return kCpacrEl1ResetValue; }
     uint64_t tcrEl1() const { return tcrEl1_; }
     uint64_t ttbr0El1() const { return ttbr0El1_; }
@@ -571,6 +577,7 @@ private:
     Fault executePstateImmediate(const Decoded& decoded);
     // 0 = no event, 1 = address match, 2 = unsupported enabled mode.
     unsigned instructionBreakpointEvent() const noexcept;
+    bool linkedContextMatches(unsigned index) const noexcept;
     enum class WatchResult { None, Match, Unsupported };
     uint64_t scalarOffset(const Decoded& decoded) const noexcept;
     WatchResult dataWatchpoint(uint64_t address, size_t size, bool write,
@@ -615,6 +622,9 @@ private:
     uint64_t vbarEl1_ = 0;
     uint32_t esrEl1_ = 0;
     uint64_t farEl1_ = 0;
+    // AArch64 CONTEXTIDR_EL1.PROCID. This is debug/trace context state and is
+    // deliberately distinct from the ASID carried in TTBR0/TTBR1.
+    uint32_t contextIdrEl1_ = 0;
     uint64_t sctlrEl1_ = kSctlrEl1FixedOneMask;
     uint64_t tcrEl1_ = 0;
     uint64_t ttbr0El1_ = 0;

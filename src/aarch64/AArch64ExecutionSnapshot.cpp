@@ -199,7 +199,8 @@ bool validateSnapshot(const std::vector<uint8_t>& snapshot,
     }
     const uint32_t cpuVersion = getU32LE(snapshot.data() + 28);
     if (cpuVersion != AArch64ExecutionSnapshot::kCpuCheckpointVersion &&
-        cpuVersion != AArch64ExecutionSnapshot::kDebugCpuCheckpointVersion) {
+        cpuVersion != AArch64ExecutionSnapshot::kDebugCpuCheckpointVersion &&
+        cpuVersion != AArch64ExecutionSnapshot::kContextCpuCheckpointVersion) {
         setError(error, "snapshot CPU checkpoint version is unsupported");
         return false;
     }
@@ -208,7 +209,8 @@ bool validateSnapshot(const std::vector<uint8_t>& snapshot,
     const uint64_t cpuBytes = getU64LE(snapshot.data() + 40);
     const uint64_t expectedCpuBytes = cpuVersion == 3
         ? AArch64ExecutionSnapshot::kCpuCheckpointBytes
-        : AArch64ExecutionSnapshot::kDebugCpuCheckpointBytes;
+        : cpuVersion == 4 ? AArch64ExecutionSnapshot::kDebugCpuCheckpointBytes
+                          : AArch64ExecutionSnapshot::kContextCpuCheckpointBytes;
     if (cpuBytes != expectedCpuBytes) {
         setError(error, "snapshot section boundaries or lengths are inconsistent: CPU checkpoint length");
         return false;
@@ -362,7 +364,8 @@ bool AArch64ExecutionSnapshot::capture(const AArch64ISAPlugin& cpu,
         const std::vector<uint8_t> cpuRecord = cpu.serialize_state();
         const uint32_t cpuVersion = cpuRecord.size() >= 8 ? getU32LE(cpuRecord.data() + 4) : 0;
         if (!((cpuVersion == kCpuCheckpointVersion && cpuRecord.size() == kCpuCheckpointBytes) ||
-              (cpuVersion == kDebugCpuCheckpointVersion && cpuRecord.size() == kDebugCpuCheckpointBytes))) {
+              (cpuVersion == kDebugCpuCheckpointVersion && cpuRecord.size() == kDebugCpuCheckpointBytes) ||
+              (cpuVersion == kContextCpuCheckpointVersion && cpuRecord.size() == kContextCpuCheckpointBytes))) {
             setError(error, "production CPU checkpoint has an unsupported layout");
             return false;
         }
