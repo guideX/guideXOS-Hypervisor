@@ -173,7 +173,7 @@ reproduced the existing IA-64 NaT assertion at line 1551.
 | G10 — Independent VM runs match | PASS | State, retirement and memory compared after each paired step |
 | G11 — Focused Debug and Release tests pass | PASS | 9/9 focused SPARC tests in each configuration; Release assertions enabled |
 | G12 — Shared regressions reconciled | PASS | Full Debug and Release CTest each passed all SPARC tests; only the two Phase 7 shared failures and the existing ELFValidation linker blocker remain |
-| G13 — Documentation and Git closeout complete | PENDING | Commit and live SSH status recorded after qualification |
+| G13 — Documentation and Git closeout complete | PASS | Local implementation commit created; SSH key rejection and unverified remote status recorded |
 
 The required overall outcome is **`SPARC64_ATOMICS_ACCEPTED_ASI_PARTIAL`**.
 
@@ -185,7 +185,9 @@ Starting branch `SPARC64` was at
 uses Windows OpenSSH. GitHub rejected that key with `Permission denied
 (publickey)`. No credential changes, HTTPS fallback or force push were made.
 The live remote SHA is unverified and publication is local only. The Phase 8
-implementation commit SHA is recorded below after commit.
+implementation commit is `2693cf1` (`SPARC64: qualify primary ASI atomics`).
+The Phase 8 report closeout is committed separately after recording this
+implementation SHA.
 
 ## Reproduction
 
