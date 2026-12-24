@@ -128,6 +128,60 @@ std::string registerName(uint8_t reg) {
     return "%i" + std::to_string(reg - 24);
 }
 
+bool isIntegerLoad(uint8_t op3) {
+    switch (op3) {
+        case 0x00: case 0x01: case 0x02: case 0x08:
+        case 0x09: case 0x0a: case 0x0b:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool isIntegerStore(uint8_t op3) {
+    return op3 == 0x04 || op3 == 0x05 || op3 == 0x06 || op3 == 0x0e;
+}
+
+unsigned integerMemoryWidth(uint8_t op3) {
+    switch (op3) {
+        case 0x01: case 0x09: case 0x05: return 1;
+        case 0x02: case 0x0a: case 0x06: return 2;
+        case 0x00: case 0x08: case 0x04: return 4;
+        case 0x0b: case 0x0e: return 8;
+        default: return 0;
+    }
+}
+
+uint64_t signExtendMemoryValue(uint64_t value, unsigned width) {
+    const unsigned bits = width * 8;
+    const uint64_t sign = uint64_t{1} << (bits - 1);
+    const uint64_t mask = bits == 64 ? UINT64_MAX : ((uint64_t{1} << bits) - 1);
+    value &= mask;
+    return (value & sign) != 0 ? (value | ~mask) : value;
+}
+
+uint64_t decodeIntegerMemoryValue(const uint8_t* bytes, unsigned width, bool littleEndian) {
+    uint64_t value = 0;
+    if (littleEndian) {
+        for (unsigned i = 0; i < width; ++i) {
+            value |= static_cast<uint64_t>(bytes[i]) << (8 * i);
+        }
+    } else {
+        for (unsigned i = 0; i < width; ++i) {
+            value = (value << 8) | bytes[i];
+        }
+    }
+    return value;
+}
+
+void encodeIntegerMemoryValue(uint64_t value, uint8_t* bytes, unsigned width,
+                              bool littleEndian) {
+    for (unsigned i = 0; i < width; ++i) {
+        const unsigned shift = littleEndian ? 8 * i : 8 * (width - i - 1);
+        bytes[i] = static_cast<uint8_t>(value >> shift);
+    }
+}
+
 int64_t signExtend13Local(uint16_t value) {
     const uint16_t immediate = static_cast<uint16_t>(value & 0x1fffU);
     return (immediate & 0x1000U) != 0
@@ -243,7 +297,58 @@ std::string instructionText(const uint32_t word, uint8_t op, uint8_t op2, uint8_
         return text.str();
     }
 
-    if (op == kOpFormat3) {
+    if (op == kOpFormat3 || op == kOpLoadStore) {
+        if (op3 <= 0x0b) {
+            const char* mnemonic = nullptr;
+            switch (op3) {
+                case 0x00: mnemonic = "lduw"; break;
+                case 0x01: mnemonic = "ldub"; break;
+                case 0x02: mnemonic = "lduh"; break;
+                case 0x03: mnemonic = "ldd"; break;
+                case 0x04: mnemonic = "stw"; break;
+                case 0x05: mnemonic = "stb"; break;
+                case 0x06: mnemonic = "sth"; break;
+                case 0x07: mnemonic = "std"; break;
+                case 0x08: mnemonic = "ldsw"; break;
+                case 0x09: mnemonic = "ldsb"; break;
+                case 0x0a: mnemonic = "ldsh"; break;
+                case 0x0b: mnemonic = "ldx"; break;
+            }
+            if (mnemonic != nullptr) {
+                const uint8_t rs2 = static_cast<uint8_t>(word & 0x1fU);
+                text << mnemonic << ' ';
+                if (op3 == 0x04 || op3 == 0x05 || op3 == 0x06 || op3 == 0x07) {
+                    text << registerName(rd) << ", [" << registerName(rs1);
+                } else {
+                    text << '[' << registerName(rs1);
+                }
+                if (immediate) {
+                    const int64_t offset = signExtend13Local(static_cast<uint16_t>(word & 0x1fffU));
+                    if (offset > 0) text << " + " << offset;
+                    else if (offset < 0) text << " - " << -offset;
+                } else if (rs2 != 0) {
+                    text << " + " << registerName(rs2);
+                }
+                text << ']';
+                if (op3 != 0x04 && op3 != 0x05 && op3 != 0x06 && op3 != 0x07) {
+                    text << ", " << registerName(rd);
+                }
+                return text.str();
+            }
+        }
+        if (op3 == 0x0e) {
+            const uint8_t rs2 = static_cast<uint8_t>(word & 0x1fU);
+            text << "stx " << registerName(rd) << ", [" << registerName(rs1);
+            if (immediate) {
+                const int64_t offset = signExtend13Local(static_cast<uint16_t>(word & 0x1fffU));
+                if (offset > 0) text << " + " << offset;
+                else if (offset < 0) text << " - " << -offset;
+            } else if (rs2 != 0) {
+                text << " + " << registerName(rs2);
+            }
+            text << ']';
+            return text.str();
+        }
         if (op3 == 0x38) {
             const uint8_t rs2 = static_cast<uint8_t>(word & 0x1fU);
             const int64_t simm13 = signExtend13Local(static_cast<uint16_t>(word & 0x1fffU));
@@ -876,6 +981,14 @@ ISADecodeResult SPARC64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
         defined = decoded_.op3 == 0x38 || decoded_.op3 == 0x2a ||
                   decoded_.op3 == 0x32 || decoded_.op3 == 0x3e || decoded_.op3 == 0x31 ||
                   isDefinedArithmeticOp3(decoded_.op3);
+        if (defined && decoded_.op3 <= 0x0e &&
+            !decoded_.immediate && (decoded_.word & 0x1fe0U) != 0) {
+            defined = false;
+        }
+        if (defined && (decoded_.op3 == 0x03 || decoded_.op3 == 0x07) &&
+            (decoded_.rd & 1U) != 0) {
+            defined = false;
+        }
         if (defined && decoded_.op3 >= 0x25 && decoded_.op3 <= 0x27 && decoded_.immediate) {
             const bool extended = ((decoded_.word >> 12) & 1U) != 0;
             const bool reservedShiftBitsClear = (decoded_.word & 0x0fc0U) == 0;
@@ -883,6 +996,14 @@ ISADecodeResult SPARC64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
         }
     } else if (decoded_.op == kOpLoadStore) {
         defined = isDefinedMemoryOp3(decoded_.op3);
+        if (defined && decoded_.op3 <= 0x0e && !decoded_.immediate &&
+            (decoded_.word & 0x1fe0U) != 0) {
+            defined = false;
+        }
+        if (defined && (decoded_.op3 == 0x03 || decoded_.op3 == 0x07) &&
+            (decoded_.rd & 1U) != 0) {
+            defined = false;
+        }
     }
 
     result.valid = defined;
@@ -901,7 +1022,7 @@ ISADecodeResult SPARC64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
     return result;
 }
 
-ISAExecutionResult SPARC64ISAPlugin::execute(IMemory&, const ISADecodeResult& decodeResult) {
+ISAExecutionResult SPARC64ISAPlugin::execute(IMemory& memory, const ISADecodeResult& decodeResult) {
     if (!decodeResult.valid || decodeResult.internalData != &decoded_ ||
         decodeResult.instructionAddress != state_.getPC()) {
         lastDiagnostic_ = "Stale or invalid SPARC64 decoded instruction";
@@ -909,6 +1030,65 @@ ISAExecutionResult SPARC64ISAPlugin::execute(IMemory&, const ISADecodeResult& de
     }
 
     const uint32_t word = decoded_.word;
+    if (decoded_.op == kOpLoadStore &&
+        (isIntegerLoad(decoded_.op3) || isIntegerStore(decoded_.op3))) {
+        const bool load = isIntegerLoad(decoded_.op3);
+        const unsigned width = integerMemoryWidth(decoded_.op3);
+        const uint64_t base = state_.readRegister(decoded_.rs1);
+        const uint64_t index = decoded_.immediate
+            ? static_cast<uint64_t>(signExtend13(static_cast<uint16_t>(word & 0x1fffU)))
+            : state_.readRegister(decoded_.rs2);
+        uint64_t address = base + index;
+        if ((state_.getPState() & SPARC64ISAState::PStateAM) != 0) {
+            address &= kAddressMask32;
+        }
+
+        if (width > 1 && (address & (width - 1U)) != 0) {
+            if (deliverMemAddressNotAlignedTrap()) return ISAExecutionResult::TRAP;
+            return ISAExecutionResult::EXCEPTION;
+        }
+        if ((state_.getPState() & SPARC64ISAState::PStateAM) == 0 &&
+            (canonicalIIiAddress(address) != address || isIIiAddressInHole(address))) {
+            std::ostringstream diagnostic;
+            diagnostic << "SPARC64 data address 0x" << std::hex << address
+                       << " is outside the supported UltraSPARC-IIi virtual-address ranges";
+            lastDiagnostic_ = diagnostic.str();
+            return ISAExecutionResult::EXCEPTION;
+        }
+
+        // At TL0, implicit data accesses use PSTATE.CLE. Trap handlers use
+        // PSTATE.TLE; instruction fetch remains big-endian at every TL.
+        const uint16_t endianBit = state_.getTL() == 0
+            ? SPARC64ISAState::PStateCLE : SPARC64ISAState::PStateTLE;
+        const bool littleEndian = (state_.getPState() & endianBit) != 0;
+        uint8_t bytes[8]{};
+        try {
+            if (load) {
+                memory.Read(address, bytes, width);
+                uint64_t value = decodeIntegerMemoryValue(bytes, width, littleEndian);
+                if (decoded_.op3 == 0x08 || decoded_.op3 == 0x09 || decoded_.op3 == 0x0a) {
+                    value = signExtendMemoryValue(value, width);
+                }
+                state_.writeRegister(decoded_.rd, value);
+            } else {
+                // Capture rd before the access, including when it aliases rs1/rs2.
+                const uint64_t source = state_.readRegister(decoded_.rd);
+                encodeIntegerMemoryValue(source, bytes, width, littleEndian);
+                memory.Write(address, bytes, width);
+            }
+        } catch (const std::exception& error) {
+            std::ostringstream diagnostic;
+            diagnostic << "SPARC64 data access failed at 0x" << std::hex << address
+                       << " (" << width << " bytes): " << error.what();
+            lastDiagnostic_ = diagnostic.str();
+            return ISAExecutionResult::EXCEPTION;
+        }
+
+        const uint64_t nextPC = state_.getNPC();
+        state_.setPCAndNPC(nextPC, nextPC + 4U);
+        lastDiagnostic_.clear();
+        return ISAExecutionResult::CONTINUE;
+    }
     if (decoded_.op == kOpFormat2 && decoded_.op2 == 3) {
         const unsigned cond = (word >> 25) & 7U;
         // V9 A.3 reserves rcond 0/4. The official errata specifies bit 28 = 0.
@@ -1228,7 +1408,13 @@ ISAExecutionResult SPARC64ISAPlugin::execute(IMemory&, const ISADecodeResult& de
 
 ISAExecutionResult SPARC64ISAPlugin::step(IMemory& memory) {
     const ISADecodeResult decoded = decode(memory);
-    if (!decoded.valid) return ISAExecutionResult::EXCEPTION;
+    if (!decoded.valid) {
+        if (decoded.internalData == &decoded_ &&
+            decoded.instructionAddress == state_.getPC()) {
+            if (deliverIllegalInstructionTrap()) return ISAExecutionResult::TRAP;
+        }
+        return ISAExecutionResult::EXCEPTION;
+    }
     return execute(memory, decoded);
 }
 

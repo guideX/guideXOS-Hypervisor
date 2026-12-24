@@ -1,0 +1,42 @@
+SPARC64 Phase 7 asserted guest checkpoints
+Source: phase7_integer_memory.s
+The listed states are assertions in tests/sparc64_phase7_tests.inc; paired VMs
+matched serialized plugin state, retirement status, and guest memory per step.
+
+Alignment repair (TL0 fault, handler at 0x680):
+pc=400 npc=404 -> trap pc=680 npc=684 TL=1 TPC=400 TNPC=404 TT=34 retired=0
+pc=680 npc=684 -> handler pc=684 npc=688 (base rounded down to 0x300)
+pc=684 npc=688 -> retry pc=400 npc=404
+pc=400 npc=404 -> pc=404 npc=408 rd=%l2=55667788 retired=1
+
+JMPL delay-slot load fault (target 0x540):
+pc=500 npc=504 -> pc=504 npc=540 (JMPL target pending)
+pc=504 npc=540 -> trap pc=680 npc=684 TL=1 TPC=504 TNPC=540 TT=34 retired=0
+pc=680 npc=684 -> handler pc=684 npc=688
+pc=684 npc=688 -> retry pc=504 npc=540 (pending target restored)
+pc=504 npc=540 -> pc=540 npc=544 rd=%l2=11223344 retired=1
+pc=540 npc=544 -> pc=544 npc=548 %g7=77
+
+Nested stack frame (initial %sp=0x1800, argument=10):
+pc=808 CALL / pc=80c delay -> pc=81c (outer function)
+pc=81c SAVE -> CWP=1 %sp=17a0
+pc=820 STW -> [17e0]=10; pc=82c delay-slot STW -> [17e4]=10
+pc=828 CALL / pc=82c delay -> pc=844 (inner function)
+pc=844 SAVE -> CWP=2 %sp=1740; pc=848 STW -> [1780]=10
+pc=84c LD [%i6+68] -> %l0=10; pc=850 ADD -> %i0=14
+pc=854 JMPL / pc=858 RESTORE -> pc=830, outer %o0=14
+pc=830 ADD -> %i0=17; pc=834 LD -> %l0=10; pc=838 ADD -> %i0=27
+pc=83c JMPL / pc=840 RESTORE -> pc=810, CWP=0
+pc=810 MOV -> %g2=27
+
+Window spill (SAVE at 0x200, starting CWP=6, CANSAVE=0):
+pc=200 npc=204 -> spill trap handler pc=1000 TT=80 retired=0
+handler sets CWP=7; STX stores %l0-%l7 at 3000-3038 and %o0-%o7 at 3040-3078
+handler SAVED/RETRY -> pc=200 npc=204; retried SAVE -> pc=204 npc=208 CWP=7
+all 16 stored values match the seeded window values
+
+Window fill (RESTORE at 0x240, starting CWP=0, CANRESTORE=0):
+pc=240 npc=244 -> fill trap handler pc=1800 TT=c0 retired=0
+handler LDX loads %l0-%l7 from 3000-3038 and %o0-%o7 from 3040-3078
+handler RESTORED/RETRY -> pc=240 npc=244; retried RESTORE -> pc=244 npc=248 CWP=7
+all 16 restored register values match the spill data

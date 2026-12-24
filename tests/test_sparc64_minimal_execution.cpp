@@ -17,6 +17,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #if defined(NDEBUG)
@@ -208,13 +209,24 @@ void checkUnsupportedOrReserved(uint32_t word, bool expectedDecodeValidity,
     assert(plugin != nullptr);
     const ISADecodeResult decoded = plugin->decode(vm.getMemory());
     assert(decoded.valid == expectedDecodeValidity);
+    const std::string decodeDiagnostic = plugin->lastDiagnostic();
 
-    assert(!vm.step());
-    assert(vm.getState() == VMState::ERROR);
     const auto& state = dynamic_cast<const SPARC64ISAState&>(plugin->getState());
-    assert(state.getPC() == 0);
-    assert(state.getNPC() == 4);
-    assert(plugin->lastDiagnostic().find(diagnosticPrefix) != std::string::npos);
+    if (expectedDecodeValidity) {
+        assert(!vm.step());
+        assert(vm.getState() == VMState::ERROR);
+        assert(state.getPC() == 0 && state.getNPC() == 4);
+        assert(plugin->lastDiagnostic().find(diagnosticPrefix) != std::string::npos);
+    } else {
+        assert(decodeDiagnostic.find(diagnosticPrefix) != std::string::npos);
+        assert(vm.step()); // architecturally illegal encodings enter illegal_instruction
+        assert(vm.getState() == VMState::RUNNING);
+        assert(!vm.getCPU().didLastStepRetire());
+        assert(state.getTL() == 1 && state.getPC() == 0x200 && state.getNPC() == 0x204);
+        assert(state.getTrapStackEntry(1).tpc == 0);
+        assert(state.getTrapStackEntry(1).tnpc == 4);
+        assert(state.getTrapStackEntry(1).tt == 0x010);
+    }
 }
 
 void testReservedAndUnsupportedEncodings() {
@@ -2023,10 +2035,15 @@ void testJmplQualification(const std::string& forwardPath, const std::string& ca
 #include "sparc64_phase4_tests.inc"
 #include "sparc64_phase5_tests.inc"
 #include "sparc64_phase6_tests.inc"
+#include "sparc64_phase7_tests.inc"
 
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--phase7") {
+        testSPARC64Phase7(argv[2]);
+        return 0;
+    }
     if (argc == 3 && std::string(argv[1]) == "--phase6") {
         testSPARC64Phase6(argv[2]);
         return 0;
