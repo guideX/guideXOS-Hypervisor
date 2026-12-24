@@ -228,17 +228,25 @@ void snapshots() {
     ia64::ARM32ISAPlugin p;
     auto& s = static_cast<State&>(p.getState());
     check(s.writeSCTLR(State::kSctlrV), "set V"); s.writeVBAR(0x1234567f);
-    auto v3=p.serialize_state();
-    check(v3.size()==180 && v3[4]==4 && v3[6]==172, "v4 layout");
-    for (size_t length=0; length<v3.size(); ++length) {
-        std::vector<uint8_t> truncated(v3.begin(),v3.begin()+length);
-        check(!p.deserialize_state(truncated) && p.serialize_state()==v3, "truncation atomic");
+    auto v5=p.serialize_state();
+    check(v5.size()==208 && v5[4]==5 && v5[6]==200, "v5 layout");
+    for (size_t length=0; length<v5.size(); ++length) {
+        std::vector<uint8_t> truncated(v5.begin(),v5.begin()+length);
+        check(!p.deserialize_state(truncated) && p.serialize_state()==v5, "truncation atomic");
     }
     for (size_t offset : {size_t(156),size_t(157),size_t(160)}) {
-        auto bad=v3; bad[offset] ^= 1;
-        check(!p.deserialize_state(bad) && p.serialize_state()==v3, "invalid control state atomic");
+        auto bad=v5; bad[offset] ^= 1;
+        check(!p.deserialize_state(bad) && p.serialize_state()==v5, "invalid control state atomic");
     }
-    auto v2=v3; v2.resize(156); v2[4]=2; v2[6]=148;
+    auto v4=v5; v4.resize(180); v4[4]=4; v4[6]=172;
+    check(p.deserialize_state(v4) && s.getSCTLR()==(State::kSctlrFixed|State::kSctlrV) &&
+          s.getVBAR()==0x12345660, "v4 migration preserves existing system control fields");
+    auto v3=v4; v3.resize(164); v3[4]=3; v3[6]=156;
+    check(p.deserialize_state(v3) && s.getSCTLR()==(State::kSctlrFixed|State::kSctlrV) &&
+          s.getVBAR()==0x12345660 && !s.irqAsserted() && !s.fiqAsserted() &&
+          s.irqDeliveries()==0 && s.fiqDeliveries()==0,
+          "v3 migration preserves system control and defaults interrupt state");
+    auto v2=v4; v2.resize(156); v2[4]=2; v2[6]=148;
     check(p.deserialize_state(v2) && s.getSCTLR()==State::kSctlrFixed && s.getVBAR()==0, "v2 migration defaults");
     std::vector<uint8_t> v1(76); v1[0]='G';v1[1]='X';v1[2]='A';v1[3]='R';v1[4]=1;v1[6]=68;
     v1[72]=0xd3;v1[73]=1;

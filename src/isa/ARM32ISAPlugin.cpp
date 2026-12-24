@@ -86,6 +86,56 @@ void ARM32ISAState::reset() {
     sctlr_ = kSctlrFixed;
     vbar_ = 0;
     dfsr_ = dfar_ = ifsr_ = ifar_ = 0;
+    irq_ = {};
+    fiq_ = {};
+    lastDeliveredInterrupt_ = 0;
+}
+
+void ARM32ISAState::requestIRQ() {
+    if (!irq_.asserted) irq_ = {true, true, false, irq_.deliveries};
+}
+
+void ARM32ISAState::clearIRQ() { irq_.asserted = irq_.pending = irq_.acknowledged = false; }
+
+void ARM32ISAState::requestFIQ() {
+    if (!fiq_.asserted) fiq_ = {true, true, false, fiq_.deliveries};
+}
+
+void ARM32ISAState::clearFIQ() { fiq_.asserted = fiq_.pending = fiq_.acknowledged = false; }
+
+bool ARM32ISAState::irqAsserted() const { return irq_.asserted; }
+bool ARM32ISAState::irqPending() const { return irq_.pending; }
+bool ARM32ISAState::irqAcknowledged() const { return irq_.acknowledged; }
+uint64_t ARM32ISAState::irqDeliveries() const { return irq_.deliveries; }
+bool ARM32ISAState::fiqAsserted() const { return fiq_.asserted; }
+bool ARM32ISAState::fiqPending() const { return fiq_.pending; }
+bool ARM32ISAState::fiqAcknowledged() const { return fiq_.acknowledged; }
+uint64_t ARM32ISAState::fiqDeliveries() const { return fiq_.deliveries; }
+
+bool ARM32ISAState::acknowledgeIRQ() {
+    if (!irq_.pending) return false;
+    irq_.pending = false;
+    irq_.acknowledged = true;
+    ++irq_.deliveries;
+    lastDeliveredInterrupt_ = 1;
+    return true;
+}
+
+bool ARM32ISAState::acknowledgeFIQ() {
+    if (!fiq_.pending) return false;
+    fiq_.pending = false;
+    fiq_.acknowledged = true;
+    ++fiq_.deliveries;
+    lastDeliveredInterrupt_ = 2;
+    return true;
+}
+
+bool ARM32ISAState::validInterruptLine(const InterruptLine& line) {
+    if (line.pending && (!line.asserted || line.acknowledged)) return false;
+    if (line.acknowledged && (!line.asserted || line.pending)) return false;
+    if (!line.asserted && (line.pending || line.acknowledged)) return false;
+    if (line.asserted && !line.pending && !line.acknowledged) return false;
+    return true;
 }
 
 bool ARM32ISAState::writeSCTLR(uint32_t value) {
@@ -178,8 +228,8 @@ std::unique_ptr<ISAState> ARM32ISAState::clone() const {
 void ARM32ISAState::serialize(uint8_t* buffer) const {
     if (!buffer) throw std::invalid_argument("ARM32 serialization buffer is null");
     buffer[0] = 'G'; buffer[1] = 'X'; buffer[2] = 'A'; buffer[3] = 'R';
-    buffer[4] = 4; buffer[5] = 0;
-    buffer[6] = 172; buffer[7] = 0;
+    buffer[4] = 5; buffer[5] = 0;
+    buffer[6] = 200; buffer[7] = 0;
     size_t offset = 8;
     auto put = [&](uint32_t value) { writeLE32(buffer + offset, value); offset += 4; };
     for (auto value : low_) put(value);
@@ -192,6 +242,14 @@ void ARM32ISAState::serialize(uint8_t* buffer) const {
     put(sctlr_);
     put(vbar_);
     put(dfsr_); put(dfar_); put(ifsr_); put(ifar_);
+    const auto flags = [](const InterruptLine& line) {
+        return (line.asserted ? 1U : 0U) | (line.pending ? 2U : 0U) |
+               (line.acknowledged ? 4U : 0U);
+    };
+    put(flags(irq_)); put(flags(fiq_));
+    const auto put64 = [&](uint64_t value) { put(static_cast<uint32_t>(value)); put(static_cast<uint32_t>(value >> 32)); };
+    put64(irq_.deliveries); put64(fiq_.deliveries);
+    put(lastDeliveredInterrupt_);
 }
 
 void ARM32ISAState::deserialize(const uint8_t* buffer) {
@@ -210,7 +268,8 @@ void ARM32ISAState::deserialize(const uint8_t* buffer) {
         for (size_t i = 0; i < 16; ++i) restored.writeRegister(i, readLE32(buffer + 8 + 4*i));
     } else if ((buffer[4] == 2 && buffer[6] == 148) ||
                (buffer[4] == 3 && buffer[6] == 156) ||
-               (buffer[4] == 4 && buffer[6] == 172)) {
+               (buffer[4] == 4 && buffer[6] == 172) ||
+               (buffer[4] == 5 && buffer[6] == 200)) {
         size_t offset = 8;
         auto get = [&]() { uint32_t value = readLE32(buffer + offset); offset += 4; return value; };
         for (auto& value : restored.low_) value = get();
@@ -226,16 +285,36 @@ void ARM32ISAState::deserialize(const uint8_t* buffer) {
         if (buffer[4] >= 3) {
             const uint32_t sctlr = get();
             const uint32_t vbar = get();
-            if ((sctlr & ~(kSctlrV | (buffer[4] == 4 ? kSctlrA : 0U))) != kSctlrFixed || (vbar & 31U))
+            if ((sctlr & ~(kSctlrV | (buffer[4] >= 4 ? kSctlrA : 0U))) != kSctlrFixed || (vbar & 31U))
                 throw std::invalid_argument("Invalid ARM32 system control state");
             restored.sctlr_ = sctlr;
             restored.vbar_ = vbar;
         }
-        if (buffer[4] == 4) {
+        if (buffer[4] >= 4) {
             restored.dfsr_ = get(); restored.dfar_ = get();
             restored.ifsr_ = get(); restored.ifar_ = get();
             if ((restored.dfsr_ & ~0x1C0FU) || (restored.ifsr_ & ~0x140FU))
                 throw std::invalid_argument("Invalid ARM32 fault status");
+        }
+        if (buffer[4] == 5) {
+            const uint32_t irqFlags = get(), fiqFlags = get();
+            if ((irqFlags & ~7U) || (fiqFlags & ~7U))
+                throw std::invalid_argument("Invalid ARM32 interrupt line state");
+            restored.irq_ = {(irqFlags & 1U) != 0, (irqFlags & 2U) != 0,
+                             (irqFlags & 4U) != 0, 0};
+            restored.fiq_ = {(fiqFlags & 1U) != 0, (fiqFlags & 2U) != 0,
+                             (fiqFlags & 4U) != 0, 0};
+            const auto get64 = [&]() { const uint64_t low = get(); return low | (uint64_t(get()) << 32); };
+            restored.irq_.deliveries = get64();
+            restored.fiq_.deliveries = get64();
+            restored.lastDeliveredInterrupt_ = get();
+            if (!validInterruptLine(restored.irq_) || !validInterruptLine(restored.fiq_) ||
+                restored.lastDeliveredInterrupt_ > 2 ||
+                (restored.lastDeliveredInterrupt_ == 1 && restored.irq_.deliveries == 0) ||
+                (restored.lastDeliveredInterrupt_ == 2 && restored.fiq_.deliveries == 0) ||
+                (restored.lastDeliveredInterrupt_ == 0 &&
+                 (restored.irq_.deliveries != 0 || restored.fiq_.deliveries != 0)))
+                throw std::invalid_argument("Invalid ARM32 interrupt snapshot state");
         }
     } else throw std::invalid_argument("Unsupported ARM32 architectural state format");
     *this = restored;
@@ -248,6 +327,10 @@ std::string ARM32ISAState::toString() const {
     for (size_t i = 0; i < 15; ++i) {
         out << "\nR" << std::dec << i << "=0x" << std::hex << std::setw(8) << readRegister(i);
     }
+    out << "\nIRQ asserted=" << irq_.asserted << " pending=" << irq_.pending
+        << " acknowledged=" << irq_.acknowledged << " deliveries=" << irq_.deliveries
+        << "\nFIQ asserted=" << fiq_.asserted << " pending=" << fiq_.pending
+        << " acknowledged=" << fiq_.acknowledged << " deliveries=" << fiq_.deliveries;
     return out.str();
 }
 
@@ -287,14 +370,16 @@ std::vector<uint8_t> ARM32ISAPlugin::serialize_state() const {
 }
 
 bool ARM32ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
-    if (data.size() != ARM32ISAState::kSerializedSize && data.size() != 164 && data.size() != 156 && data.size() != 76) {
+    if (data.size() != ARM32ISAState::kSerializedSize && data.size() != 180 &&
+        data.size() != 164 && data.size() != 156 && data.size() != 76) {
         return false;
     }
     if (data.size() < 8 ||
         !((data.size() == 76 && data[4] == 1 && data[6] == 68) ||
           (data.size() == 156 && data[4] == 2 && data[6] == 148) ||
           (data.size() == 164 && data[4] == 3 && data[6] == 156) ||
-          (data.size() == ARM32ISAState::kSerializedSize && data[4] == 4 && data[6] == 172)))
+          (data.size() == 180 && data[4] == 4 && data[6] == 172) ||
+          (data.size() == ARM32ISAState::kSerializedSize && data[4] == 5 && data[6] == 200)))
         return false;
     ARM32ISAState restored;
     try {
@@ -310,7 +395,7 @@ bool ARM32ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
 std::string ARM32ISAPlugin::dumpState() const { return state_.toString(); }
 
 bool ARM32ISAPlugin::hasFeature(const std::string& feature) const {
-    return feature == "A32" || feature == "ARM32-1" || feature == "ARM32-2" || feature == "ARM32-3" || feature == "ARM32-4" ||
+    return feature == "A32" || feature == "ARM32-1" || feature == "ARM32-2" || feature == "ARM32-3" || feature == "ARM32-4" || feature == "ARM32-5" ||
            feature == "ARMv7-A-data-processing-subset";
 }
 
@@ -701,16 +786,19 @@ void ARM32ISAPlugin::advancePC(uint32_t instructionAddress) {
 
 void ARM32ISAPlugin::enterException(ExceptionClass exception, uint32_t instructionAddress) {
     using Mode = ARM32ISAState::Mode;
-    struct Entry { Mode mode; uint32_t vectorOffset; };
+    struct Entry { Mode mode; uint32_t vectorOffset; uint32_t setMask; };
     // A32 and little endian remain fixed. SCTLR.V overrides VBAR.
-    static constexpr Entry entries[] = {{Mode::Supervisor, 0x08U}, {Mode::Undefined, 0x04U},
-        {Mode::Abort, 0x0CU}, {Mode::Abort, 0x10U}};
+    static constexpr Entry entries[] = {{Mode::Supervisor, 0x08U, ARM32ISAState::kCpsrI},
+        {Mode::Undefined, 0x04U, ARM32ISAState::kCpsrI},
+        {Mode::Abort, 0x0CU, ARM32ISAState::kCpsrI | (1U << 8)},
+        {Mode::Abort, 0x10U, ARM32ISAState::kCpsrI | (1U << 8)},
+        {Mode::Irq, 0x18U, ARM32ISAState::kCpsrI | ARM32ISAState::kCpsrA},
+        {Mode::Fiq, 0x1CU, ARM32ISAState::kCpsrI | ARM32ISAState::kCpsrF | ARM32ISAState::kCpsrA}};
     const Entry entry = entries[static_cast<unsigned>(exception)];
     const uint32_t saved = state_.getCPSR();
-    const bool abort = exception == ExceptionClass::PrefetchAbort || exception == ExceptionClass::DataAbort;
     const uint32_t returnAddress = instructionAddress + (exception == ExceptionClass::DataAbort ? 8U : 4U);
     const uint32_t next = (saved & ~ARM32ISAState::kCpsrModeMask) |
-                          static_cast<uint32_t>(entry.mode) | (1U << 7) | (abort ? 1U << 8 : 0U);
+                          static_cast<uint32_t>(entry.mode) | entry.setMask;
     state_.setCPSR(next);
     state_.setSPSR(saved);
     state_.writeRegister(14, returnAddress);
@@ -966,6 +1054,21 @@ ISAExecutionResult ARM32ISAPlugin::execute(IMemory& memory, const ISADecodeResul
 }
 
 ISAExecutionResult ARM32ISAPlugin::step(IMemory& memory) {
+    // Sample the deterministic interrupt source at the boundary before the
+    // next instruction. Entry itself retires no guest instruction.
+    const uint32_t cpsr = state_.getCPSR();
+    if (state_.fiqPending() && !(cpsr & ARM32ISAState::kCpsrF)) {
+        if (!state_.acknowledgeFIQ()) return ISAExecutionResult::EXCEPTION;
+        enterException(ExceptionClass::FIQ, state_.getPC());
+        decodedValid_ = false;
+        return ISAExecutionResult::CONTINUE;
+    }
+    if (state_.irqPending() && !(cpsr & ARM32ISAState::kCpsrI)) {
+        if (!state_.acknowledgeIRQ()) return ISAExecutionResult::EXCEPTION;
+        enterException(ExceptionClass::IRQ, state_.getPC());
+        decodedValid_ = false;
+        return ISAExecutionResult::CONTINUE;
+    }
     const ISADecodeResult decoded = decode(memory);
     if (!decoded.valid) return ISAExecutionResult::EXCEPTION;
     return execute(memory, decoded);

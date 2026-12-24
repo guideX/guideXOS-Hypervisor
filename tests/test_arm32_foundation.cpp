@@ -172,11 +172,12 @@ void testStateAndSerialization() {
     state.setCPSR(0xB00001D3U);
     std::vector<uint8_t> encoded(state.getStateSize());
     state.serialize(encoded.data());
-    check(encoded.size() == 180 && encoded[0] == 'G' && encoded[1] == 'X' &&
-              encoded[2] == 'A' && encoded[3] == 'R' && encoded[4] == 4,
-          "state serialization uses the documented GXAR version 4 header");
+    check(encoded.size() == 208 && encoded[0] == 'G' && encoded[1] == 'X' &&
+              encoded[2] == 'A' && encoded[3] == 'R' && encoded[4] == 5 &&
+              encoded[6] == 200,
+          "state serialization uses the documented GXAR version 5 header");
     ia64::ARM32ISAPlugin restored;
-    check(restored.deserialize_state(encoded), "version 3 state deserializes");
+    check(restored.deserialize_state(encoded), "version 5 state deserializes");
     check(restored.serialize_state() == encoded, "state serialization round-trips exactly");
     auto* restoredState = dynamic_cast<ia64::ARM32ISAState*>(&restored.getState());
     check(restoredState != nullptr && restoredState->readRegister(0) == 0xAABBCCDDU &&
@@ -187,7 +188,7 @@ void testStateAndSerialization() {
     check(restored.deserialize_state(std::vector<uint8_t>(encoded.begin(), encoded.end() - 1)) == false,
           "truncated state is rejected");
     auto badVersion = encoded;
-    badVersion[4] = 5;
+    badVersion[4] = 6;
     check(!restored.deserialize_state(badVersion), "unsupported serialization version is rejected");
     auto badPc = encoded;
     badPc[128] = 2;
@@ -314,8 +315,12 @@ int traceArm32SystemControl(const std::string& name);
 int runArm32MemoryTests();
 int traceArm32Memory();
 int traceArm32Bic();
+int runArm32InterruptTests();
+int traceArm32InterruptFixture();
 
 int main(int argc, char** argv) {
+    if (argc > 1 && std::string(argv[1]) == "--interrupts") return runArm32InterruptTests();
+    if (argc > 1 && std::string(argv[1]) == "--trace-interrupt") return traceArm32InterruptFixture();
     if (argc > 1 && std::string(argv[1]) == "--memory") return runArm32MemoryTests();
     if (argc > 1 && std::string(argv[1]) == "--trace-memory") return traceArm32Memory();
     if (argc > 1 && std::string(argv[1]) == "--trace-bic") return traceArm32Bic();

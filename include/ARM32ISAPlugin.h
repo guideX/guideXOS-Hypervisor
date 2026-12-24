@@ -19,7 +19,7 @@ namespace ia64 {
 class ARM32ISAState final : public ISAState {
 public:
     static constexpr size_t kRegisterCount = 16;
-    static constexpr size_t kSerializedSize = 180;
+    static constexpr size_t kSerializedSize = 208;
     static constexpr uint32_t kSctlrFixed = 0x00C50078U;
     static constexpr uint32_t kSctlrV = 1U << 13;
     static constexpr uint32_t kSctlrA = 1U << 1;
@@ -29,6 +29,9 @@ public:
     static constexpr uint32_t kCpsrZ = 1U << 30;
     static constexpr uint32_t kCpsrC = 1U << 29;
     static constexpr uint32_t kCpsrV = 1U << 28;
+    static constexpr uint32_t kCpsrI = 1U << 7;
+    static constexpr uint32_t kCpsrF = 1U << 6;
+    static constexpr uint32_t kCpsrA = 1U << 8;
     static constexpr uint32_t kCpsrT = 1U << 5;
     static constexpr uint32_t kCpsrModeMask = 0x1FU;
     static constexpr uint32_t kModeSupervisor = 0x13U;
@@ -77,6 +80,26 @@ public:
     bool flagC() const { return (cpsr_ & kCpsrC) != 0; }
     bool flagV() const { return (cpsr_ & kCpsrV) != 0; }
 
+    // The bounded interrupt source is a synchronous, single-owner-thread
+    // interface. A request remains pending while masked. Acceptance clears
+    // pending and latches acknowledged while the line remains asserted;
+    // clearIRQ/clearFIQ deassert and re-arm the source.
+    void requestIRQ();
+    void clearIRQ();
+    void requestFIQ();
+    void clearFIQ();
+    bool irqAsserted() const;
+    bool irqPending() const;
+    bool irqAcknowledged() const;
+    uint64_t irqDeliveries() const;
+    bool fiqAsserted() const;
+    bool fiqPending() const;
+    bool fiqAcknowledged() const;
+    uint64_t fiqDeliveries() const;
+    uint32_t lastDeliveredInterrupt() const { return lastDeliveredInterrupt_; }
+    bool acknowledgeIRQ();
+    bool acknowledgeFIQ();
+
     std::unique_ptr<ISAState> clone() const override;
     void serialize(uint8_t* buffer) const override;
     void deserialize(const uint8_t* buffer) override;
@@ -85,7 +108,14 @@ public:
     void reset() override;
 
 private:
+    struct InterruptLine {
+        bool asserted = false;
+        bool pending = false;
+        bool acknowledged = false;
+        uint64_t deliveries = 0;
+    };
     static bool validCPSR(uint32_t value);
+    static bool validInterruptLine(const InterruptLine& line);
 
     static size_t registerBank(Mode mode);
     size_t spsrIndex() const;
@@ -100,6 +130,9 @@ private:
     uint32_t sctlr_ = kSctlrFixed;
     uint32_t vbar_ = 0;
     uint32_t dfsr_ = 0, dfar_ = 0, ifsr_ = 0, ifar_ = 0;
+    InterruptLine irq_{};
+    InterruptLine fiq_{};
+    uint32_t lastDeliveredInterrupt_ = 0; // 0 none, 1 IRQ, 2 FIQ
 };
 
 /** ARMv7-A A32 plugin for the implemented instruction subset. */
@@ -169,7 +202,7 @@ private:
     void updateArithmeticFlags(uint32_t left, uint32_t right, uint32_t result,
                                bool subtraction, bool carry);
     void advancePC(uint32_t instructionAddress);
-    enum class ExceptionClass { SupervisorCall, UndefinedInstruction, PrefetchAbort, DataAbort };
+    enum class ExceptionClass { SupervisorCall, UndefinedInstruction, PrefetchAbort, DataAbort, IRQ, FIQ };
     void enterException(ExceptionClass exception, uint32_t instructionAddress);
     bool returnFromException(uint32_t adjustment = 0);
     ISAExecutionResult executeMemory(IMemory& memory);

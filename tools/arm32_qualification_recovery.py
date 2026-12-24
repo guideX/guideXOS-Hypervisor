@@ -31,7 +31,7 @@ def main():
         ("control-reference", [py, "tools/arm32_system_control_qemu_reference.py", "--runner", runner, "--output", out / "control.json"]),
         ("memory-reference", [py, "tools/arm32_memory_qemu_reference.py", "--runner", runner, "--output", out / "memory.json"]),
         ("bic-reference", [py, "tools/arm32_bic_qemu_reference.py", "--runner", runner, "--output", out / "bic.json"]),
-        ("focused-tests", ["ctest", "--test-dir", build, "-R", "^(ARM32FoundationTests|ARM32BankedTests|ARM32ExceptionTests|ARM32SystemControlTests|ARM32MemoryTests)$", "--output-on-failure", "-V"]),
+        ("focused-tests", ["ctest", "--test-dir", build, "-R", "^(ARM32FoundationTests|ARM32BankedTests|ARM32ExceptionTests|ARM32SystemControlTests|ARM32MemoryTests|ARM32InterruptTests)$", "--output-on-failure", "-V"]),
         ("selected-regressions", ["ctest", "--test-dir", build, "-R", "^(BasicTests|ISAPluginTests|VMCheckpointTests|RiscVDecoderSmokeTest|RiscVFetchDecodeTests)$", "--output-on-failure"]),
     ]
     if args.shared:
