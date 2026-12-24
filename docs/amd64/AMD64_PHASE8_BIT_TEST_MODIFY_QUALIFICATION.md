@@ -8,7 +8,7 @@ AMD64-8 implements and qualifies BT, BTS, BTR and BTC in the production AMD64 VM
 
 - Branch: `AMD64`
 - Starting HEAD: `a08c2f3f820439f4decae69a3f0ad11022a89ced`
-- Ending implementation revision: recorded by the AMD64-8 implementation commit in repository history.
+- Ending implementation and evidence commit: `36976c5fff528271a22c6a2cc2f76042d7cabb7b`.
 - Starting cached upstream divergence: four commits ahead, zero behind `origin/AMD64`.
 - The unrelated `.phase` marker and the external `E:\CodexArtifacts\guideXOS_Hypervisor` contents were preserved.
 - Host CPU: Intel Core i5-10500, processor ID `BFEBFBFF000A0653`.
@@ -113,4 +113,8 @@ python tools/verify_amd64_phase8_encodings.py build-amd64-debug/amd64/phase8_enc
 AMD64-8 does not implement LOCK atomicity, MMIO atomicity, paging, architectural exception delivery, privileged operations, SIMD, floating point, firmware or operating-system boot behavior. It does not establish firmware or operating-system compatibility.
 
 Recommended AMD64-9 scope: MOVSX/MOVZX sign and zero extension for byte and word sources, with a bounded set of register and ordinary-RAM forms, exact destination-width semantics, unchanged flags, checked-memory failure behavior, independent encoding verification, native comparisons, and guest/snapshot workloads. MOVSXD can be considered only after that core matrix is stable.
+
+## Repository synchronization
+
+The push of the AMD64-8 implementation commit was attempted using the configured SSH remote and failed with `git@github.com: Permission denied (publickey).` Git returned 1. At the attempt, local `AMD64` was five commits ahead and zero behind cached `origin/AMD64`. Remote identity could not be verified. All local commits were retained; no force push or authentication changes were made.
 
