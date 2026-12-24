@@ -1,6 +1,6 @@
 project=guideXOS_Hypervisor
-phase=ARM32-5
+phase=ARM32-6
 status=complete
-outcome=ARM32_MEMORY_FAULTS_ACCEPTED_WITH_BASELINE_EXCEPTION
-baseline_exception=Inherited IA-64 NaT serialization assertion and nine isolated downstream failures match ARM32-4 evidence
-next_expected=ARM32-6
+outcome=ARM32_INTERRUPTS_ACCEPTED_WITH_BASELINE_EXCEPTION
+baseline_exception=Inherited IA-64 NaT assertion and nine isolated downstream failures match authenticated baseline eaef27157d3244ec5b68a5041b0c52f2abadc9de
+next_expected=ARM32-7

@@ -70,13 +70,67 @@ CP15 supports MIDR and MPIDR reads, SCTLR and VBAR reads and writes, and the dep
 
 SCTLR resets to 0x00C50078. A and V are mutable. The fixed-one bits are 23, 22, 18, 16, 6, 5, 4 and 3. Requests to set other bits stop execution without changing architectural state. MMU, caches, endian changes and Thumb exception entry are unimplemented. User CP15 accesses except the enabled legacy barriers enter Undefined Instruction. Unallocated primary registers also enter Undefined Instruction. Unknown privileged selectors and unpredictable register operands or read-only writes stop execution. Control changes take effect at instruction boundaries.
 
-The [system-control contract](ARM32-4-CONTRACT.md) records the earlier architectural scope and reference differences. IRQ/FIQ delivery, MMU, Thumb execution, additional load/store and branch families, Security and Virtualization Extensions, and Linux boot remain outside the profile. BIC supports immediate and unshifted register operands with PC operands excluded.
+The [system-control contract](ARM32-4-CONTRACT.md) records the earlier architectural scope and reference differences. The bounded IRQ/FIQ profile is described below. MMU, Thumb execution, additional load/store and branch families, Security and Virtualization Extensions, and Linux boot remain outside the profile. BIC supports immediate and unshifted register operands with PC operands excluded.
 
 The [Arm ARM DDI 0406C.d](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e) defines SVC in A8.8.229, UDF in A8.8.248, exception entry in B1.9, MOV in A8.8.105 and exception return in B9.3.20. BranchWritePC is defined in A2. The fixed configuration selects the non-Hyp, non-Monitor paths.
 
+## Interrupt delivery
+
+IRQ and FIQ are deterministic, VM-thread-affine request lines exposed by the
+ARM32 ISA state. They are a bounded source interface, not a GIC, timer, or
+host-thread interrupt service. A request sets asserted and pending. Accepting
+it clears pending, sets acknowledged, keeps asserted, and increments that
+line's delivery count. Repeating a request while the line remains asserted
+does not create another edge. Clearing a line deasserts it and clears pending
+and acknowledged state. A later request can then be delivered again.
+
+At the start of each `step`, before fetching or executing the next A32
+instruction, the VM samples eligible FIQ and then IRQ. CPSR.F and CPSR.I are
+one-bit masks: one suppresses the corresponding exception, while a pending
+request remains pending until unmasked. FIQ has deterministic VM priority if
+both lines are eligible; IRQ remains pending for a later boundary. At most one
+asynchronous exception is accepted at one sampling boundary. This defines the
+VM's boundary behavior and makes no cycle-timing claim.
+
+IRQ saves the old CPSR in SPSR_irq, banks LR_irq, switches to IRQ mode, sets A
+and I, and enters vector +0x18. FIQ saves SPSR_fiq, banks LR_fiq and R8-R12,
+switches to FIQ mode, sets A, I and F, and enters vector +0x1c. Both save
+interrupted PC + 4 to the corresponding LR; `SUBS PC, LR, #4` restores the
+saved CPSR and resumes the interrupted instruction once. Nested FIQ over IRQ
+is supported. A same-class nested request is masked by the exception's entry
+mask and waits for a later eligible boundary.
+
+Vector selection retains the ARM32-4 rules: SCTLR.V selects base 0xffff0000;
+otherwise VBAR supplies the base, including the reset low-vector base zero.
+Writable relocated VBAR is a guideXOS bounded-profile feature. The baseline
+Arm ARM no-Security-Extensions vector description uses SCTLR.V for the low or
+high base; the QEMU Cortex-A15 reference has VBAR. This profile difference is
+reported explicitly in ARM32-6 evidence.
+
+The request line, pending and acknowledged bits, delivery counts, and last
+delivered class are included in GXAR v5. Historical v1-v4 states migrate with
+both lines deasserted, no requests pending or acknowledged, zero counts, and
+no last-delivered class. Memory remains covered by the existing VM checkpoint
+contract.
+
 ## Serialization
 
-GXAR version 4 is 180 bytes. All multibyte values are little-endian. The first 164 bytes retain the version 3 payload layout with the updated header.
+GXAR v5 is 208 bytes. It retains the v4 payload through IFAR and appends IRQ
+and FIQ state. All multibyte values are little-endian.
+
+| Offset | Size | Contents |
+| ---: | ---: | --- |
+| 0 | 4 | GXAR magic |
+| 4 | 2 | Version 5 |
+| 6 | 2 | Payload length 200 |
+| 8–179 | 172 | v4 architectural state, including banks, controls and fault registers |
+| 180 | 4 | IRQ flags: bit 0 asserted, bit 1 pending, bit 2 acknowledged |
+| 184 | 4 | FIQ flags with the same bit definitions |
+| 188 | 8 | IRQ delivery count |
+| 196 | 8 | FIQ delivery count |
+| 204 | 4 | Last delivered class: 0 none, 1 IRQ, 2 FIQ |
+
+GXAR version 4 is 180 bytes. Its first 164 bytes retain the version 3 payload layout with the updated header.
 
 | Offset | Size | Contents |
 | ---: | ---: | --- |
@@ -97,7 +151,7 @@ GXAR version 4 is 180 bytes. All multibyte values are little-endian. The first 1
 | 172 | 4 | IFSR |
 | 176 | 4 | IFAR |
 
-The plugin accepts the 164-byte version 3, 156-byte version 2 and 76-byte version 1 SVC formats. All migrate with zero fault registers. Versions 1 and 2 also migrate with SCTLR=0x00C50078 and VBAR=0. Version 1 visible registers and CPSR are restored into the corresponding banks. Absent banks are zeroed and SPSRs receive the deterministic reset value. Invalid status or control contents are rejected. The vector interface validates the exact version and length before decoding, and restoration commits only after all fields validate. The inherited pointer interface requires a complete buffer of the size indicated by the header.
+The plugin accepts the 180-byte version 4, 164-byte version 3, 156-byte version 2 and 76-byte version 1 SVC formats. Versions 1 through 4 migrate with zero IRQ/FIQ line state and delivery history. Versions 1 through 3 also migrate with zero fault registers. Versions 1 and 2 migrate with SCTLR=0x00C50078 and VBAR=0. Version 1 visible registers and CPSR are restored into the corresponding banks. Absent banks are zeroed and SPSRs receive the deterministic reset value. Invalid status, control or interrupt contents are rejected. The vector interface validates the exact version and length before decoding, and restoration commits only after all fields validate. The inherited pointer interface requires a complete buffer of the size indicated by the header.
 
 ## Qualification
 

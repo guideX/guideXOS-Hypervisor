@@ -1,0 +1,183 @@
+{
+  "phase": "ARM32-6",
+  "outcome": "ARM32_INTERRUPTS_ACCEPTED_WITH_BASELINE_EXCEPTION",
+  "starting_head": "16684b65ac66ef741efc2b9f8e535b65b391e72d",
+  "architectural_references": [
+    {
+      "document": "Arm Architecture Reference Manual, ARMv7-A and ARMv7-R edition, DDI 0406C.d",
+      "url": "https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e",
+      "sections": [
+        "B1.8.6, CPSR asynchronous exception masks A, I and F (B1-1183)",
+        "B1.8, exception vector bases (B1-1164) and asynchronous exception timing",
+        "B1.9.10, IRQ entry, vector offset and exception return (B1-1218–B1-1219)",
+        "B1.9.12, FIQ entry, vector offset and exception return (B1-1220–B1-1221)"
+      ],
+      "profile_notes": [
+        "CPSR.I masks IRQ and CPSR.F masks FIQ; a set mask bit suppresses delivery.",
+        "IRQ and FIQ enter modes IRQ and FIQ at vector offsets 0x18 and 0x1c. Entry saves CPSR in the destination SPSR and masks interrupts as recorded in the profile.",
+        "The manual does not define a cycle-accurate asynchronous delivery boundary or a VM tie-break for simultaneous requests. guideXOS samples before each instruction and gives eligible FIQ priority as an explicit deterministic VM policy.",
+        "Writable relocated VBAR is supported by guideXOS. The no-Security-Extensions vector description uses SCTLR.V for low or high vectors; relocated VBAR is a documented bounded-profile difference."
+      ]
+    }
+  ],
+  "fixture": {
+    "source": "tests/fixtures/arm32/a32_irq_fiq.S",
+    "binary": "tests/fixtures/arm32/a32_irq_fiq.bin",
+    "size_bytes": 268,
+    "source_sha256_lf_normalized": "9b782da5140c1f1e9aee8ab2b039d679f6e92c346e85a689abb3c5f92a28e3e6",
+    "binary_sha256": "4af68bb0b15c98211c3a8982ff1b4098295c11628af9fed761fb422cc429ab2c",
+    "assembler": "clang version 22.1.8",
+    "assembly_command": [
+      "clang.exe",
+      "--target=armv7a-none-eabi",
+      "-mcpu=cortex-a15",
+      "-c",
+      "tests/fixtures/arm32/a32_irq_fiq.S"
+    ],
+    "reference_commands": [
+      "python tools/arm32_interrupt_qemu_reference.py --class IRQ --output <irq.json>",
+      "python tools/arm32_interrupt_qemu_reference.py --class FIQ --output <fiq.json>"
+    ],
+    "key_instructions": [
+      "0x00: MSR CPSR_c, R0",
+      "0x18: MOV R7, #0x17 (IRQ vector handler)",
+      "0x1c: MOV R8, #0xf1 (FIQ vector handler)",
+      "0x20: MRS R9, SPSR",
+      "0x24: SUBS PC, LR, #4",
+      "0x100: conditional MSRNE CPSR_c, R4; 0x104: MSR CPSR_c, R4; 0x108: MRS R5, APSR"
+    ]
+  },
+  "qemu_reference": {
+    "version": "QEMU emulator version 11.0.0 (v11.0.0-12122-ga4bb4b10c9)",
+    "machine": "virt-11.0, GICv2, Cortex-A15, 64 MiB",
+    "irq": {
+      "security": "secure=off; GICv2 single group signals IRQ",
+      "interrupt_id": 40,
+      "gic_acknowledged_id": 40,
+      "entry": {
+        "pc": "0x18",
+        "cpsr": "0x192",
+        "lr_irq": "0x8",
+        "spsr_irq_observed_by_MRS": "0x13"
+      },
+      "instruction_boundaries_after_entry": [
+        { "pc": "0x1c", "r7": "0x17" },
+        { "pc": "0x20", "r8": "0xf1" },
+        { "pc": "0x24", "r9": "0x13" },
+        { "pc": "0x4", "cpsr": "0x13", "event": "SUBS PC,LR,#4 returned to the interrupted instruction" }
+      ],
+      "handler_instructions_to_return": 4,
+      "result": "QEMU accepted the real pending GICv2 IRQ before executing the instruction at PC 0x4, entered IRQ vector +0x18 and resumed PC 0x4 after exception return."
+    },
+    "fiq": {
+      "security": "secure=on; GICv2 Group 0 signals FIQ",
+      "interrupt_id": 40,
+      "gic_acknowledged_id": 40,
+      "entry": {
+        "pc": "0x1c",
+        "cpsr": "0x1d1",
+        "lr_fiq": "0x8"
+      },
+      "handler_instructions_observed": 0,
+      "result": "QEMU accepted the real pending Group 0 interrupt and entered FIQ vector +0x1c before the instruction at PC 0x4.",
+      "limitation": "The GDB register view did not provide a stable banked-register and SPSR path in this secure FIQ run. Production VM tests cover FIQ banking, MRS SPSR observation and return."
+    },
+    "shared_limitations": [
+      "GDB stepping reports instruction boundaries, not cycle timing.",
+      "The FIQ reference stops at entry; the VM independently checks FIQ handler execution and return."
+    ]
+  },
+  "production_vm": {
+    "request_model": {
+      "interface": "Same-thread ARM32 ISA state requestIRQ/requestFIQ and clearIRQ/clearFIQ methods; no host-thread timing source.",
+      "sampling": "At the beginning of step, before fetch or execution; at most one exception is accepted at a boundary.",
+      "masked_behavior": "Requests remain pending while CPSR.I or CPSR.F masks the corresponding class.",
+      "priority": "Eligible FIQ is selected before IRQ. An IRQ left pending by FIQ is delivered at the next eligible boundary.",
+      "acknowledgment": "Acceptance clears pending, sets acknowledged and keeps the line asserted. Deassertion clears line state. A repeated request on an asserted line does not retrigger.",
+      "pause_restore": "Stopped or paused VMs do not advance sampling. Serialized requests remain pending through restore and are sampled on a subsequent VM step."
+    },
+    "trace_summary": [
+      { "index": 0, "pc": "0x0", "cpsr": "0x1d3", "irq_pending": true, "irq_deliveries": 0, "last": "none" },
+      { "index": 1, "pc": "0x4", "cpsr": "0x113", "irq_pending": true, "irq_deliveries": 0, "last": "none" },
+      { "index": 2, "pc": "0x18", "cpsr": "0x192", "irq_pending": false, "irq_deliveries": 1, "last": "IRQ" },
+      { "index": 5, "pc": "0x24", "cpsr": "0x192", "irq_deliveries": 1, "r8": "0xf1" },
+      { "index": 6, "pc": "0x4", "cpsr": "0x113", "irq_deliveries": 1, "last": "IRQ" },
+      { "index": 8, "pc": "0xc", "cpsr": "0x113", "irq_deliveries": 1, "last": "IRQ", "completion": "r1=1,r2=2" }
+    ],
+    "completion_signatures": [
+      { "workload": "masked IRQ and continuation", "signature": "PC=0x0c, R1=1, R2=2", "deliveries": ["IRQ"], "counts": { "irq": 1, "fiq": 0 } },
+      { "workload": "FIQ bank and return", "signature": "SVC resumed at PC=0x4; FIQ R8=0xf1 and original R8=0x88 restored", "deliveries": ["FIQ"], "counts": { "irq": 0, "fiq": 1 } },
+      { "workload": "simultaneous request priority", "signature": "IRQ vector reached at PC=0x18 after FIQ returned", "deliveries": ["FIQ", "IRQ"], "counts": { "irq": 1, "fiq": 1 } },
+      { "workload": "nested FIQ and pending IRQ", "signature": "FIQ returns to active IRQ, then IRQ returns to SVC before pending IRQ is accepted", "deliveries": ["IRQ", "FIQ", "IRQ"], "counts": { "irq": 2, "fiq": 1 } }
+    ],
+    "vectors_tested": [
+      { "configuration": "low", "base": "0x00000000", "irq": "0x18", "fiq": "0x1c" },
+      { "configuration": "relocated VBAR", "base": "0x00002000", "irq": "0x2018" },
+      { "configuration": "high", "base": "0xffff0000", "fiq": "0xffff001c" }
+    ],
+    "snapshot": {
+      "current_version": 5,
+      "current_size_bytes": 208,
+      "payload_bytes": 200,
+      "appended_fields": [
+        { "offset": 180, "size": 4, "field": "IRQ asserted/pending/acknowledged flags" },
+        { "offset": 184, "size": 4, "field": "FIQ asserted/pending/acknowledged flags" },
+        { "offset": 188, "size": 8, "field": "IRQ delivery count" },
+        { "offset": 196, "size": 8, "field": "FIQ delivery count" },
+        { "offset": 204, "size": 4, "field": "last delivered class" }
+      ],
+      "legacy_versions": {
+        "v1": { "size": 76, "migrates": true },
+        "v2": { "size": 156, "migrates": true },
+        "v3": { "size": 164, "migrates": true },
+        "v4": { "size": 180, "migrates": true }
+      },
+      "legacy_interrupt_defaults": "deasserted lines, no pending or acknowledged request, zero delivery counts, last class none",
+      "tested_shapes": ["none", "masked IRQ", "masked FIQ", "both pending", "active IRQ", "active FIQ", "pending after return"],
+      "validation": ["malformed flags rejected", "truncated snapshot rejected", "failed restore is transactional", "restored delivery order and bytes are deterministic"]
+    }
+  },
+  "preserved_historical_qemu_references": {
+    "foundation_steps": 21,
+    "banked_steps": 88,
+    "exception_steps": 31,
+    "system_control_steps": 41,
+    "memory_steps": 40,
+    "memory_direct_matches": 38,
+    "documented_memory_adjustments": 2,
+    "bic_steps": 12,
+    "prior_evidence": "ARM32-5-reference-evidence.json"
+  },
+  "qualification": {
+    "build_tools": {
+      "CMake": "4.3.1",
+      "Ninja": "1.13.2",
+      "MinGW GCC": "15.2.0"
+    },
+    "debug": {
+      "full_clean_selected_targets_build": "PASS",
+      "clean_build_warning_lines": 783,
+      "final_incremental_test_rebuild": "PASS, no warnings",
+      "arm32_checks": 7356,
+      "arm32_suites": "6/6 passed",
+      "combined_selected_ctest": "10/11 passed; inherited IA-64 NaT assertion only",
+      "selected_regression_slice": "4/5 passed; inherited IA-64 NaT assertion only"
+    },
+    "release": {
+      "full_clean_selected_targets_build": "PASS",
+      "clean_build_warning_lines": 788,
+      "final_incremental_test_rebuild": "PASS, no warnings",
+      "arm32_checks": 7356,
+      "arm32_suites": "6/6 passed",
+      "combined_selected_ctest": "10/11 passed; inherited IA-64 NaT assertion only",
+      "selected_regression_slice": "4/5 passed; inherited IA-64 NaT assertion only"
+    },
+    "authenticated_shared_comparison": {
+      "baseline": "eaef27157d3244ec5b68a5041b0c52f2abadc9de",
+      "debug": { "passed": 83, "total": 92, "failed": 9, "differences": 0, "missing": 0 },
+      "release": { "passed": 83, "total": 92, "failed": 9, "differences": 0, "missing": 0 }
+    },
+    "shared_comparison_file": "ARM32-6-shared-comparison.json",
+    "qualification_runner": "tools/arm32_qualification_recovery.py"
+  }
+}
