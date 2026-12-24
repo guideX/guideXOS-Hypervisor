@@ -167,7 +167,7 @@ void testWindowTraps() {
                 check(plugin.step(memory) == ia64::ISAExecutionResult::PROCESSOR_ERROR &&
                       state.inErrorMode(), "ET-clear window fault enters error mode");
                 auto expectedError = before;
-                expectedError[expectedError.size() - 4] = 1;
+                expectedError[expectedError.size() - 8] = 1;
                 check(state.serializeBytes() == expectedError, "error mode preserves pre-trap state");
                 check(plugin.step(memory) == ia64::ISAExecutionResult::PROCESSOR_ERROR &&
                       state.serializeBytes() == expectedError, "error mode steps are inert");

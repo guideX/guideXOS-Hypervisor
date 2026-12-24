@@ -124,8 +124,8 @@ void testArchitecturalState() {
     state.setTBR(0x800);
     state.setY(0xffffffffU);
     const auto serialized = state.serializeBytes();
-    check(serialized.size() == state.getStateSize() && serialized.size() == 584,
-          "versioned eight-window state has a stable serialized size");
+    check(serialized.size() == state.getStateSize() && serialized.size() == 588,
+          "versioned eight-window state includes its pending annul continuation bit");
     sparcv8::CPUState restored;
     check(restored.deserializeBytes(serialized), "versioned state deserializes successfully");
     check(restored.serializeBytes() == serialized,
@@ -135,7 +135,7 @@ void testArchitecturalState() {
           cloned->toString() == state.toString(), "state clone is a deep architectural copy");
 
     auto malformed = serialized;
-    malformed[4] = 3;
+    malformed[4] = 4;
     check(!restored.deserializeBytes(malformed) && restored.serializeBytes() == serialized,
           "incompatible serialization version is rejected transactionally");
     malformed = serialized;
@@ -320,11 +320,11 @@ void testPCNPCFaultsAndIllegalInstructions() {
     const auto ccBefore = plugin.cpuState().psr();
     check(plugin.decode(memory).valid && plugin.disassemble(memory, 0).find("addcc") == 0,
           "condition-code variant is decoded and disassembled explicitly");
-    check(plugin.step(memory) == ia64::ISAExecutionResult::EXCEPTION && plugin.lastFault() &&
-          plugin.lastFault()->kind == sparcv8::ExecutionFaultKind::UnsupportedInstruction &&
-          plugin.lastFault()->expectedTrapType == -1 && plugin.cpuState().pc() == 0 &&
-          plugin.cpuState().npc() == 4 && plugin.cpuState().psr() == ccBefore,
-          "unsupported ADDcc is not silently executed as ADD and does not retire");
+    check(plugin.step(memory) == ia64::ISAExecutionResult::CONTINUE && !plugin.lastFault() &&
+          plugin.cpuState().pc() == 4 && plugin.cpuState().npc() == 8 &&
+          plugin.cpuState().readRegister(1) == 0 &&
+          plugin.cpuState().psr() == ((ccBefore & ~0x00f00000U) | (1U << 22)),
+          "ADDcc executes, updates ICC, and retires through the existing decode path");
 
     const std::array<std::pair<uint8_t, const char*>, 4> additionalV8Ops = {{
         {0x24, "mulscc"}, {0x25, "sll"}, {0x26, "srl"}, {0x27, "sra"}
@@ -459,6 +459,7 @@ const std::string kWindowFixture = (std::filesystem::path(__FILE__).parent_path(
                                     "fixtures" / "sparc8_windows.bin").string();
 #include "sparc8_window_cases.h"
 #include "sparc8_phase3_cases.h"
+#include "sparc8_phase4_cases.h"
 
 } // namespace
 
@@ -469,6 +470,9 @@ int main(int argc, char** argv) {
         }
         if (argc == 2 && std::string(argv[1]) == "--phase3-trace") {
             return phase3ReferenceTrace();
+        }
+        if (argc == 2 && std::string(argv[1]) == "--phase4-trace") {
+            return phase4ReferenceTrace();
         }
         testArchitecturalState();
         testFixtureExecutionAndDecode();
@@ -484,11 +488,18 @@ int main(int argc, char** argv) {
         testPrivilegedFixture();
         testPrivilegedSnapshots();
         testGuestRecovery();
+        testICCSettingInstructions();
+        testBiccConditionsAndEncoding();
+        testAssembledICCBranchFixture();
+        testBiccDelayAndAnnul();
+        testPhase4SnapshotContinuation();
+        testBiccJMPLRETTAndVMIsolation();
+        testProductionBranchRecoveryFixture();
     } catch (const std::exception& error) {
         ++failures;
         std::cerr << "[SPARC8-1] unexpected exception: " << error.what() << '\n';
     }
 
-    std::cout << "SPARC8-1/2/3 checks: " << checks << ", failures: " << failures << '\n';
+    std::cout << "SPARC8-1/2/3/4 checks: " << checks << ", failures: " << failures << '\n';
     return failures == 0 ? 0 : 1;
 }

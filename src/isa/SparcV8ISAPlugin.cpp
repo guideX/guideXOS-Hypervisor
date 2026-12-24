@@ -12,10 +12,54 @@
 namespace sparcv8 {
 namespace {
 
-constexpr uint32_t kStateVersion = 2;
+constexpr uint32_t kStateVersion = 3;
 constexpr uint32_t kResetSupervisor = 1U << 7;
 constexpr uint32_t kTrapEnable = 1U << 5;
 constexpr uint32_t kPreviousSupervisor = 1U << 6;
+constexpr uint32_t kICC_MASK = 0x00f00000U;
+
+void setICC(CPUState& state, bool negative, bool zero, bool overflow, bool carry) {
+    const uint32_t bits = (negative ? (1U << 23) : 0U) |
+        (zero ? (1U << 22) : 0U) |
+        (overflow ? (1U << 21) : 0U) |
+        (carry ? (1U << 20) : 0U);
+    state.setPSR((state.psr() & ~kICC_MASK) | bits);
+}
+
+const char* branchConditionName(uint8_t condition) {
+    static constexpr const char* names[16] = {
+        "bn", "be", "ble", "bl", "bleu", "bcs", "bneg", "bvs",
+        "ba", "bne", "bg", "bge", "bgu", "bcc", "bpos", "bvc"
+    };
+    return names[condition & 0x0fU];
+}
+
+bool branchCondition(uint8_t condition, uint32_t psr) {
+    const bool n = (psr & (1U << 23)) != 0;
+    const bool z = (psr & (1U << 22)) != 0;
+    const bool v = (psr & (1U << 21)) != 0;
+    const bool c = (psr & (1U << 20)) != 0;
+    const bool nv = n != v;
+    switch (condition & 0x0fU) {
+    case 0: return false;
+    case 1: return z;
+    case 2: return z || nv;
+    case 3: return nv;
+    case 4: return c || z;
+    case 5: return c;
+    case 6: return n;
+    case 7: return v;
+    case 8: return true;
+    case 9: return !z;
+    case 10: return !(z || nv);
+    case 11: return !nv;
+    case 12: return !(c || z);
+    case 13: return !c;
+    case 14: return !n;
+    case 15: return !v;
+    }
+    return false;
+}
 
 void appendU32(std::vector<uint8_t>& bytes, uint32_t value) {
     bytes.push_back(static_cast<uint8_t>(value));
@@ -172,7 +216,7 @@ void CPUState::deserialize(const uint8_t* buffer) {
 }
 
 size_t CPUState::getStateSize() const {
-    return 72U + static_cast<size_t>(windowCount_) * 64U;
+    return 76U + static_cast<size_t>(windowCount_) * 64U;
 }
 
 std::vector<uint8_t> CPUState::serializeBytes() const {
@@ -193,18 +237,23 @@ std::vector<uint8_t> CPUState::serializeBytes() const {
     appendU32(bytes, tbr_);
     appendU32(bytes, y_);
     appendU32(bytes, errorMode_ ? 1U : 0U);
+    appendU32(bytes, annulNextInstruction_ ? 1U : 0U);
     return bytes;
 }
 
 bool CPUState::deserializeBytes(const std::vector<uint8_t>& bytes) {
-    if (bytes.size() != getStateSize() || bytes.size() < 12 ||
+    if (bytes.size() < 12 ||
         bytes[0] != 'S' || bytes[1] != 'P' || bytes[2] != 'V' || bytes[3] != '8') {
         return false;
     }
     size_t offset = 4;
-    if (readU32(bytes, offset) != kStateVersion || readU32(bytes, offset) != windowCount_) {
+    const uint32_t version = readU32(bytes, offset);
+    if ((version != 2 && version != kStateVersion) || readU32(bytes, offset) != windowCount_) {
         return false;
     }
+    const size_t expectedSize = 72U + static_cast<size_t>(windowCount_) * 64U +
+        (version == 2 ? 0U : sizeof(uint32_t));
+    if (bytes.size() != expectedSize) return false;
 
     CPUState candidate(windowCount_);
     for (uint32_t& value : candidate.globals_) value = readU32(bytes, offset);
@@ -220,8 +269,11 @@ bool CPUState::deserializeBytes(const std::vector<uint8_t>& bytes) {
     candidate.y_ = readU32(bytes, offset);
     const uint32_t errorMode = readU32(bytes, offset);
     candidate.errorMode_ = errorMode != 0;
+    const uint32_t annulNext = version == 2 ? 0U : readU32(bytes, offset);
+    candidate.annulNextInstruction_ = annulNext != 0;
     if (offset != bytes.size() || (candidate.psr_ & 0x1fU) >= windowCount_ ||
-        candidate.globals_[0] != 0 || errorMode > 1 ||
+        candidate.globals_[0] != 0 || errorMode > 1 || annulNext > 1 ||
+        (candidate.errorMode_ && candidate.annulNextInstruction_) ||
         (candidate.wim_ & ~windowMask()) != 0 ||
         (candidate.errorMode_ && (candidate.psr_ & kTrapEnable))) return false;
     *this = std::move(candidate);
@@ -253,10 +305,12 @@ void CPUState::reset() {
     tbr_ = 0;
     y_ = 0;
     errorMode_ = false;
+    annulNextInstruction_ = false;
 }
 
 bool CPUState::enterTrap(uint8_t trapType) {
     if (errorMode_) return false;
+    annulNextInstruction_ = false;
     if ((psr_ & kTrapEnable) == 0) {
         // V8 precise traps with ET=0 enter error mode without standard trap actions.
         errorMode_ = true;
@@ -433,7 +487,22 @@ bool ISAPlugin::decodeWord(uint32_t address, uint32_t word,
             }
             return true;
         }
-        if (op2 == 2 || op2 == 6 || op2 == 7) {
+        if (op2 == 2) {
+            decoded.operation = Operation::Branch;
+            decoded.annul = ((word >> 29) & 1U) != 0;
+            decoded.condition = static_cast<uint8_t>((word >> 25) & 0x0fU);
+            uint32_t displacement = word & 0x3fffffU;
+            if (displacement & 0x200000U) displacement |= 0xffc00000U;
+            decoded.disp22 = static_cast<int32_t>(displacement);
+            decoded.mnemonic = branchConditionName(decoded.condition);
+            if (decoded.annul) decoded.mnemonic += ",a";
+            const uint32_t target = address + (static_cast<uint32_t>(decoded.disp22) << 2U);
+            std::ostringstream text;
+            text << decoded.mnemonic << " 0x" << std::hex << target;
+            decoded.disassembly = text.str();
+            return true;
+        }
+        if (op2 == 6 || op2 == 7) {
             decoded.operation = Operation::Unsupported;
             decoded.mnemonic = op2 == 2 ? "bicc" : (op2 == 6 ? "fbfcc" : "cbccc");
             std::ostringstream text;
@@ -476,6 +545,14 @@ bool ISAPlugin::decodeWord(uint32_t address, uint32_t word,
         case 0x05: decoded.operation = Operation::Andn; decoded.mnemonic = "andn"; break;
         case 0x06: decoded.operation = Operation::Orn; decoded.mnemonic = "orn"; break;
         case 0x07: decoded.operation = Operation::Xnor; decoded.mnemonic = "xnor"; break;
+        case 0x10: decoded.operation = Operation::AddCC; decoded.mnemonic = "addcc"; break;
+        case 0x11: decoded.operation = Operation::AndCC; decoded.mnemonic = "andcc"; break;
+        case 0x12: decoded.operation = Operation::OrCC; decoded.mnemonic = "orcc"; break;
+        case 0x13: decoded.operation = Operation::XorCC; decoded.mnemonic = "xorcc"; break;
+        case 0x14: decoded.operation = Operation::SubCC; decoded.mnemonic = "subcc"; break;
+        case 0x15: decoded.operation = Operation::AndnCC; decoded.mnemonic = "andncc"; break;
+        case 0x16: decoded.operation = Operation::OrnCC; decoded.mnemonic = "orncc"; break;
+        case 0x17: decoded.operation = Operation::XnorCC; decoded.mnemonic = "xnorcc"; break;
         case 0x28:
             decoded.operation = decoded.rs1 == 0 ? Operation::ReadY : Operation::Unsupported;
             decoded.mnemonic = decoded.rs1 == 0 ? "rdy" : "rdasr";
@@ -594,6 +671,10 @@ ia64::ISAExecutionResult ISAPlugin::execute(
     ia64::IMemory& memory,
     const ia64::ISADecodeResult& decodeResult) {
     if (state_.inErrorMode()) return ia64::ISAExecutionResult::PROCESSOR_ERROR;
+    if (state_.annulNextInstruction()) {
+        state_.setAnnulNextInstruction(false);
+        return retireSequential();
+    }
     if (!decodeResult.valid || decodeResult.internalData != &decoded_ ||
         decoded_.address != state_.pc() || decoded_.operation == Operation::Invalid) {
         if (!lastFault_) {
@@ -649,6 +730,19 @@ ia64::ISAExecutionResult ISAPlugin::execute(
         case Operation::WriteTBR:
             state_.setTBR(((lhs ^ rhs) & 0xfffff000U) | (state_.tbr() & 0xff0U));
             return retireSequential();
+        case Operation::Branch: {
+            const uint32_t oldNPC = state_.npc();
+            const bool taken = branchCondition(decoded_.condition, state_.psr());
+            const uint32_t target = decoded_.address +
+                (static_cast<uint32_t>(decoded_.disp22) << 2U);
+            const bool unconditional = decoded_.condition == 0 || decoded_.condition == 8;
+            const bool annulDelay = decoded_.annul && (unconditional || !taken);
+            state_.setPC(oldNPC);
+            state_.setNPC(taken ? target : oldNPC + 4U);
+            state_.setAnnulNextInstruction(annulDelay);
+            lastFault_.reset();
+            return ia64::ISAExecutionResult::CONTINUE;
+        }
         case Operation::Jmpl:
         case Operation::Rett: {
             const uint32_t target = lhs + rhs;
@@ -723,18 +817,44 @@ ia64::ISAExecutionResult ISAPlugin::execute(
             state_.setPSR((state_.psr() & ~0x1fU) | candidate);
             break;
         }
-        case Operation::Add: value = lhs + rhs; break;
-        case Operation::Sub: value = lhs - rhs; break;
-        case Operation::And: value = lhs & rhs; break;
-        case Operation::Or: value = lhs | rhs; break;
-        case Operation::Xor: value = lhs ^ rhs; break;
-        case Operation::Andn: value = lhs & ~rhs; break;
-        case Operation::Orn: value = lhs | ~rhs; break;
-        case Operation::Xnor: value = ~(lhs ^ rhs); break;
+        case Operation::Add:
+        case Operation::AddCC:
+            value = lhs + rhs;
+            if (op == Operation::AddCC) {
+                const bool overflow = ((~(lhs ^ rhs) & (lhs ^ value)) & 0x80000000U) != 0;
+                const bool carry = (static_cast<uint64_t>(lhs) + rhs) > UINT32_MAX;
+                setICC(state_, (value & 0x80000000U) != 0, value == 0, overflow, carry);
+            }
+            break;
+        case Operation::Sub:
+        case Operation::SubCC:
+            value = lhs - rhs;
+            if (op == Operation::SubCC) {
+                const bool overflow = (((lhs ^ rhs) & (lhs ^ value)) & 0x80000000U) != 0;
+                const bool borrow = lhs < rhs;
+                setICC(state_, (value & 0x80000000U) != 0, value == 0, overflow, borrow);
+            }
+            break;
+        case Operation::And:
+        case Operation::AndCC: value = lhs & rhs; break;
+        case Operation::Or:
+        case Operation::OrCC: value = lhs | rhs; break;
+        case Operation::Xor:
+        case Operation::XorCC: value = lhs ^ rhs; break;
+        case Operation::Andn:
+        case Operation::AndnCC: value = lhs & ~rhs; break;
+        case Operation::Orn:
+        case Operation::OrnCC: value = lhs | ~rhs; break;
+        case Operation::Xnor:
+        case Operation::XnorCC: value = ~(lhs ^ rhs); break;
         default:
             setFault(ExecutionFaultKind::IllegalInstruction, decoded_.address,
                      decoded_.word, true, 0x02, "invalid decoded SPARC V8 operation");
             return ia64::ISAExecutionResult::EXCEPTION;
+        }
+        if (op == Operation::AndCC || op == Operation::AndnCC || op == Operation::OrCC ||
+            op == Operation::OrnCC || op == Operation::XorCC || op == Operation::XnorCC) {
+            setICC(state_, (value & 0x80000000U) != 0, value == 0, false, false);
         }
         state_.writeRegister(decoded_.rd, value);
     }
@@ -758,6 +878,10 @@ ia64::ISAExecutionResult ISAPlugin::instructionTrap(uint8_t trapType, ExecutionF
 
 ia64::ISAExecutionResult ISAPlugin::step(ia64::IMemory& memory) {
     if (state_.inErrorMode()) return ia64::ISAExecutionResult::PROCESSOR_ERROR;
+    if (state_.annulNextInstruction()) {
+        state_.setAnnulNextInstruction(false);
+        return retireSequential();
+    }
     const ia64::ISADecodeResult result = decode(memory);
     if (!result.valid) return ia64::ISAExecutionResult::EXCEPTION;
     return execute(memory, result);

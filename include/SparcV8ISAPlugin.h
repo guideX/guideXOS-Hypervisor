@@ -61,6 +61,8 @@ public:
     uint32_t npc() const { return npc_; }
     void setPC(uint32_t value) { pc_ = value; }
     void setNPC(uint32_t value) { npc_ = value; }
+    bool annulNextInstruction() const { return annulNextInstruction_; }
+    void setAnnulNextInstruction(bool value) { annulNextInstruction_ = value; }
 
     uint32_t psr() const { return psr_; }
     void setPSR(uint32_t value);
@@ -95,6 +97,7 @@ private:
     uint32_t tbr_;
     uint32_t y_;
     bool errorMode_ = false;
+    bool annulNextInstruction_ = false;
 };
 
 class ISAPlugin final : public ia64::IISA {
@@ -146,6 +149,15 @@ private:
         Andn,
         Orn,
         Xnor,
+        AddCC,
+        SubCC,
+        AndCC,
+        AndnCC,
+        OrCC,
+        OrnCC,
+        XorCC,
+        XnorCC,
+        Branch,
         Save,
         Restore,
         ReadY, ReadPSR, ReadWIM, ReadTBR,
@@ -161,8 +173,11 @@ private:
         uint8_t rs1 = 0;
         uint8_t rs2 = 0;
         bool immediate = false;
+        bool annul = false;
+        uint8_t condition = 0;
         int32_t simm13 = 0;
         uint32_t imm22 = 0;
+        int32_t disp22 = 0;
         std::string mnemonic;
         std::string disassembly;
     };
