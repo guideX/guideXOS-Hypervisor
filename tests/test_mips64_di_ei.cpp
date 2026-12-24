@@ -664,7 +664,7 @@ void testProductionTimerMaskingAndSnapshotReplay() {
         CHECK(cpu->core().pc() == kPayloadVa);
         CHECK(cpu->core().cp0Status() == kTimerStatus);
         Mips64FullVmSnapshot beforeDi = vm->captureMips64FullSnapshot();
-        CHECK(beforeDi.formatVersion == 3 && beforeDi.cpuComponentVersion == 6);
+        CHECK(beforeDi.formatVersion == Mips64FullVmSnapshot::kFormatVersion && beforeDi.cpuComponentVersion == 6);
         CHECK(beforeDi.memoryComponentVersion == 2 && beforeDi.uartComponentVersion == 4);
         CHECK(beforeDi.irqRoutingComponentVersion == 1);
 

@@ -1036,7 +1036,7 @@ int runAuthenticSyncContinuation(const std::filesystem::path& imagePath,
     const uint64_t preHi = cpu.hi();
     const uint64_t preLo = cpu.lo();
     const Mips64FullVmSnapshot beforeSync = vm.captureMips64FullSnapshot();
-    if (!beforeSync.ValidateIntegrity() || beforeSync.formatVersion != 3 ||
+    if (!beforeSync.ValidateIntegrity() || beforeSync.formatVersion != Mips64FullVmSnapshot::kFormatVersion ||
         beforeSync.cpuComponentVersion != 6 || beforeSync.cpus[0].architecturalState.size() != 1001 ||
         beforeSync.memoryComponentVersion != 2 || beforeSync.uartComponentVersion != 4 ||
         beforeSync.irqRoutingComponentVersion != 1) {

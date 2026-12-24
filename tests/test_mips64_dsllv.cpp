@@ -442,7 +442,7 @@ void testFullVmSnapshotReplayNormalAndArmedDelaySlot() {
             storeWord(vm.getMemory(), kTestPa, kDsllvWord, little);
             vm.setEntryPoint(kTestPc);
             const Mips64FullVmSnapshot before = vm.captureMips64FullSnapshot();
-            CHECK(before.ValidateIntegrity() && before.formatVersion == 3);
+            CHECK(before.ValidateIntegrity() && before.formatVersion == Mips64FullVmSnapshot::kFormatVersion);
             CHECK(before.cpuComponentVersion == 6 && before.memoryComponentVersion == 2);
             CHECK(before.uartComponentVersion == 4 && before.irqRoutingComponentVersion == 1);
             CHECK(vm.run(1) == 1);
@@ -782,7 +782,7 @@ int runAuthenticContinuation(const std::filesystem::path& imagePath,
         dextSource != 0 || dextDestinationBefore != 0 ||
         ((dextSource >> dext.sa) & ((uint64_t{1} << 26) - 1)) !=
             independentlyExpectedDextResult || !beforeDext.ValidateIntegrity() ||
-        beforeDext.formatVersion != 3 || beforeDext.cpuComponentVersion != 6) {
+        beforeDext.formatVersion != Mips64FullVmSnapshot::kFormatVersion || beforeDext.cpuComponentVersion != 6) {
         throw std::runtime_error("authentic Phase 20 DEXT prefix did not reproduce");
     }
     trace << "{\"type\":\"authentic_dext_pre_execution\",\"retired\":"
@@ -881,7 +881,7 @@ int runAuthenticContinuation(const std::filesystem::path& imagePath,
         return values;
     }();
     const Mips64FullVmSnapshot beforeDsllv = vm.captureMips64FullSnapshot();
-    if (!beforeDsllv.ValidateIntegrity() || beforeDsllv.formatVersion != 3 ||
+    if (!beforeDsllv.ValidateIntegrity() || beforeDsllv.formatVersion != Mips64FullVmSnapshot::kFormatVersion ||
         beforeDsllv.cpuComponentVersion != 6 || beforeDsllv.memoryComponentVersion != 2 ||
         beforeDsllv.uartComponentVersion != 4 || beforeDsllv.irqRoutingComponentVersion != 1 ||
         beforeDsllv.cpus.size() != 1 ||

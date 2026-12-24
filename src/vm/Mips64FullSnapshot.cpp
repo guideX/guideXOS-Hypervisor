@@ -102,6 +102,7 @@ bool computeLengths(const Mips64FullVmSnapshot& snapshot,
 
     // FPGA: version, endian/config bytes, LED, display, BRKRES, mailbox.
     deviceLength = 26;
+    if (snapshot.formatVersion >= 4 && !addLength(deviceLength, 4)) return false;
     // UART v4: v3 state plus 3-byte FIFO/staging records carrying data,
     // PE/FE/BI metadata, and the LSR acknowledgment state.
     const uint64_t fifoCount = static_cast<uint64_t>(snapshot.uart.receiveFifo.size());
@@ -216,6 +217,7 @@ uint64_t calculateChecksum(const Mips64FullVmSnapshot& snapshot) noexcept {
         }
     }
 
+    if (snapshot.formatVersion >= 4) hash.u32(snapshot.gtPci0Command);
     hash.u32(snapshot.fpga.version);
     hash.byte(static_cast<uint8_t>(snapshot.fpga.endianness));
     hash.byte(snapshot.fpga.switches);

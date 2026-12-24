@@ -41,6 +41,7 @@ set(ISA_SOURCES
       src/isa/ExampleISAPlugin.cpp
       src/mips64/Mips64Cpu.cpp
       src/mips64/MaltaBootstrapBoard.cpp
+      src/mips64/Mips64Gt64120.cpp
       src/mips64/Mips64ElfLoader.cpp
       src/mips64/Mips64MaltaProm.cpp
       src/isa/Mips64ISAPlugin.cpp
@@ -1134,6 +1135,10 @@ else()
     target_compile_options(test_mips64_malta_revision PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 add_test(NAME Mips64MaltaRevisionTests COMMAND test_mips64_malta_revision)
+
+add_executable(test_mips64_gt64120 tests/test_mips64_gt64120.cpp ${ALL_SOURCES})
+target_link_libraries(test_mips64_gt64120 PRIVATE ws2_32 advapi32)
+add_test(NAME Mips64Gt64120Tests COMMAND test_mips64_gt64120)
 
 # MIPS64-12 static ELF validation, Malta PROM handoff, production guest boot,
 # and deterministic snapshot/replay from before and after the ELF entry.

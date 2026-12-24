@@ -452,7 +452,7 @@ void testFullVmSnapshotReplayAndTransactionalReject() {
         storeWord(vm.getMemory(), kDataPa, 0xDEADBEEFU, little);
         vm.setEntryPoint(kTestPc);
         const Mips64FullVmSnapshot before = vm.captureMips64FullSnapshot();
-        CHECK(before.ValidateIntegrity() && before.formatVersion == 3);
+        CHECK(before.ValidateIntegrity() && before.formatVersion == Mips64FullVmSnapshot::kFormatVersion);
         CHECK(before.cpuComponentVersion == 6 && before.cpus[0].architecturalState.size() == 1001);
         CHECK(before.memoryComponentVersion == 2 && before.uartComponentVersion == 4);
         CHECK(before.irqRoutingComponentVersion == 1);
@@ -833,7 +833,7 @@ int runAuthenticContinuation(const std::filesystem::path& imagePath,
         physical != 0x0012F5E0ULL || !fetch.ok || a2Before != 0 || v1Before != 0 ||
         v0Before != 0xFFFFFFFF80A8AB80ULL || shift != 0 ||
         calculatedResult != independentLinuxResult || !beforeDsrlv.ValidateIntegrity() ||
-        beforeDsrlv.formatVersion != 3 || beforeDsrlv.cpuComponentVersion != 6 ||
+        beforeDsrlv.formatVersion != Mips64FullVmSnapshot::kFormatVersion || beforeDsrlv.cpuComponentVersion != 6 ||
         beforeDsrlv.memoryComponentVersion != 2 || beforeDsrlv.uartComponentVersion != 4 ||
         beforeDsrlv.irqRoutingComponentVersion != 1 || beforeDsrlv.cpus.size() != 1 ||
         beforeDsrlv.cpus[0].architecturalState.size() != 1001 || delayArmedBefore ||

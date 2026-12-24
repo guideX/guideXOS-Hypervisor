@@ -1209,6 +1209,7 @@ Mips64FullVmSnapshot VirtualMachine::captureMips64FullSnapshot() const {
     snapshot.builtInDemoRom = config.useBuiltInDemoRom;
     snapshot.mmuEnabled = memory_->IsMMUEnabled();
     snapshot.physicalMemory = memory_->GetPhysicalAddressMap()->CaptureSnapshot();
+    snapshot.gtPci0Command = maltaBootstrapBoard_->Gt()->Command();
     snapshot.fpga = maltaBootstrapBoard_->Fpga()->CaptureSnapshot();
     snapshot.uart = maltaBootstrapBoard_->Uart()->CaptureSnapshot();
     if (snapshot.uart.virtualTimeCycle != cyclesExecuted_) {
@@ -1277,10 +1278,14 @@ bool VirtualMachine::restoreMips64FullSnapshot(const Mips64FullVmSnapshot& snaps
         constexpr std::array<uint8_t, 8> expectedMagic{{'G', 'X', 'M', '6', '4', 'S', 'N', 'P'}};
         if (snapshot.magic != expectedMagic ||
             (snapshot.formatVersion != Mips64FullVmSnapshot::kFormatVersion &&
+             snapshot.formatVersion != Mips64FullVmSnapshot::kFormatVersionV3 &&
              snapshot.formatVersion != Mips64FullVmSnapshot::kFormatVersionV2) ||
             snapshot.isaIdentity != "MIPS64") {
             return fail("unsupported MIPS64 full snapshot format or identity");
         }
+        if (snapshot.formatVersion >= 4 &&
+            !maltaBootstrapBoard_->Gt()->ValidCommand(snapshot.gtPci0Command))
+            return fail("snapshot lacks compatible GT64120 state or has invalid command bits");
         const bool legacySnapshot =
             snapshot.formatVersion == Mips64FullVmSnapshot::kFormatVersionV2;
         if (snapshot.cpuComponentVersion != (legacySnapshot
@@ -1391,7 +1396,10 @@ bool VirtualMachine::restoreMips64FullSnapshot(const Mips64FullVmSnapshot& snaps
                     !region.info.writable) {
                     return fail("snapshot contains an unsupported MMIO region");
                 }
-                if (region.info.base == kMaltaFpgaBase) {
+                if (region.info.base == kMaltaGtBase) {
+                    if (region.info.size != kMaltaGtSize || !memory_->GetPhysicalAddressMap()->IsMappedDeviceAt(kMaltaGtBase, maltaBootstrapBoard_->Gt().get()))
+                        return fail("snapshot GT64120 device registration is invalid");
+                } else if (region.info.base == kMaltaFpgaBase) {
                     if (region.info.size != 0x900 ||
                         !memory_->GetPhysicalAddressMap()->IsMappedDeviceAt(
                             kMaltaFpgaBase, maltaBootstrapBoard_->Fpga().get())) {
@@ -1492,6 +1500,9 @@ bool VirtualMachine::restoreMips64FullSnapshot(const Mips64FullVmSnapshot& snaps
             context.enabled = record.enabled;
             context.lastActivationTime = record.lastActivationTime;
         }
+        maltaBootstrapBoard_->Gt()->RestoreCommand(snapshot.formatVersion >= 4
+            ? snapshot.gtPci0Command
+            : (config.endianness == mips64::Mips64Endianness::Little ? 0x10001U : 0U));
         maltaBootstrapBoard_->Fpga()->RestoreSnapshot(snapshot.fpga);
         maltaBootstrapBoard_->Uart()->CommitRestore(snapshot.uart, std::move(stagedUart));
         synchronizeMips64UartInterrupt();

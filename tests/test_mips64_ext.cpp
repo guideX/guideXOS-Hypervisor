@@ -452,7 +452,7 @@ void testFullVmSnapshotReplayAndRejectedSnapshot() {
             const Mips64ReservationState reservation = plugin->core().reservationState();
             CHECK(reservation.valid && reservation.size == 8);
             const Mips64FullVmSnapshot before = vm.captureMips64FullSnapshot();
-            CHECK(before.ValidateIntegrity() && before.formatVersion == 3);
+            CHECK(before.ValidateIntegrity() && before.formatVersion == Mips64FullVmSnapshot::kFormatVersion);
             CHECK(before.cpuComponentVersion == 6 &&
                   before.cpus[0].architecturalState.size() == 1001);
             CHECK(before.memoryComponentVersion == 2 && before.uartComponentVersion == 4);
@@ -756,7 +756,7 @@ int runAuthenticContinuation(const std::filesystem::path& imagePath,
         decoded.rt != 3 || decoded.rd != 1 || decoded.sa != 13 ||
         sourceBefore != 0xFFFFFFFF8000C483ULL || !isWordValue(sourceBefore) ||
         destinationBefore != 0x0000000000000200ULL || independentExpected != 2 ||
-        !beforeExt.ValidateIntegrity() || beforeExt.formatVersion != 3 ||
+        !beforeExt.ValidateIntegrity() || beforeExt.formatVersion != Mips64FullVmSnapshot::kFormatVersion ||
         beforeExt.cpuComponentVersion != 6 ||
         beforeExt.cpus[0].architecturalState.size() != 1001 ||
         beforeExt.memoryComponentVersion != 2 || beforeExt.uartComponentVersion != 4 ||

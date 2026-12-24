@@ -568,7 +568,7 @@ int runAuthenticLinux(const std::filesystem::path& imagePath,
         throw std::runtime_error("authentic DCLZ prestate counters or CP0 differ");
     }
     const Mips64FullVmSnapshot before = capture(vm);
-    if (before.formatVersion != 3 || before.cpuComponentVersion != 6 ||
+    if (before.formatVersion != Mips64FullVmSnapshot::kFormatVersion || before.cpuComponentVersion != 6 ||
         before.cpus[0].architecturalState.size() != 1001 ||
         before.memoryComponentVersion != 2 || before.uartComponentVersion != 4 ||
         before.irqRoutingComponentVersion != 1 ||
@@ -973,7 +973,7 @@ void testFullVmSnapshotReplay(Mips64Endianness endian) {
     storeWord(vm->getMemory(), kTestPa, word, endian);
     vm->setEntryPoint(kTestPc);
     const Mips64FullVmSnapshot before = capture(*vm);
-    CHECK(before.formatVersion == 3 && before.cpuComponentVersion == 6);
+    CHECK(before.formatVersion == Mips64FullVmSnapshot::kFormatVersion && before.cpuComponentVersion == 6);
     CHECK(before.cpus[0].architecturalState.size() == 1001);
 
     const Gprs beforeGprs = gprsOf(cpu);

@@ -430,7 +430,7 @@ void testProductionVmAndFullSnapshotReplay() {
                                       kConfig2Mfc0}, endian);
         vm.setEntryPoint(kCodeVa);
         const Mips64FullVmSnapshot before = vm.captureMips64FullSnapshot();
-        CHECK(before.ValidateIntegrity() && before.formatVersion == 3);
+        CHECK(before.ValidateIntegrity() && before.formatVersion == Mips64FullVmSnapshot::kFormatVersion);
         CHECK(before.cpuComponentVersion == 6 &&
               before.cpus[0].architecturalState.size() == 1001);
         CHECK(before.memoryComponentVersion == 2 &&

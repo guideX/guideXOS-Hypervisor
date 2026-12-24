@@ -511,7 +511,7 @@ void testSyntheticFullVmSnapshotReplay() {
             CHECK(cpu.reservationState().valid && cpu.reservationState().size == 8);
 
             const Mips64FullVmSnapshot beforeSlot = captureAtBoundary(vm, "synthetic before MOVN");
-            CHECK(beforeSlot.ValidateIntegrity() && beforeSlot.formatVersion == 3);
+            CHECK(beforeSlot.ValidateIntegrity() && beforeSlot.formatVersion == Mips64FullVmSnapshot::kFormatVersion);
             CHECK(beforeSlot.cpuComponentVersion == 6 &&
                   beforeSlot.cpus[0].architecturalState.size() == 1001);
             CHECK(beforeSlot.memoryComponentVersion == 2 && beforeSlot.uartComponentVersion == 4 &&
@@ -730,7 +730,7 @@ AuthenticSession reachAuthenticMovn(const std::filesystem::path& imagePath,
         throw std::runtime_error("authentic MOVN bytes or physical address differ");
     }
     session.beforeMovn = captureAtBoundary(*session.vm, "authentic before MOVN");
-    if (!session.beforeMovn.ValidateIntegrity() || session.beforeMovn.formatVersion != 3 ||
+    if (!session.beforeMovn.ValidateIntegrity() || session.beforeMovn.formatVersion != Mips64FullVmSnapshot::kFormatVersion ||
         session.beforeMovn.cpuComponentVersion != 6 ||
         session.beforeMovn.cpus[0].architecturalState.size() != 1001 ||
         session.beforeMovn.memoryComponentVersion != 2 ||

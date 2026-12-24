@@ -478,6 +478,7 @@ MaltaBootstrapBoard::MaltaBootstrapBoard(PhysicalAddressMap& bus,
     const uint64_t flashSize = config_.mapFlashMirror ? kMaltaBootImageWindow : 0;
     if (flashSize != 0) verifyNoOverlap(bus, kMaltaFlashBase, flashSize);
     verifyNoOverlap(bus, kMaltaResetRomBase, kMaltaBootImageWindow);
+    verifyNoOverlap(bus, kMaltaGtBase, kMaltaGtSize);
     verifyNoOverlap(bus, kMaltaFpgaBase, kFpgaWindowSize);
     verifyNoOverlap(bus, kMaltaUartBase, kUartWindowSize);
 
@@ -485,6 +486,7 @@ MaltaBootstrapBoard::MaltaBootstrapBoard(PhysicalAddressMap& bus,
     fpga_ = std::make_shared<MaltaFpgaRegisters>(
         config_.endianness, config_.switches, config_.jumpers, resetMailbox_);
 
+    gt_ = std::make_shared<Mips64Gt64120>(config_.endianness);
     std::vector<uint64_t> registered;
     try {
         if (config_.mapFlashMirror) {
@@ -493,6 +495,8 @@ MaltaBootstrapBoard::MaltaBootstrapBoard(PhysicalAddressMap& bus,
         }
         bus.RegisterRom(kMaltaResetRomBase, resetRom_);
         registered.push_back(kMaltaResetRomBase);
+        bus.RegisterMmio(kMaltaGtBase, kMaltaGtSize, gt_, {4});
+        registered.push_back(kMaltaGtBase);
         bus.RegisterMmio(kMaltaFpgaBase, kFpgaWindowSize, fpga_, {4});
         registered.push_back(kMaltaFpgaBase);
         bus.RegisterMmio(kMaltaUartBase, kUartWindowSize, uart_, {1});

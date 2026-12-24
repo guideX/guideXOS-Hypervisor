@@ -290,7 +290,7 @@ void testFullVmSnapshotReplayAtSltiuBoundary() {
     if (!board || !board->ConsoleSink() || !board->Uart()) return;
     const Mips64FullVmSnapshot before = vm.captureMips64FullSnapshot();
     CHECK(before.ValidateIntegrity());
-    CHECK(before.formatVersion == 3);
+    CHECK(before.formatVersion == Mips64FullVmSnapshot::kFormatVersion);
     CHECK(before.uartComponentVersion == 4);
     CHECK(before.irqRoutingComponentVersion == 1);
     CHECK(before.cpuComponentVersion == 6);

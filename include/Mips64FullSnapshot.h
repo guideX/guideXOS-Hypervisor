@@ -36,7 +36,8 @@ struct Mips64FullSnapshotCpu {
 // VMStateSnapshot/VMCheckpointCodec, which retain their established IA-64
 // state model and on-disk format.
 struct Mips64FullVmSnapshot {
-    static constexpr uint16_t kFormatVersion = 3;
+    static constexpr uint16_t kFormatVersion = 4;
+    static constexpr uint16_t kFormatVersionV3 = 3;
     static constexpr uint16_t kFormatVersionV2 = 2;
     static constexpr uint32_t kCpuSerializationVersion = 6;
     static constexpr uint32_t kCpuSerializationVersionV5 = 5;
@@ -69,6 +70,7 @@ struct Mips64FullVmSnapshot {
 
     std::vector<Mips64FullSnapshotCpu> cpus;
     PhysicalAddressMapSnapshot physicalMemory;
+    uint32_t gtPci0Command = 0;
     MaltaFpgaRegisters::Snapshot fpga;
     Ns16550Uart::Snapshot uart;
     // This is a validated derived level: UART RX eligibility routed to CPU0

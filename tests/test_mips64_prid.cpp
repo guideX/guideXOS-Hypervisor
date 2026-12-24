@@ -506,7 +506,7 @@ void testFullVmSnapshotReplayAndTransactionalReject() {
 
     const Mips64FullVmSnapshot before = vm.captureMips64FullSnapshot();
     CHECK(before.ValidateIntegrity());
-    CHECK(before.formatVersion == 3);
+    CHECK(before.formatVersion == Mips64FullVmSnapshot::kFormatVersion);
     CHECK(before.cpuComponentVersion == 6);
     CHECK(before.cpus[0].architecturalState.size() == 1001);
     CHECK(before.memoryComponentVersion == 2);

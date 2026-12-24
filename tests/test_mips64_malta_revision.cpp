@@ -19,6 +19,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace ia64;
@@ -256,6 +257,7 @@ int traceLinux(const std::filesystem::path& imagePath, const std::filesystem::pa
     uint64_t retiredAtRead = 0, afterRead = 0, stationary = 0, stationaryPc = 0;
     uint64_t mmioReads = 0, mmioWrites = 0, exceptions = 0, interrupts = 0;
     std::unique_ptr<Mips64FullVmSnapshot> preRead;
+    std::unique_ptr<Mips64FullVmSnapshot> preGtStore;
     bool replayed = false;
     std::string stop = "instruction_budget";
     uint64_t attempts = 0;
@@ -268,6 +270,38 @@ int traceLinux(const std::filesystem::path& imagePath, const std::filesystem::pa
         catch (const PhysicalBusError&) { stop = "fetch_bus"; break; }
         const uint32_t instruction = word(bytes.data(), false);
         const auto decoded = decodeInstruction(instruction);
+        if (pc == 0xffffffff80b44da0ULL) {
+            const uint64_t va = cpu.readGpr(decoded.rs) +
+                static_cast<uint64_t>(static_cast<int64_t>(static_cast<int16_t>(decoded.imm)));
+            const auto target = cpu.probeAddress(va, Mips64Access::Store);
+            if (instruction != 0xac400c00U || decoded.rt != 0 || !target.ok ||
+                va != 0x900000001be00c00ULL || target.phys != 0x1be00c00ULL)
+                throw std::runtime_error("unexpected GT store");
+            auto before = vm.captureMips64FullSnapshot();
+            preGtStore = std::make_unique<Mips64FullVmSnapshot>(std::move(before));
+            const auto retired = context->instructionsExecuted;
+            const auto prior = board->Gt()->Command();
+            if (vm.run(1) != 1 || context->instructionsExecuted != retired + 1 ||
+                board->Gt()->Command() != 0 || cpu.pc() != pc + 4)
+                throw std::runtime_error("GT store did not retire");
+            auto after = vm.captureMips64FullSnapshot();
+            ++mmioWrites;
+            trace << "{\"type\":\"gt_pci0_command_store\",\"pc\":\"" << hex(pc)
+                  << "\",\"word\":\"" << hex(instruction) << "\",\"va\":\"" << hex(va)
+                  << "\",\"pa\":\"" << hex(target.phys) << "\",\"value\":0,\"command_before\":"
+                  << prior << ",\"command_after\":" << board->Gt()->Command()
+                  << ",\"retired_before\":" << retired << ",\"retired_after\":" << context->instructionsExecuted
+                  << ",\"pc_after\":\"" << hex(cpu.pc()) << "\",\"count\":" << cpu.cp0Count()
+                  << ",\"cycles\":" << vm.getCyclesExecuted() << ",\"status\":\"" << hex(cpu.cp0Status())
+                  << "\",\"cause\":\"" << hex(cpu.cp0Cause()) << "\",\"epc\":\"" << hex(cpu.cp0Epc())
+                  << "\",\"delay\":" << (cpu.delayArmed() ? "true" : "false") << "}\n";
+            if (!vm.restoreMips64FullSnapshot(*preGtStore, &error) || vm.run(1) != 1)
+                throw std::runtime_error("GT store replay failed: " + error);
+            auto replay = vm.captureMips64FullSnapshot();
+            if (!sameSnapshot(after, replay)) throw std::runtime_error("GT store replay mismatch");
+            trace << "{\"type\":\"gt_store_replay\",\"matches\":true}\n";
+            continue;
+        }
         if (pc == entry && !entrySeen) {
             entrySeen = true;
             MaltaPromImage prom;
@@ -331,7 +365,18 @@ int traceLinux(const std::filesystem::path& imagePath, const std::filesystem::pa
             else if (cpu.fault() == Mips64Fault::None && cpu.pc() != pc) ++interrupts;
             const uint64_t va = cpu.readGpr(decoded.rs) +
                 static_cast<uint64_t>(static_cast<int64_t>(static_cast<int16_t>(decoded.imm)));
-            const auto address = cpu.probeAddress(va, Mips64Access::Store);
+            const bool store = decoded.op == Mips64Op::Sw || decoded.op == Mips64Op::Sb ||
+                               decoded.op == Mips64Op::Sh || decoded.op == Mips64Op::Sd;
+            const Mips64Access access = store ? Mips64Access::Store : Mips64Access::Load;
+            const auto address = cpu.probeAddress(va, access);
+            size_t accessWidth = 0;
+            switch (decoded.op) {
+                case Mips64Op::Lb: case Mips64Op::Lbu: case Mips64Op::Sb: accessWidth = 1; break;
+                case Mips64Op::Lh: case Mips64Op::Lhu: case Mips64Op::Sh: accessWidth = 2; break;
+                case Mips64Op::Lw: case Mips64Op::Lwu: case Mips64Op::Sw: accessWidth = 4; break;
+                case Mips64Op::Ld: case Mips64Op::Sd: accessWidth = 8; break;
+                default: break;
+            }
             const auto* memory = dynamic_cast<const Memory*>(&vm.getMemory());
             bool mapped = false;
             if (address.ok && memory && memory->GetPhysicalAddressMap()) {
@@ -342,13 +387,42 @@ int traceLinux(const std::filesystem::path& imagePath, const std::filesystem::pa
             trace << "{\"type\":\"execution_stop\",\"instruction_pc\":\"" << hex(pc)
                   << "\",\"instruction\":\"" << hex(instruction)
                   << "\",\"operation\":\"" << Mips64Cpu::opName(decoded.op)
+                  << "\",\"access\":\"" << (store ? "store" : "load")
+                  << "\",\"width_bytes\":" << accessWidth
+                  << ",\"rs\":" << unsigned(decoded.rs)
+                  << ",\"rt\":" << unsigned(decoded.rt)
+                  << ",\"immediate\":" << decoded.imm
+                  << ",\"base_value\":\"" << hex(cpu.readGpr(decoded.rs))
+                  << "\",\"target_before\":\"" << hex(cpu.readGpr(decoded.rt))
                   << "\",\"base\":\"" << hex(cpu.readGpr(decoded.rs))
                   << "\",\"effective_va\":\"" << hex(va)
                   << "\",\"translation_ok\":" << (address.ok ? "true" : "false")
                   << ",\"physical\":\"" << hex(address.phys)
+                  << "\",\"device\":\""
+                  << ((address.ok && address.phys >= kMaltaGtBase &&
+                       address.phys - kMaltaGtBase < kMaltaGtSize) ? "GT64120" : "unmapped")
+                  << "\",\"register\":\""
+                  << (address.ok && address.phys == kMaltaGtBase + 0x048
+                          ? "GT_PCI0IOLD" : "unknown")
                   << "\",\"physical_mapped\":" << (mapped ? "true" : "false")
                   << ",\"fault\":\"" << Mips64Cpu::faultName(cpu.fault())
-                  << "\",\"epc\":\"" << hex(cpu.cp0Epc()) << "\"}\n";
+                  << "\",\"epc\":\"" << hex(cpu.cp0Epc())
+                  << "\",\"retired_before\":" << retired
+                  << ",\"retired_after\":" << context->instructionsExecuted
+                  << ",\"retired\":"
+                  << ((context->instructionsExecuted == retired &&
+                       !context->cpu->didLastStepRetireInstruction()) ? "false" : "true")
+                  << ",\"count\":" << cpu.cp0Count()
+                  << ",\"cycles\":" << vm.getCyclesExecuted() << "}\n";
+            if (pc == 0xffffffff80b44da8ULL &&
+                (instruction != 0x8cc40048U || decoded.op != Mips64Op::Lw ||
+                 decoded.rs != 6 || decoded.rt != 4 || decoded.imm != 0x48 ||
+                 accessWidth != 4 || store || !address.ok || address.phys != 0x1be00048 ||
+                 !Mips64Cpu::faultEntersException(cpu.fault()) ||
+                 context->instructionsExecuted != retired ||
+                 context->cpu->didLastStepRetireInstruction())) {
+                throw std::runtime_error("authentic GT_PCI0IOLD frontier did not match the expected unretired LW");
+            }
             stop = Mips64Cpu::faultEntersException(cpu.fault())
                 ? "guest_exception" : "execution_fault";
             break;
@@ -416,6 +490,42 @@ int traceLinux(const std::filesystem::path& imagePath, const std::filesystem::pa
             stationary = 0;
         }
     }
+    bool gtFrontierReplay = false;
+    if (preGtStore && stop == "guest_exception" &&
+        cpu.cp0Epc() == 0xffffffff80b44da8ULL && cpu.pc() == 0xffffffffbfc00380ULL) {
+        Mips64FullVmSnapshot firstFrontier = vm.captureMips64FullSnapshot();
+        if (!firstFrontier.ValidateIntegrity())
+            throw std::runtime_error("invalid first GT_PCI0IOLD frontier snapshot");
+        if (!vm.restoreMips64FullSnapshot(*preGtStore, &error))
+            throw std::runtime_error("pre-store restore for full frontier replay failed: " + error);
+        const uint64_t retiredBeforeReplay = context->instructionsExecuted;
+        if (cpu.pc() != 0xffffffff80b44da0ULL || vm.run(1) != 1 ||
+            context->instructionsExecuted != retiredBeforeReplay + 1 ||
+            cpu.pc() != 0xffffffff80b44da4ULL)
+            throw std::runtime_error("PCI0_CMD did not retire in full frontier replay");
+        if (vm.run(1) != 1 || context->instructionsExecuted != retiredBeforeReplay + 2 ||
+            cpu.pc() != 0xffffffff80b44da8ULL)
+            throw std::runtime_error("accepted instruction after PCI0_CMD did not retire in replay");
+        const uint64_t retiredBeforeRejectedRead = context->instructionsExecuted;
+        const uint64_t rejectedReadAttempts = vm.run(1);
+        if (cpu.cp0Epc() != 0xffffffff80b44da8ULL || cpu.pc() != 0xffffffffbfc00380ULL ||
+            context->instructionsExecuted != retiredBeforeRejectedRead ||
+            context->cpu->didLastStepRetireInstruction() ||
+            !Mips64Cpu::faultEntersException(cpu.fault()))
+            throw std::runtime_error("GT_PCI0IOLD replay did not stop as an unretired load exception");
+        Mips64FullVmSnapshot replayFrontier = vm.captureMips64FullSnapshot();
+        if (!sameSnapshot(firstFrontier, replayFrontier))
+            throw std::runtime_error("full PCI0_CMD to GT_PCI0IOLD replay state mismatch");
+        gtFrontierReplay = true;
+        trace << "{\"type\":\"gt_frontier_replay\",\"matches\":true"
+              << ",\"store_retired\":true,\"post_store_instruction_retired\":true"
+              << ",\"unsupported_read_retired\":false"
+              << ",\"unsupported_read_attempt_result\":" << rejectedReadAttempts
+              << ",\"final_pc\":\"" << hex(cpu.pc())
+              << "\",\"epc\":\"" << hex(cpu.cp0Epc())
+              << "\",\"count\":" << cpu.cp0Count()
+              << ",\"cycles\":" << vm.getCyclesExecuted() << "}\n";
+    }
     const auto& console = board->ConsoleSink()->Bytes();
     trace << "{\"type\":\"frontier\",\"reason\":\"" << stop
           << "\",\"pc\":\"" << hex(cpu.pc()) << "\",\"retired\":" << context->instructionsExecuted
@@ -432,10 +542,11 @@ int traceLinux(const std::filesystem::path& imagePath, const std::filesystem::pa
           << ",\"cycles\":" << vm.getCyclesExecuted() << ",\"exceptions\":" << exceptions
           << ",\"interrupts\":" << interrupts << ",\"mmio_reads\":" << mmioReads
           << ",\"mmio_writes\":" << mmioWrites << ",\"console_bytes\":" << console.size()
+          << ",\"gt_frontier_replay\":" << (gtFrontierReplay ? "true" : "false")
           << ",\"linux_boot_verified\":false}\n";
     trace.close();
     std::cout << "Trace complete, " << stop << ", retired " << context->instructionsExecuted << "\n";
-    return entrySeen && readSeen && replayed ? 0 : 1;
+    return entrySeen && readSeen && replayed && gtFrontierReplay ? 0 : 1;
 }
 } // namespace
 

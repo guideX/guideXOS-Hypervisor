@@ -270,7 +270,7 @@ bool runVmTne(bool trap, bool replay) {
     if (!plugin) return false;
     plugin->core().writeGpr(4, trap ? 1 : 0);
     const Mips64FullVmSnapshot before = vm.captureMips64FullSnapshot();
-    if (!before.ValidateIntegrity() || before.formatVersion != 3 ||
+    if (!before.ValidateIntegrity() || before.formatVersion != Mips64FullVmSnapshot::kFormatVersion ||
         before.cpuComponentVersion != 6 || before.memoryComponentVersion != 2) return false;
 
     const uint64_t firstCycles = vm.run(1);

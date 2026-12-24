@@ -313,7 +313,7 @@ void testDelaySlotSnapshotReplay(Mips64Endianness endian) {
     CHECK(vm.run(1) == 1);
     CHECK(cpu.pc() == kTestPc + 4 && cpu.delayArmed());
     const Mips64FullVmSnapshot beforeSlot = capture(vm);
-    CHECK(beforeSlot.formatVersion == 3 && beforeSlot.cpuComponentVersion == 6);
+    CHECK(beforeSlot.formatVersion == Mips64FullVmSnapshot::kFormatVersion && beforeSlot.cpuComponentVersion == 6);
     CHECK(beforeSlot.cpus[0].architecturalState.size() == 1001);
     CHECK(beforeSlot.memoryComponentVersion == 2 && beforeSlot.uartComponentVersion == 4 &&
           beforeSlot.irqRoutingComponentVersion == 1);
@@ -593,7 +593,7 @@ int runAuthenticLinux(const std::filesystem::path& imagePath,
         throw std::runtime_error("authentic SRSCtl prestate differs from accepted trace");
     }
     const Mips64FullVmSnapshot before = capture(vm);
-    if (before.formatVersion != 3 || before.cpuComponentVersion != 6 ||
+    if (before.formatVersion != Mips64FullVmSnapshot::kFormatVersion || before.cpuComponentVersion != 6 ||
         before.cpus[0].architecturalState.size() != 1001 ||
         before.memoryComponentVersion != 2 || before.uartComponentVersion != 4 ||
         before.irqRoutingComponentVersion != 1 || before.romSize != 4194304) {

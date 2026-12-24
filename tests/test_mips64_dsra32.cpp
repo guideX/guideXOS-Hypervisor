@@ -453,7 +453,7 @@ void testFullVmSnapshotReplayAndTransactionalReject() {
         storeWord(vm.getMemory(), kDataPa, 0xDEADBEEFU, little);
         vm.setEntryPoint(kTestPc);
         const Mips64FullVmSnapshot before = vm.captureMips64FullSnapshot();
-        CHECK(before.ValidateIntegrity() && before.formatVersion == 3);
+        CHECK(before.ValidateIntegrity() && before.formatVersion == Mips64FullVmSnapshot::kFormatVersion);
         CHECK(before.cpuComponentVersion == 6 && before.cpus[0].architecturalState.size() == 1001);
         CHECK(before.memoryComponentVersion == 2 && before.uartComponentVersion == 4);
         CHECK(before.irqRoutingComponentVersion == 1);
@@ -796,7 +796,7 @@ int runAuthenticContinuation(const std::filesystem::path& imagePath,
         (word & 0x3FU) != 0x3F || sourceBefore != 0xFFFF000000000000ULL ||
         a1Before != sourceBefore || effectiveShift != 48 ||
         independentlyExpected != UINT64_MAX || delayBefore || delayBranchBefore != 0 ||
-        delayTargetBefore != 0 || !before.ValidateIntegrity() || before.formatVersion != 3 ||
+        delayTargetBefore != 0 || !before.ValidateIntegrity() || before.formatVersion != Mips64FullVmSnapshot::kFormatVersion ||
         before.cpuComponentVersion != 6 || before.cpus.size() != 1 ||
         before.cpus[0].architecturalState.size() != 1001 ||
         before.memoryComponentVersion != 2 || before.uartComponentVersion != 4 ||

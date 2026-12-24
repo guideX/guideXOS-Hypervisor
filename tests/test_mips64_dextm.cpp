@@ -443,7 +443,7 @@ void testFullVmSnapshotReplayAndRejectedSnapshot() {
         plugin->core().writeGpr(8, UINT64_MAX);
         vm.setEntryPoint(kTestPc);
         const Mips64FullVmSnapshot before = vm.captureMips64FullSnapshot();
-        CHECK(before.ValidateIntegrity() && before.formatVersion == 3);
+        CHECK(before.ValidateIntegrity() && before.formatVersion == Mips64FullVmSnapshot::kFormatVersion);
         CHECK(before.cpuComponentVersion == 6 && before.cpus[0].architecturalState.size() == 1001);
         CHECK(before.memoryComponentVersion == 2 && before.uartComponentVersion == 4);
         CHECK(before.irqRoutingComponentVersion == 1);
@@ -889,7 +889,7 @@ int runAuthenticContinuation(const std::filesystem::path& imagePath,
         cpu.cp0Status() != 0x00400080ULL || cpu.cp0Cause() != 0 || cpu.cp0Epc() != 0 ||
         cpu.cp0Count() != kRetiredBeforeDextm || vm.getCyclesExecuted() != kRetiredBeforeDextm ||
         cpu.delayArmed() || !beforeDextm.ValidateIntegrity() ||
-        beforeDextm.formatVersion != 3 || beforeDextm.cpuComponentVersion != 6 ||
+        beforeDextm.formatVersion != Mips64FullVmSnapshot::kFormatVersion || beforeDextm.cpuComponentVersion != 6 ||
         beforeDextm.cpus[0].architecturalState.size() != 1001 ||
         beforeDextm.memoryComponentVersion != 2 || beforeDextm.uartComponentVersion != 4 ||
         beforeDextm.irqRoutingComponentVersion != 1) {

@@ -550,7 +550,7 @@ void testLlReservationAndFullVmSnapshotReplay() {
             const Mips64ReservationState reservation = plugin->core().reservationState();
             CHECK(reservation.valid && reservation.size == 8);
             const Mips64FullVmSnapshot before = vm.captureMips64FullSnapshot();
-            CHECK(before.ValidateIntegrity() && before.formatVersion == 3);
+            CHECK(before.ValidateIntegrity() && before.formatVersion == Mips64FullVmSnapshot::kFormatVersion);
             CHECK(before.cpuComponentVersion == 6 &&
                   before.cpus[0].architecturalState.size() == 1001);
             CHECK(before.memoryComponentVersion == 2 && before.uartComponentVersion == 4);

@@ -378,7 +378,7 @@ void testProductionVmSnapshotReplayWithActiveReservation() {
         CHECK(plugin->core().pc() == kTestPc + 4);
         const Mips64FullVmSnapshot before = vm.captureMips64FullSnapshot();
         CHECK(before.ValidateIntegrity());
-        CHECK(before.formatVersion == 3);
+        CHECK(before.formatVersion == Mips64FullVmSnapshot::kFormatVersion);
         CHECK(before.cpuComponentVersion == 6);
         CHECK(before.memoryComponentVersion == 2);
         CHECK(before.uartComponentVersion == 4);

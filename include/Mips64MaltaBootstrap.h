@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Ns16550Uart.h"
+#include "mips64/Mips64Gt64120.h"
 #include "PhysicalAddressMap.h"
 #include "mips64/Mips64Cpu.h"
 #include "mips64/Mips64MaltaProm.h"
@@ -127,6 +128,7 @@ public:
     const std::shared_ptr<Ns16550Uart>& Uart() const noexcept { return uart_; }
     const std::shared_ptr<MaltaFpgaRegisters>& Fpga() const noexcept { return fpga_; }
 
+    const std::shared_ptr<Mips64Gt64120>& Gt() const noexcept { return gt_; }
     bool ConsumeSoftwareResetRequest() noexcept;
     bool HasSoftwareResetRequest() const noexcept;
     uint64_t SoftwareResetRequestCount() const noexcept;
@@ -139,6 +141,7 @@ private:
     std::shared_ptr<Ns16550Uart> uart_;
     std::shared_ptr<MaltaResetMailbox> resetMailbox_;
     std::shared_ptr<MaltaFpgaRegisters> fpga_;
+    std::shared_ptr<Mips64Gt64120> gt_;
 };
 
 }  // namespace ia64

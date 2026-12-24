@@ -436,7 +436,7 @@ void testFullVmSignedUnsignedSnapshotReplayAndInvalidRejection() {
     CHECK(readWord(vm.getMemory(), kTestPa + 8, false) == aliasWord);
     const Mips64FullVmSnapshot before = vm.captureMips64FullSnapshot();
     CHECK(before.ValidateIntegrity());
-    CHECK(before.formatVersion == 3);
+    CHECK(before.formatVersion == Mips64FullVmSnapshot::kFormatVersion);
     CHECK(before.cpuComponentVersion == 6);
     CHECK(before.cpus[0].architecturalState.size() == 1001);
     CHECK(before.memoryComponentVersion == 2);
@@ -785,7 +785,7 @@ ContinuationStop runToFrontier(VirtualMachine& vm, Mips64Cpu& cpu,
             pridObservation->reservationBefore = cpu.reservationState();
             pridObservation->beforeSnapshot = vm.captureMips64FullSnapshot();
             if (!pridObservation->beforeSnapshot.ValidateIntegrity() ||
-                pridObservation->beforeSnapshot.formatVersion != 3 ||
+                pridObservation->beforeSnapshot.formatVersion != Mips64FullVmSnapshot::kFormatVersion ||
                 pridObservation->beforeSnapshot.cpuComponentVersion != 6 ||
                 pridObservation->beforeSnapshot.cpus.size() != 1 ||
                 pridObservation->beforeSnapshot.cpus[0].architecturalState.size() != 1001 ||
@@ -829,7 +829,7 @@ ContinuationStop runToFrontier(VirtualMachine& vm, Mips64Cpu& cpu,
                 (word & 0x7F8U) != 0 || !config0Observation->bigEndian ||
                 !config0Observation->kernelMode || config0Observation->delayArmed ||
                 !config0Observation->beforeSnapshot.ValidateIntegrity() ||
-                config0Observation->beforeSnapshot.formatVersion != 3 ||
+                config0Observation->beforeSnapshot.formatVersion != Mips64FullVmSnapshot::kFormatVersion ||
                 config0Observation->beforeSnapshot.cpuComponentVersion != 6 ||
                 config0Observation->beforeSnapshot.cpus.size() != 1 ||
                 config0Observation->beforeSnapshot.cpus[0].architecturalState.size() != 1001 ||
@@ -1289,7 +1289,7 @@ int runAuthenticContinuation(const std::filesystem::path& imagePath,
     const uint64_t preLo = cpu.lo();
     const std::vector<uint8_t> preCpuBytes = cpu.serialize();
     const Mips64FullVmSnapshot before = vm.captureMips64FullSnapshot();
-    if (!before.ValidateIntegrity() || before.formatVersion != 3 ||
+    if (!before.ValidateIntegrity() || before.formatVersion != Mips64FullVmSnapshot::kFormatVersion ||
         before.cpuComponentVersion != 6 || before.cpus.size() != 1 ||
         before.cpus[0].architecturalState.size() != 1001 ||
         before.memoryComponentVersion != 2 || before.uartComponentVersion != 4 ||

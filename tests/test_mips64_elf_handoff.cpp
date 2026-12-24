@@ -958,7 +958,7 @@ int runBoundedKernelProbe(const std::filesystem::path& imagePath,
                 throw std::runtime_error(message.str());
             }
             const Mips64FullVmSnapshot beforeTne = vm.captureMips64FullSnapshot();
-            if (!beforeTne.ValidateIntegrity() || beforeTne.formatVersion != 3 ||
+            if (!beforeTne.ValidateIntegrity() || beforeTne.formatVersion != Mips64FullVmSnapshot::kFormatVersion ||
                 beforeTne.cpuComponentVersion != 6 || beforeTne.memoryComponentVersion != 2 ||
                 beforeTne.uartComponentVersion != 4 ||
                 beforeTne.irqRoutingComponentVersion != 1 ||
@@ -1088,7 +1088,7 @@ int runBoundedKernelProbe(const std::filesystem::path& imagePath,
             constexpr uint32_t expectedWord = 0x00000001U;
             constexpr uint64_t expectedResult = 0x0000000000000001ULL;
             sllvSnapshot = vm.captureMips64FullSnapshot();
-            if (!sllvSnapshot.ValidateIntegrity() || sllvSnapshot.formatVersion != 3 ||
+            if (!sllvSnapshot.ValidateIntegrity() || sllvSnapshot.formatVersion != Mips64FullVmSnapshot::kFormatVersion ||
                 sllvSnapshot.cpuComponentVersion != 6 ||
                 sllvSnapshot.memoryComponentVersion != 2 ||
                 sllvSnapshot.uartComponentVersion != 4 ||
@@ -1248,7 +1248,7 @@ int runBoundedKernelProbe(const std::filesystem::path& imagePath,
                 throw std::runtime_error("architectural state before the old frontier differs from Phase 12");
             }
             const Mips64FullVmSnapshot frontierSnapshot = vm.captureMips64FullSnapshot();
-            if (!frontierSnapshot.ValidateIntegrity() || frontierSnapshot.formatVersion != 3 ||
+            if (!frontierSnapshot.ValidateIntegrity() || frontierSnapshot.formatVersion != Mips64FullVmSnapshot::kFormatVersion ||
                 frontierSnapshot.uartComponentVersion != 4 ||
                 frontierSnapshot.irqRoutingComponentVersion != 1 ||
                 frontierSnapshot.cpuComponentVersion != 6) {
@@ -1369,7 +1369,7 @@ int runBoundedKernelProbe(const std::filesystem::path& imagePath,
             }
 
             const Mips64FullVmSnapshot snapshot = vm.captureMips64FullSnapshot();
-            if (!snapshot.ValidateIntegrity() || snapshot.formatVersion != 3 ||
+            if (!snapshot.ValidateIntegrity() || snapshot.formatVersion != Mips64FullVmSnapshot::kFormatVersion ||
                 snapshot.uartComponentVersion != 4 || snapshot.irqRoutingComponentVersion != 1 ||
                 snapshot.cpuComponentVersion != 6) {
                 throw std::runtime_error("authentic SLTIU snapshot failed integrity/version checks");
@@ -1488,7 +1488,7 @@ int runBoundedKernelProbe(const std::filesystem::path& imagePath,
             {
                 const Mips64FullVmSnapshot beforeLld = vm.captureMips64FullSnapshot();
                 CPUContext* beforeContext = vm.getCPUContext(0);
-                if (!beforeLld.ValidateIntegrity() || beforeLld.formatVersion != 3 ||
+                if (!beforeLld.ValidateIntegrity() || beforeLld.formatVersion != Mips64FullVmSnapshot::kFormatVersion ||
                     beforeLld.cpuComponentVersion != 6 || beforeLld.memoryComponentVersion != 2 ||
                     beforeLld.cpus.size() != 1 || !beforeContext ||
                     beforeLld.cpus[0].architecturalState != cpu->core().serialize() ||
@@ -1558,7 +1558,7 @@ int runBoundedKernelProbe(const std::filesystem::path& imagePath,
                 throw std::runtime_error("production VM did not retire authentic LLD with an active reservation");
             }
             lldActiveSnapshot = vm.captureMips64FullSnapshot();
-            if (!lldActiveSnapshot.ValidateIntegrity() || lldActiveSnapshot.formatVersion != 3 ||
+            if (!lldActiveSnapshot.ValidateIntegrity() || lldActiveSnapshot.formatVersion != Mips64FullVmSnapshot::kFormatVersion ||
                 lldActiveSnapshot.cpuComponentVersion != 6 ||
                 lldActiveSnapshot.memoryComponentVersion != 2 ||
                 lldActiveSnapshot.physicalMemory.reservationGenerations.empty()) {
@@ -1695,7 +1695,7 @@ int runBoundedKernelProbe(const std::filesystem::path& imagePath,
             sequence << "]";
 
             llBeforeSnapshot = vm.captureMips64FullSnapshot();
-            if (!llBeforeSnapshot.ValidateIntegrity() || llBeforeSnapshot.formatVersion != 3 ||
+            if (!llBeforeSnapshot.ValidateIntegrity() || llBeforeSnapshot.formatVersion != Mips64FullVmSnapshot::kFormatVersion ||
                 llBeforeSnapshot.cpuComponentVersion != 6 ||
                 llBeforeSnapshot.cpus.size() != 1 ||
                 llBeforeSnapshot.cpus[0].architecturalState.size() != 1001) {
@@ -2509,7 +2509,7 @@ int runDiEiLinuxContinuation(const std::filesystem::path& imagePath,
                 statusBeforeDext != 0x00400080ULL || causeBeforeDext != 0 ||
                 epcBeforeDext != 0 || errorEpcBeforeDext != 0 || badVAddrBeforeDext != 0 ||
                 cpu->core().delayArmed() || reservationBeforeDext.valid ||
-                !beforeDext.ValidateIntegrity() || beforeDext.formatVersion != 3 ||
+                !beforeDext.ValidateIntegrity() || beforeDext.formatVersion != Mips64FullVmSnapshot::kFormatVersion ||
                 beforeDext.cpuComponentVersion != 6 || beforeDext.memoryComponentVersion != 2 ||
                 beforeDext.uartComponentVersion != 4 ||
                 beforeDext.irqRoutingComponentVersion != 1 || beforeDext.cpus.size() != 1 ||
@@ -2650,7 +2650,7 @@ int runDiEiLinuxContinuation(const std::filesystem::path& imagePath,
                 (causeBefore & kCauseIpMask) != 0 || hardwareLines != 0 || uartPending != 0 ||
                 !uartSnapshot.receiveFifo.empty() || !uartSnapshot.pendingHostInput.empty() ||
                 reservation.valid || !beforeDi.ValidateIntegrity() ||
-                beforeDi.formatVersion != 3 || beforeDi.cpuComponentVersion != 6 ||
+                beforeDi.formatVersion != Mips64FullVmSnapshot::kFormatVersion || beforeDi.cpuComponentVersion != 6 ||
                 beforeDi.memoryComponentVersion != 2 || beforeDi.uartComponentVersion != 4 ||
                 beforeDi.irqRoutingComponentVersion != 1 || beforeDi.cpus.size() != 1 ||
                 beforeDi.cpus[0].architecturalState != cpu->core().serialize()) {
