@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ARM32MemoryAccess.h"
 #include "IISA.h"
 
 #include <array>
@@ -19,10 +20,11 @@ namespace ia64 {
 class ARM32ISAState final : public ISAState {
 public:
     static constexpr size_t kRegisterCount = 16;
-    static constexpr size_t kSerializedSize = 208;
+    static constexpr size_t kSerializedSize = 224;
     static constexpr uint32_t kSctlrFixed = 0x00C50078U;
     static constexpr uint32_t kSctlrV = 1U << 13;
     static constexpr uint32_t kSctlrA = 1U << 1;
+    static constexpr uint32_t kSctlrM = 1U;
     static constexpr uint32_t kMidr = 0x000F0000U;
     static constexpr uint32_t kMpidr = 0;
     static constexpr uint32_t kCpsrN = 1U << 31;
@@ -57,11 +59,15 @@ public:
     void setSPSR(uint32_t value);
     uint32_t getSCTLR() const { return sctlr_; }
     uint32_t getVBAR() const { return vbar_; }
+    uint32_t getTTBR0() const { return ttbr0_; }
+    uint32_t getTTBR1() const { return ttbr1_; }
+    uint32_t getTTBCR() const { return ttbcr_; }
+    uint32_t getDACR() const { return dacr_; }
     uint32_t getDFSR() const { return dfsr_; }
     uint32_t getDFAR() const { return dfar_; }
     uint32_t getIFSR() const { return ifsr_; }
     uint32_t getIFAR() const { return ifar_; }
-    void writeDFSR(uint32_t v) { dfsr_ = v & 0x1C0FU; }
+    void writeDFSR(uint32_t v) { dfsr_ = v & 0x1CFFU; }
     void writeDFAR(uint32_t v) { dfar_ = v; }
     void writeIFSR(uint32_t v) { ifsr_ = v & 0x140FU; }
     void writeIFAR(uint32_t v) { ifar_ = v; }
@@ -73,6 +79,10 @@ public:
     }
     bool alignmentCheck() const { return (sctlr_ & kSctlrA) != 0; }
     bool writeSCTLR(uint32_t value);
+    bool writeTTBR0(uint32_t value);
+    bool writeTTBR1(uint32_t value);
+    bool writeTTBCR(uint32_t value);
+    bool writeDACR(uint32_t value);
     void writeVBAR(uint32_t value) { vbar_ = value & ~31U; }
     uint32_t vectorBase() const { return (sctlr_ & kSctlrV) ? 0xFFFF0000U : vbar_; }
     bool flagN() const { return (cpsr_ & kCpsrN) != 0; }
@@ -129,6 +139,7 @@ private:
     uint32_t cpsr_ = 0;
     uint32_t sctlr_ = kSctlrFixed;
     uint32_t vbar_ = 0;
+    uint32_t ttbr0_ = 0, ttbr1_ = 0, ttbcr_ = 0, dacr_ = 0;
     uint32_t dfsr_ = 0, dfar_ = 0, ifsr_ = 0, ifar_ = 0;
     InterruptLine irq_{};
     InterruptLine fiq_{};
@@ -162,7 +173,7 @@ public:
     const std::string& lastSystemControlError() const { return systemControlError_; }
 
 private:
-    enum class Operation : uint8_t { MOV, ADD, SUB, CMP, AND, ORR, EOR, MRS, MSR, SVC, UDF, ExceptionReturn, MRC, MCR, ISB, Load, Store, PrefetchAbort, BIC };
+    enum class Operation : uint8_t { MOV, ADD, SUB, CMP, AND, ORR, EOR, MRS, MSR, SVC, UDF, ExceptionReturn, MRC, MCR, ISB, DSB, DMB, Load, Store, PrefetchAbort, BIC };
     struct DecodedInstruction {
         uint32_t raw = 0;
         uint32_t address = 0;
@@ -181,15 +192,28 @@ private:
         uint8_t coprocessor = 0, opc1 = 0, crn = 0, crm = 0, opc2 = 0;
         uint8_t width = 4;
         bool preIndex = true, addOffset = true, writeback = false;
+        uint32_t faultStatus = 0;
     };
     struct FetchResult {
         bool ok = false;
         uint32_t word = 0;
         bool externalAbort = false;
+        bool guestFault = false;
+        uint32_t faultStatus = 0;
+        std::string error;
+    };
+    struct MemoryAccessResult {
+        ARM32AccessStatus status = ARM32AccessStatus::Success;
+        uint32_t faultStatus = 0;
+        uint8_t domain = 0;
         std::string error;
     };
 
-    static FetchResult fetchInstruction(IMemory& memory, uint64_t address, bool privileged);
+    FetchResult fetchInstruction(IMemory& memory, uint64_t address);
+    MemoryAccessResult accessMemory(IMemory& memory, const ARM32Access& access,
+                                    uint32_t& value);
+    bool translateAddress(IMemory& memory, const ARM32Access& access,
+                          uint32_t& physicalAddress, MemoryAccessResult& result) const;
     static bool decodeInstruction(uint32_t raw, uint32_t address,
                                   DecodedInstruction& decoded, std::string& error);
     static bool conditionPassed(uint8_t condition, const ARM32ISAState& state);

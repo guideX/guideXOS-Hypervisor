@@ -85,6 +85,7 @@ void ARM32ISAState::reset() {
     cpsr_ = 0x1D3U;
     sctlr_ = kSctlrFixed;
     vbar_ = 0;
+    ttbr0_ = ttbr1_ = ttbcr_ = dacr_ = 0;
     dfsr_ = dfar_ = ifsr_ = ifar_ = 0;
     irq_ = {};
     fiq_ = {};
@@ -140,8 +141,33 @@ bool ARM32ISAState::validInterruptLine(const InterruptLine& line) {
 
 bool ARM32ISAState::writeSCTLR(uint32_t value) {
     // Preserve fixed ones and reject requests for unimplemented controls.
-    if (value & ~(kSctlrFixed | kSctlrV | kSctlrA)) return false;
-    sctlr_ = kSctlrFixed | (value & (kSctlrV | kSctlrA));
+    if (value & ~(kSctlrFixed | kSctlrV | kSctlrA | kSctlrM)) return false;
+    sctlr_ = kSctlrFixed | (value & (kSctlrV | kSctlrA | kSctlrM));
+    return true;
+}
+
+bool ARM32ISAState::writeTTBR0(uint32_t value) {
+    if (value & 0x3FFFU) return false;
+    ttbr0_ = value;
+    return true;
+}
+
+bool ARM32ISAState::writeTTBR1(uint32_t value) {
+    if (value & 0x3FFFU) return false;
+    ttbr1_ = value;
+    return true;
+}
+
+bool ARM32ISAState::writeTTBCR(uint32_t value) {
+    if (value != 0) return false;
+    ttbcr_ = 0;
+    return true;
+}
+
+bool ARM32ISAState::writeDACR(uint32_t value) {
+    for (unsigned domain = 0; domain < 16; ++domain)
+        if (((value >> (domain * 2)) & 3U) == 2U) return false;
+    dacr_ = value;
     return true;
 }
 
@@ -228,8 +254,8 @@ std::unique_ptr<ISAState> ARM32ISAState::clone() const {
 void ARM32ISAState::serialize(uint8_t* buffer) const {
     if (!buffer) throw std::invalid_argument("ARM32 serialization buffer is null");
     buffer[0] = 'G'; buffer[1] = 'X'; buffer[2] = 'A'; buffer[3] = 'R';
-    buffer[4] = 5; buffer[5] = 0;
-    buffer[6] = 200; buffer[7] = 0;
+    buffer[4] = 6; buffer[5] = 0;
+    buffer[6] = 216; buffer[7] = 0;
     size_t offset = 8;
     auto put = [&](uint32_t value) { writeLE32(buffer + offset, value); offset += 4; };
     for (auto value : low_) put(value);
@@ -250,6 +276,7 @@ void ARM32ISAState::serialize(uint8_t* buffer) const {
     const auto put64 = [&](uint64_t value) { put(static_cast<uint32_t>(value)); put(static_cast<uint32_t>(value >> 32)); };
     put64(irq_.deliveries); put64(fiq_.deliveries);
     put(lastDeliveredInterrupt_);
+    put(ttbr0_); put(ttbr1_); put(ttbcr_); put(dacr_);
 }
 
 void ARM32ISAState::deserialize(const uint8_t* buffer) {
@@ -269,7 +296,8 @@ void ARM32ISAState::deserialize(const uint8_t* buffer) {
     } else if ((buffer[4] == 2 && buffer[6] == 148) ||
                (buffer[4] == 3 && buffer[6] == 156) ||
                (buffer[4] == 4 && buffer[6] == 172) ||
-               (buffer[4] == 5 && buffer[6] == 200)) {
+               (buffer[4] == 5 && buffer[6] == 200) ||
+               (buffer[4] == 6 && buffer[6] == 216)) {
         size_t offset = 8;
         auto get = [&]() { uint32_t value = readLE32(buffer + offset); offset += 4; return value; };
         for (auto& value : restored.low_) value = get();
@@ -285,7 +313,10 @@ void ARM32ISAState::deserialize(const uint8_t* buffer) {
         if (buffer[4] >= 3) {
             const uint32_t sctlr = get();
             const uint32_t vbar = get();
-            if ((sctlr & ~(kSctlrV | (buffer[4] >= 4 ? kSctlrA : 0U))) != kSctlrFixed || (vbar & 31U))
+            const uint32_t supportedControls = kSctlrV |
+                (buffer[4] >= 4 ? kSctlrA : 0U) |
+                (buffer[4] >= 6 ? kSctlrM : 0U);
+            if ((sctlr & ~supportedControls) != kSctlrFixed || (vbar & 31U))
                 throw std::invalid_argument("Invalid ARM32 system control state");
             restored.sctlr_ = sctlr;
             restored.vbar_ = vbar;
@@ -293,10 +324,10 @@ void ARM32ISAState::deserialize(const uint8_t* buffer) {
         if (buffer[4] >= 4) {
             restored.dfsr_ = get(); restored.dfar_ = get();
             restored.ifsr_ = get(); restored.ifar_ = get();
-            if ((restored.dfsr_ & ~0x1C0FU) || (restored.ifsr_ & ~0x140FU))
+            if ((restored.dfsr_ & ~0x1CFFU) || (restored.ifsr_ & ~0x140FU))
                 throw std::invalid_argument("Invalid ARM32 fault status");
         }
-        if (buffer[4] == 5) {
+        if (buffer[4] >= 5) {
             const uint32_t irqFlags = get(), fiqFlags = get();
             if ((irqFlags & ~7U) || (fiqFlags & ~7U))
                 throw std::invalid_argument("Invalid ARM32 interrupt line state");
@@ -315,6 +346,11 @@ void ARM32ISAState::deserialize(const uint8_t* buffer) {
                 (restored.lastDeliveredInterrupt_ == 0 &&
                  (restored.irq_.deliveries != 0 || restored.fiq_.deliveries != 0)))
                 throw std::invalid_argument("Invalid ARM32 interrupt snapshot state");
+        }
+        if (buffer[4] == 6) {
+            if (!restored.writeTTBR0(get()) || !restored.writeTTBR1(get()) ||
+                !restored.writeTTBCR(get()) || !restored.writeDACR(get()))
+                throw std::invalid_argument("Invalid ARM32 translation state");
         }
     } else throw std::invalid_argument("Unsupported ARM32 architectural state format");
     *this = restored;
@@ -337,7 +373,7 @@ std::string ARM32ISAState::toString() const {
 ARM32ISAPlugin::ARM32ISAPlugin() = default;
 
 std::string ARM32ISAPlugin::getName() const { return "ARM32"; }
-std::string ARM32ISAPlugin::getVersion() const { return "ARMv7-A A32 bounded memory subset 5"; }
+std::string ARM32ISAPlugin::getVersion() const { return "ARMv7-A A32 bounded translation subset 7"; }
 
 void ARM32ISAPlugin::reset() {
     state_.reset();
@@ -370,7 +406,7 @@ std::vector<uint8_t> ARM32ISAPlugin::serialize_state() const {
 }
 
 bool ARM32ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
-    if (data.size() != ARM32ISAState::kSerializedSize && data.size() != 180 &&
+    if (data.size() != ARM32ISAState::kSerializedSize && data.size() != 208 && data.size() != 180 &&
         data.size() != 164 && data.size() != 156 && data.size() != 76) {
         return false;
     }
@@ -379,7 +415,8 @@ bool ARM32ISAPlugin::deserialize_state(const std::vector<uint8_t>& data) {
           (data.size() == 156 && data[4] == 2 && data[6] == 148) ||
           (data.size() == 164 && data[4] == 3 && data[6] == 156) ||
           (data.size() == 180 && data[4] == 4 && data[6] == 172) ||
-          (data.size() == ARM32ISAState::kSerializedSize && data[4] == 5 && data[6] == 200)))
+          (data.size() == 208 && data[4] == 5 && data[6] == 200) ||
+          (data.size() == ARM32ISAState::kSerializedSize && data[4] == 6 && data[6] == 216)))
         return false;
     ARM32ISAState restored;
     try {
@@ -396,7 +433,8 @@ std::string ARM32ISAPlugin::dumpState() const { return state_.toString(); }
 
 bool ARM32ISAPlugin::hasFeature(const std::string& feature) const {
     return feature == "A32" || feature == "ARM32-1" || feature == "ARM32-2" || feature == "ARM32-3" || feature == "ARM32-4" || feature == "ARM32-5" ||
-           feature == "ARMv7-A-data-processing-subset";
+           feature == "ARM32-6" || feature == "ARM32-7" ||
+           feature == "ARMv7-A-data-processing-subset" || feature == "ARMv7-A-short-descriptor-section-translation";
 }
 
 uint32_t ARM32ISAPlugin::rotateRight(uint32_t value, unsigned amount) {
@@ -404,8 +442,160 @@ uint32_t ARM32ISAPlugin::rotateRight(uint32_t value, unsigned amount) {
     return amount == 0 ? value : (value >> amount) | (value << (32U - amount));
 }
 
+bool ARM32ISAPlugin::translateAddress(IMemory& memory, const ARM32Access& access,
+                                     uint32_t& physicalAddress,
+                                     MemoryAccessResult& result) const {
+    if ((state_.getSCTLR() & ARM32ISAState::kSctlrM) == 0) {
+        physicalAddress = access.address;
+        return true;
+    }
+
+    // TTBCR.N is fixed at zero, so the complete 32-bit VA space uses TTBR0.
+    // One first-level descriptor describes each 1 MiB virtual section.
+    const uint32_t descriptorAddress = state_.getTTBR0() + ((access.address >> 20) * 4U);
+    uint8_t descriptorBytes[4]{};
+    try {
+        const ARM32Access walkAccess{descriptorAddress, 4, ARM32AccessKind::Read, true};
+        if (!memory.AllowsARM32Access(walkAccess)) {
+            result.status = ARM32AccessStatus::Unsupported;
+            result.error = "translation-table descriptor read prohibited by backing provider";
+            return false;
+        }
+        memory.Read(descriptorAddress, descriptorBytes, sizeof descriptorBytes);
+    } catch (const ARM32ExternalAbort&) {
+        result.status = ARM32AccessStatus::ExternalAbort;
+        result.faultStatus = 12; // Synchronous external abort on first-level walk.
+        result.error = "synchronous external abort on translation-table walk";
+        return false;
+    } catch (...) {
+        result.status = ARM32AccessStatus::BackingFailure;
+        result.error = "translation-table backing read failed";
+        return false;
+    }
+
+    const uint32_t descriptor = readLE32(descriptorBytes);
+    const uint32_t type = descriptor & 3U;
+    if (type == 0 || type == 3) {
+        // Without the optional PXN attribute, first-level type 11 is reserved
+        // and the architecture defines an access to it as a Translation fault.
+        result.status = ARM32AccessStatus::TranslationFault;
+        result.faultStatus = 5; // Section, first-level translation fault.
+        return false;
+    }
+    if (type == 1) {
+        result.status = ARM32AccessStatus::Unsupported;
+        result.error = "coarse second-level page tables are outside the selected profile";
+        return false;
+    }
+    if (descriptor & (1U << 18)) {
+        result.status = ARM32AccessStatus::Unsupported;
+        result.error = "short-descriptor supersections are outside the selected profile";
+        return false;
+    }
+
+    // Accept only the conventional section fields used by this profile.
+    // NS and the implementation-defined field are fixed to zero; nG has no
+    // effect because this implementation has no TLB or address-space IDs.
+    constexpr uint32_t kSectionFields = 0xFFF00000U | (1U << 17) | (1U << 16) |
+        (1U << 15) | (7U << 12) | (3U << 10) | (15U << 5) |
+        (1U << 4) | (1U << 3) | (1U << 2) | (1U << 1);
+    if (descriptor & ~kSectionFields) {
+        result.status = ARM32AccessStatus::Unsupported;
+        result.error = "section descriptor uses unsupported or reserved fields";
+        return false;
+    }
+    // TEX=001,C=0,B=0 is Normal, outer and inner non-cacheable memory.
+    if (((descriptor >> 12) & 7U) != 1U || (descriptor & 0xCU) != 0) {
+        result.status = ARM32AccessStatus::Unsupported;
+        result.error = "section memory attributes are outside the selected profile";
+        return false;
+    }
+
+    const uint8_t domain = static_cast<uint8_t>((descriptor >> 5) & 15U);
+    result.domain = domain;
+    const uint32_t domainAccess = (state_.getDACR() >> (domain * 2U)) & 3U;
+    if (domainAccess == 0) {
+        result.status = ARM32AccessStatus::DomainFault;
+        result.faultStatus = 9;
+        return false;
+    }
+    if (domainAccess == 2) {
+        result.status = ARM32AccessStatus::Unsupported;
+        result.error = "reserved DACR domain mode";
+        return false;
+    }
+
+    if (domainAccess == 1) {
+        const uint8_t ap = static_cast<uint8_t>(((descriptor >> 10) & 3U) |
+                                                 ((descriptor >> 13) & 4U));
+        if (ap == 4) {
+            result.status = ARM32AccessStatus::Unsupported;
+            result.error = "reserved section AP encoding";
+            return false;
+        }
+        bool readable = false;
+        bool writable = false;
+        switch (ap) {
+            case 0: break;
+            case 1: readable = access.privileged; writable = access.privileged; break;
+            case 2: readable = true; writable = access.privileged; break;
+            case 3: readable = true; writable = true; break;
+            case 5: readable = access.privileged; break;
+            case 6: case 7: readable = true; break;
+            default: break;
+        }
+        const bool executeNever = (descriptor & (1U << 4)) != 0;
+        const bool permissionDenied =
+            (access.kind == ARM32AccessKind::Write && !writable) ||
+            (access.kind != ARM32AccessKind::Write && !readable) ||
+            (access.kind == ARM32AccessKind::Fetch && executeNever);
+        if (permissionDenied) {
+            result.status = ARM32AccessStatus::PermissionFault;
+            result.faultStatus = 13;
+            return false;
+        }
+    }
+
+    physicalAddress = (descriptor & 0xFFF00000U) | (access.address & 0x000FFFFFU);
+    return true;
+}
+
+ARM32ISAPlugin::MemoryAccessResult ARM32ISAPlugin::accessMemory(
+        IMemory& memory, const ARM32Access& access, uint32_t& value) {
+    MemoryAccessResult result;
+    if ((access.width != 1 && access.width != 2 && access.width != 4) ||
+        (access.kind == ARM32AccessKind::Fetch && access.width != 4)) {
+        result.status = ARM32AccessStatus::Unsupported;
+        result.error = "unsupported ARM32 memory access width";
+        return result;
+    }
+    if ((uint64_t(access.address) + access.width) > (uint64_t(1) << 32)) {
+        result.status = ARM32AccessStatus::Unsupported;
+        result.error = "ARM32 access crosses the 32-bit address-space boundary";
+        return result;
+    }
+    if ((access.address & (access.width - 1U)) &&
+        (state_.alignmentCheck() || access.kind == ARM32AccessKind::Fetch)) {
+        result.status = ARM32AccessStatus::AlignmentFault;
+        result.faultStatus = 1;
+        return result;
+    }
+
+    uint32_t physicalAddress = access.address;
+    if (!translateAddress(memory, access, physicalAddress, result)) return result;
+    result.status = accessARM32Memory(memory,
+        {physicalAddress, access.width, access.kind, access.privileged},
+        state_.alignmentCheck(), value);
+    if (result.status == ARM32AccessStatus::ExternalAbort) result.faultStatus = 8;
+    if (result.status == ARM32AccessStatus::Unsupported)
+        result.error = "translated access prohibited by backing provider";
+    if (result.status == ARM32AccessStatus::BackingFailure)
+        result.error = "translated data backing access failed";
+    return result;
+}
+
 ARM32ISAPlugin::FetchResult ARM32ISAPlugin::fetchInstruction(IMemory& memory,
-                                                              uint64_t address, bool privileged) {
+                                                              uint64_t address) {
     FetchResult result;
     if (address > UINT32_MAX) {
         result.error = "instruction address exceeds ARM32 address space";
@@ -416,13 +606,24 @@ ARM32ISAPlugin::FetchResult ARM32ISAPlugin::fetchInstruction(IMemory& memory,
         return result;
     }
     uint32_t value = 0;
-    const auto status = accessARM32Memory(memory,
-        {static_cast<uint32_t>(address), 4, ARM32AccessKind::Fetch, privileged}, true, value);
-    result.externalAbort = status == ARM32AccessStatus::ExternalAbort;
-    result.ok = status == ARM32AccessStatus::Success;
+    const auto access = accessMemory(memory,
+        {static_cast<uint32_t>(address), 4, ARM32AccessKind::Fetch, state_.isPrivileged()}, value);
+    result.ok = access.status == ARM32AccessStatus::Success;
     result.word = value;
-    if (!result.ok) result.error = status == ARM32AccessStatus::Unsupported ?
-        "instruction fetch prohibited by backing provider" : "instruction backing read failed";
+    if (access.status == ARM32AccessStatus::TranslationFault ||
+        access.status == ARM32AccessStatus::DomainFault ||
+        access.status == ARM32AccessStatus::PermissionFault ||
+        (access.status == ARM32AccessStatus::ExternalAbort && access.faultStatus == 12)) {
+        result.guestFault = true;
+        result.faultStatus = access.faultStatus;
+    } else if (access.status == ARM32AccessStatus::ExternalAbort) {
+        result.externalAbort = true;
+        result.guestFault = true;
+        result.faultStatus = 8;
+    } else if (!result.ok) {
+        result.error = access.error.empty() ? "instruction backing read failed" : access.error;
+        systemControlError_ = result.error;
+    }
     return result;
 }
 
@@ -430,12 +631,13 @@ bool ARM32ISAPlugin::decodeInstruction(uint32_t raw, uint32_t address,
                                        DecodedInstruction& decoded,
                                        std::string& error) {
     const uint8_t condition = static_cast<uint8_t>(raw >> 28);
-    if (raw == 0xF57FF06FU) {
+    if (raw == 0xF57FF04FU || raw == 0xF57FF05FU || raw == 0xF57FF06FU) {
         decoded = DecodedInstruction{};
         decoded.raw = raw;
         decoded.address = address;
         decoded.condition = kConditionAL;
-        decoded.operation = Operation::ISB;
+        decoded.operation = raw == 0xF57FF04FU ? Operation::DSB :
+                            raw == 0xF57FF05FU ? Operation::DMB : Operation::ISB;
         return true;
     }
     if (condition == 0xFU) {
@@ -627,6 +829,8 @@ const char* ARM32ISAPlugin::operationName(Operation operation) {
         case Operation::MRC: return "MRC";
         case Operation::MCR: return "MCR";
         case Operation::ISB: return "ISB";
+        case Operation::DSB: return "DSB";
+        case Operation::DMB: return "DMB";
         case Operation::Load: return "LDR";
         case Operation::Store: return "STR";
         case Operation::PrefetchAbort: return "PREFETCH ABORT";
@@ -693,12 +897,13 @@ ISADecodeResult ARM32ISAPlugin::decode(IMemory& memory) {
     const uint32_t address = state_.getPC();
     result.instructionAddress = address;
     result.instructionLength = 4;
-    const FetchResult fetched = fetchInstruction(memory, address, state_.isPrivileged());
+    const FetchResult fetched = fetchInstruction(memory, address);
     if (!fetched.ok) {
-        if (fetched.externalAbort) {
+        if (fetched.guestFault) {
             decoded_ = DecodedInstruction{};
             decoded_.address = address; decoded_.condition = kConditionAL;
             decoded_.operation = Operation::PrefetchAbort;
+            decoded_.faultStatus = fetched.faultStatus;
             decodedValid_ = true; result.valid = true; result.internalData = &decoded_;
             result.disassembly = "PREFETCH ABORT";
             return result;
@@ -722,7 +927,7 @@ ISADecodeResult ARM32ISAPlugin::decode(IMemory& memory) {
 }
 
 size_t ARM32ISAPlugin::getInstructionLength(IMemory& memory, uint64_t address) {
-    return fetchInstruction(memory, address, state_.isPrivileged()).ok ? 4 : 0;
+    return fetchInstruction(memory, address).ok ? 4 : 0;
 }
 
 bool ARM32ISAPlugin::conditionPassed(uint8_t condition, const ARM32ISAState& state) {
@@ -807,7 +1012,8 @@ void ARM32ISAPlugin::enterException(ExceptionClass exception, uint32_t instructi
 
 ISAExecutionResult ARM32ISAPlugin::executeSystemControl() {
     const auto& d = decoded_;
-    enum class Register { Midr, Mpidr, Sctlr, Vbar, Dfsr, Dfar, Ifsr, Ifar, Unsupported };
+    enum class Register { Midr, Mpidr, Sctlr, Vbar, TTBR0, TTBR1, TTBCR, DACR,
+                          Dfsr, Dfar, Ifsr, Ifar, Unsupported };
     Register reg = Register::Unsupported;
     const bool barrier = d.coprocessor == 15 && d.opc1 == 0 && d.crn == 7 &&
         d.operation == Operation::MCR &&
@@ -822,12 +1028,18 @@ ISAExecutionResult ARM32ISAPlugin::executeSystemControl() {
         advancePC(d.address);
         return ISAExecutionResult::CONTINUE;
     }
+    const bool invalidateAll = d.coprocessor == 15 && d.opc1 == 0 &&
+        d.operation == Operation::MCR && d.crn == 8 && d.crm == 7 && d.opc2 == 0;
     if (d.coprocessor == 15 && d.opc1 == 0 && d.crm == 0) {
         // Unallocated principal ID encodings map to MIDR (DDI 0406C.d B3).
         if (d.crn == 0 && (d.opc2 == 0 || d.opc2 == 4 || d.opc2 == 6 || d.opc2 == 7))
             reg = Register::Midr;
         if (d.crn == 0 && d.opc2 == 5) reg = Register::Mpidr;
         if (d.crn == 1 && d.opc2 == 0) reg = Register::Sctlr;
+        if (d.crn == 2 && d.opc2 == 0) reg = Register::TTBR0;
+        if (d.crn == 2 && d.opc2 == 1) reg = Register::TTBR1;
+        if (d.crn == 2 && d.opc2 == 2) reg = Register::TTBCR;
+        if (d.crn == 3 && d.opc2 == 0) reg = Register::DACR;
         if (d.crn == 5 && d.opc2 == 0) reg = Register::Dfsr;
         if (d.crn == 5 && d.opc2 == 1) reg = Register::Ifsr;
         if (d.crn == 6 && d.opc2 == 0) reg = Register::Dfar;
@@ -843,6 +1055,11 @@ ISAExecutionResult ARM32ISAPlugin::executeSystemControl() {
     if (d.coprocessor == 15 && d.rd == 15) {
         systemControlError_ = "CP15 R15 operand is unpredictable and outside the bounded profile";
         return ISAExecutionResult::EXCEPTION;
+    }
+    if (invalidateAll) {
+        // No TLB is implemented; a global invalidate has no cached state.
+        advancePC(d.address);
+        return ISAExecutionResult::CONTINUE;
     }
     // No Security, Generic Timer or implementation-defined c15 registers
     // are modeled. These primary registers are unallocated in this profile.
@@ -866,6 +1083,10 @@ ISAExecutionResult ARM32ISAPlugin::executeSystemControl() {
             case Register::Mpidr: value = ARM32ISAState::kMpidr; break;
             case Register::Sctlr: value = state_.getSCTLR(); break;
             case Register::Vbar: value = state_.getVBAR(); break;
+            case Register::TTBR0: value = state_.getTTBR0(); break;
+            case Register::TTBR1: value = state_.getTTBR1(); break;
+            case Register::TTBCR: value = state_.getTTBCR(); break;
+            case Register::DACR: value = state_.getDACR(); break;
             case Register::Dfsr: value = state_.getDFSR(); break;
             case Register::Dfar: value = state_.getDFAR(); break;
             case Register::Ifsr: value = state_.getIFSR(); break;
@@ -877,6 +1098,22 @@ ISAExecutionResult ARM32ISAPlugin::executeSystemControl() {
         const uint32_t value = state_.readRegister(d.rd);
         if (reg == Register::Sctlr && !state_.writeSCTLR(value)) {
             systemControlError_ = "SCTLR requests an unsupported control setting";
+            return ISAExecutionResult::EXCEPTION;
+        }
+        if (reg == Register::TTBR0 && !state_.writeTTBR0(value)) {
+            systemControlError_ = "TTBR0 base is not 16 KiB aligned or uses unsupported attributes";
+            return ISAExecutionResult::EXCEPTION;
+        }
+        if (reg == Register::TTBR1 && !state_.writeTTBR1(value)) {
+            systemControlError_ = "TTBR1 base is not 16 KiB aligned or uses unsupported attributes";
+            return ISAExecutionResult::EXCEPTION;
+        }
+        if (reg == Register::TTBCR && !state_.writeTTBCR(value)) {
+            systemControlError_ = "TTBCR setting is outside the selected N=0 profile";
+            return ISAExecutionResult::EXCEPTION;
+        }
+        if (reg == Register::DACR && !state_.writeDACR(value)) {
+            systemControlError_ = "DACR contains a reserved domain access mode";
             return ISAExecutionResult::EXCEPTION;
         }
         if (reg == Register::Vbar) state_.writeVBAR(value);
@@ -911,17 +1148,24 @@ ISAExecutionResult ARM32ISAPlugin::executeMemory(IMemory& memory) {
     const uint32_t indexed = d.addOffset ? base + offset : base - offset;
     const uint32_t address = d.preIndex ? indexed : base;
     uint32_t value = load ? 0 : state_.readRegister(d.rd);
-    const auto status = accessARM32Memory(memory,
+    const auto access = accessMemory(memory,
         {address, d.width, load ? ARM32AccessKind::Read : ARM32AccessKind::Write,
-         state_.isPrivileged()}, state_.alignmentCheck(), value);
-    if (status == ARM32AccessStatus::AlignmentFault || status == ARM32AccessStatus::ExternalAbort) {
-        state_.recordDataFault(address, status == ARM32AccessStatus::AlignmentFault ? 1 : 8, !load);
+         state_.isPrivileged()}, value);
+    const auto status = access.status;
+    if (status == ARM32AccessStatus::AlignmentFault ||
+        status == ARM32AccessStatus::ExternalAbort ||
+        status == ARM32AccessStatus::TranslationFault ||
+        status == ARM32AccessStatus::DomainFault ||
+        status == ARM32AccessStatus::PermissionFault) {
+        uint32_t fault = status == ARM32AccessStatus::AlignmentFault ? 1U : access.faultStatus;
+        if (status == ARM32AccessStatus::DomainFault || status == ARM32AccessStatus::PermissionFault)
+            fault |= uint32_t(access.domain) << 4;
+        state_.recordDataFault(address, fault, !load);
         enterException(ExceptionClass::DataAbort, d.address);
         return ISAExecutionResult::CONTINUE;
     }
     if (status != ARM32AccessStatus::Success) {
-        systemControlError_ = status == ARM32AccessStatus::Unsupported ?
-            "unsupported memory access" : "data backing access failed";
+        systemControlError_ = access.error.empty() ? "unsupported memory access" : access.error;
         return ISAExecutionResult::EXCEPTION;
     }
     // The supported single transfers perform writeback after the memory
@@ -941,7 +1185,8 @@ ISAExecutionResult ARM32ISAPlugin::execute(IMemory& memory, const ISADecodeResul
     }
     decodedValid_ = false;
     if (decoded_.operation == Operation::PrefetchAbort) {
-        state_.recordInstructionFault(decoded_.address, 8);
+        // IFSR has no Domain field in the short-descriptor format.
+        state_.recordInstructionFault(decoded_.address, decoded_.faultStatus);
         enterException(ExceptionClass::PrefetchAbort, decoded_.address);
         return ISAExecutionResult::CONTINUE;
     }
@@ -950,7 +1195,8 @@ ISAExecutionResult ARM32ISAPlugin::execute(IMemory& memory, const ISADecodeResul
         return ISAExecutionResult::CONTINUE;
     }
 
-    if (decoded_.operation == Operation::ISB) {
+    if (decoded_.operation == Operation::ISB || decoded_.operation == Operation::DSB ||
+        decoded_.operation == Operation::DMB) {
         advancePC(decoded_.address);
         return ISAExecutionResult::CONTINUE;
     }
@@ -1030,7 +1276,8 @@ ISAExecutionResult ARM32ISAPlugin::execute(IMemory& memory, const ISADecodeResul
         case Operation::BIC: result = left & ~right; break;
         case Operation::MRS: case Operation::MSR: case Operation::SVC:
         case Operation::UDF: case Operation::ExceptionReturn: case Operation::MRC:
-        case Operation::MCR: case Operation::ISB: case Operation::Load: case Operation::Store:
+        case Operation::MCR: case Operation::ISB: case Operation::DSB: case Operation::DMB:
+        case Operation::Load: case Operation::Store:
         case Operation::PrefetchAbort: return ISAExecutionResult::EXCEPTION;
     }
 
@@ -1075,7 +1322,7 @@ ISAExecutionResult ARM32ISAPlugin::step(IMemory& memory) {
 }
 
 std::string ARM32ISAPlugin::disassemble(IMemory& memory, uint64_t address) {
-    const FetchResult fetched = fetchInstruction(memory, address, state_.isPrivileged());
+    const FetchResult fetched = fetchInstruction(memory, address);
     if (!fetched.ok) return "<" + fetched.error + ">";
     DecodedInstruction decoded;
     std::string error;

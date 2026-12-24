@@ -6,7 +6,10 @@
 namespace ia64 {
 
 enum class ARM32AccessKind { Fetch, Read, Write };
-enum class ARM32AccessStatus { Success, AlignmentFault, ExternalAbort, BackingFailure, Unsupported };
+enum class ARM32AccessStatus {
+    Success, AlignmentFault, ExternalAbort, BackingFailure, Unsupported,
+    TranslationFault, DomainFault, PermissionFault
+};
 
 struct ARM32Access {
     uint32_t address;

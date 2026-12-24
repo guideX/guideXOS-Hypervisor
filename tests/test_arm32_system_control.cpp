@@ -176,7 +176,7 @@ void focused() {
     }
     for (unsigned field = 0; field < 4; ++field) {
         for (unsigned bit = 0; bit < (field == 0 || field == 1 ? 16U : 8U); ++bit) {
-            if ((field == 0 && (bit == 0 || bit == 1 || bit == 12)) ||
+            if ((field == 0 && (bit == 0 || bit == 1 || bit == 2 || bit == 3 || bit == 12)) ||
                 (field != 0 && bit == 0)) continue;
             unsigned crn=1, crm=0, op1=0, op2=0, cp=15;
             if (field == 0) crn=bit;
@@ -210,7 +210,7 @@ void focused() {
     s.reset(); s.setPC(0x1000); auto before=p.serialize_state();
     check(run(transfer(true,1,0,0,0,0,14)) == Result::EXCEPTION &&
           p.serialize_state() == before, "other coprocessor cannot alias");
-    for (unsigned bit : {0U,2U,7U,10U,11U,12U,17U,19U,24U,25U,28U,29U,30U,31U}) {
+    for (unsigned bit : {2U,7U,10U,11U,12U,17U,19U,24U,25U,28U,29U,30U,31U}) {
         s.reset(); s.setPC(0x1000); s.writeRegister(0, State::kSctlrFixed | (1U << bit));
         before=p.serialize_state();
         check(run(transfer(false,1,0,0,0)) == Result::EXCEPTION &&
@@ -228,29 +228,52 @@ void snapshots() {
     ia64::ARM32ISAPlugin p;
     auto& s = static_cast<State&>(p.getState());
     check(s.writeSCTLR(State::kSctlrV), "set V"); s.writeVBAR(0x1234567f);
-    auto v5=p.serialize_state();
-    check(v5.size()==208 && v5[4]==5 && v5[6]==200, "v5 layout");
-    for (size_t length=0; length<v5.size(); ++length) {
-        std::vector<uint8_t> truncated(v5.begin(),v5.begin()+length);
-        check(!p.deserialize_state(truncated) && p.serialize_state()==v5, "truncation atomic");
+    check(s.writeTTBR0(0x4000) && s.writeTTBR1(0x8000) && s.writeDACR(1),
+          "seed translation state for v6 snapshot");
+    auto v6=p.serialize_state();
+    check(v6.size()==224 && v6[4]==6 && v6[6]==216, "v6 layout");
+    for (size_t length=0; length<v6.size(); ++length) {
+        std::vector<uint8_t> truncated(v6.begin(),v6.begin()+length);
+        check(!p.deserialize_state(truncated) && p.serialize_state()==v6, "truncation atomic");
     }
     for (size_t offset : {size_t(156),size_t(157),size_t(160)}) {
-        auto bad=v5; bad[offset] ^= 1;
-        check(!p.deserialize_state(bad) && p.serialize_state()==v5, "invalid control state atomic");
+        auto bad=v6;
+        if (offset == 156) bad[offset] |= 4; // Unimplemented SCTLR.C.
+        else bad[offset] ^= 1;
+        check(!p.deserialize_state(bad) && p.serialize_state()==v6, "invalid control state atomic");
     }
-    auto v4=v5; v4.resize(180); v4[4]=4; v4[6]=172;
+    for (size_t offset : {size_t(208),size_t(209),size_t(212),size_t(216),size_t(220)}) {
+        auto bad=v6;
+        if (offset == 208) bad[offset] = 1; // Misaligned TTBR0.
+        else if (offset == 212) bad[offset] = 1; // Misaligned TTBR1.
+        else if (offset == 216) bad[offset] = 1; // Unsupported TTBCR.N.
+        else if (offset == 220) bad[offset] = 2; // Reserved DACR mode.
+        else continue;
+        check(!p.deserialize_state(bad) && p.serialize_state()==v6, "invalid translation state atomic");
+    }
+    auto v5=v6; v5.resize(208); v5[4]=5; v5[6]=200;
+    check(p.deserialize_state(v5) && s.getTTBR0()==0 && s.getTTBR1()==0 &&
+          s.getTTBCR()==0 && s.getDACR()==0, "v5 migration defaults translation state");
+    auto v4=v6; v4.resize(180); v4[4]=4; v4[6]=172;
     check(p.deserialize_state(v4) && s.getSCTLR()==(State::kSctlrFixed|State::kSctlrV) &&
-          s.getVBAR()==0x12345660, "v4 migration preserves existing system control fields");
+          s.getVBAR()==0x12345660 && s.getTTBR0()==0 && s.getTTBR1()==0 &&
+          s.getTTBCR()==0 && s.getDACR()==0,
+          "v4 migration preserves existing fields and defaults translation state");
     auto v3=v4; v3.resize(164); v3[4]=3; v3[6]=156;
     check(p.deserialize_state(v3) && s.getSCTLR()==(State::kSctlrFixed|State::kSctlrV) &&
           s.getVBAR()==0x12345660 && !s.irqAsserted() && !s.fiqAsserted() &&
-          s.irqDeliveries()==0 && s.fiqDeliveries()==0,
-          "v3 migration preserves system control and defaults interrupt state");
+          s.irqDeliveries()==0 && s.fiqDeliveries()==0 && s.getTTBR0()==0 &&
+          s.getTTBR1()==0 && s.getTTBCR()==0 && s.getDACR()==0,
+          "v3 migration preserves system control and defaults interrupt and translation state");
     auto v2=v4; v2.resize(156); v2[4]=2; v2[6]=148;
-    check(p.deserialize_state(v2) && s.getSCTLR()==State::kSctlrFixed && s.getVBAR()==0, "v2 migration defaults");
+    check(p.deserialize_state(v2) && s.getSCTLR()==State::kSctlrFixed && s.getVBAR()==0 &&
+          s.getTTBR0()==0 && s.getTTBR1()==0 && s.getTTBCR()==0 && s.getDACR()==0,
+          "v2 migration defaults control and translation state");
     std::vector<uint8_t> v1(76); v1[0]='G';v1[1]='X';v1[2]='A';v1[3]='R';v1[4]=1;v1[6]=68;
     v1[72]=0xd3;v1[73]=1;
-    check(p.deserialize_state(v1) && s.getSCTLR()==State::kSctlrFixed && s.getVBAR()==0, "v1 migration defaults");
+    check(p.deserialize_state(v1) && s.getSCTLR()==State::kSctlrFixed && s.getVBAR()==0 &&
+          s.getTTBR0()==0 && s.getTTBR1()==0 && s.getTTBCR()==0 && s.getDACR()==0,
+          "v1 migration defaults control and translation state");
 }
 }
 int runArm32SystemControlTests() {

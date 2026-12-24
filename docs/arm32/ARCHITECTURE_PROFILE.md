@@ -54,7 +54,8 @@ restrictions below describe the earlier baseline where applicable. See the
 [ARM32-5 contract and limits](ARM32-5-CLOSEOUT.md) for current behavior.
 DFSR/DFAR and IFSR/IFAR use CP15 opc1=0, CRm=c0, with CRn=c5/c6
 and opc2=0/1 for status or 0/2 for addresses. Access is privileged.
-Guest translation and permission faults remain unimplemented.
+Guest translation and permission faults are implemented within the selected
+ARM32-7 section-only profile below.
 
 The bounded flat backing models normal memory for supported unaligned data
 transfers when SCTLR.A is clear. ARM DDI 0406C.d B3.2 assigns Strongly-Ordered
@@ -68,9 +69,85 @@ format accepts v1â€“v3 with deterministic zero fault-register defaults.
 
 CP15 supports MIDR and MPIDR reads, SCTLR and VBAR reads and writes, and the deprecated CP15 ISB, DSB and DMB operations. The exact A32 ISB SY instruction is also supported. MIDR is synthetic 0x000F0000 and MPIDR is zero. No additional feature registers advertise unimplemented facilities.
 
-SCTLR resets to 0x00C50078. A and V are mutable. The fixed-one bits are 23, 22, 18, 16, 6, 5, 4 and 3. Requests to set other bits stop execution without changing architectural state. MMU, caches, endian changes and Thumb exception entry are unimplemented. User CP15 accesses except the enabled legacy barriers enter Undefined Instruction. Unallocated primary registers also enter Undefined Instruction. Unknown privileged selectors and unpredictable register operands or read-only writes stop execution. Control changes take effect at instruction boundaries.
+SCTLR resets to 0x00C50078. A and V are mutable in the ARM32-5 baseline; ARM32-7 also makes M mutable. The fixed-one bits are 23, 22, 18, 16, 6, 5, 4 and 3. Requests to set other bits stop execution without changing architectural state. Caches, endian changes and Thumb exception entry remain unimplemented. User CP15 accesses except the enabled legacy barriers enter Undefined Instruction. Unallocated primary registers also enter Undefined Instruction. Unknown privileged selectors and unpredictable register operands or read-only writes stop execution. Control changes take effect at instruction boundaries.
 
-The [system-control contract](ARM32-4-CONTRACT.md) records the earlier architectural scope and reference differences. The bounded IRQ/FIQ profile is described below. MMU, Thumb execution, additional load/store and branch families, Security and Virtualization Extensions, and Linux boot remain outside the profile. BIC supports immediate and unshifted register operands with PC operands excluded.
+The [system-control contract](ARM32-4-CONTRACT.md) records the earlier architectural scope and reference differences. The bounded IRQ/FIQ profile is described below. Thumb execution, additional load/store and branch families, Security and Virtualization Extensions, and Linux boot remain outside the profile. BIC supports immediate and unshifted register operands with PC operands excluded.
+
+## ARM32-7 selected translation profile
+
+This scope was selected before implementation. It is a bounded ARMv7-A
+VMSAv7 stage-1 short-descriptor profile for the existing A32 PL1/PL0 model;
+it is not full VMSAv7 support. The architectural reference is Arm DDI
+0406C.d: B3.5.1 for short-descriptor formats (including the type-11/PXN
+behavior), B3.5.4 for TTBR selection, B3.7 for translation flow, B3.8 for
+permission and domain checks, B3.12 for TLB maintenance, and B3.13 for fault
+reporting. The selected implementation and the Cortex-A15 QEMU reference are
+separate implementations. QEMU's CPU identity, optional extensions and TLB
+behavior are not adopted as guideXOS capabilities.
+
+The exact source pages are [short-descriptor encodings, B3-1323–1324](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1324),
+[N=0 TTBR selection, B3-1330](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1330),
+and [short-descriptor FSR encodings, B3-1412](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1412).
+
+| Control | Selected behavior |
+| --- | --- |
+| SCTLR.M | Reset 0; writable with SCTLR.A and V. When set, every instruction and data access must translate. An unavailable or unsupported translation stops with an emulator error; it never falls back to an untranslated access. |
+| TTBR0 | CP15 `MRC/MCR p15,0,Rt,c2,c0,0`; reset 0; privileged read/write. The 16 KiB aligned table base is bits [31:14]. Lower bits must be zero; walk attributes are not modeled. |
+| TTBR1 | CP15 `MRC/MCR p15,0,Rt,c2,c0,1`; reset 0; privileged read/write with the same base-only restriction. It is not selected by this profile. |
+| TTBCR | CP15 `MRC/MCR p15,0,Rt,c2,c0,2`; reset/read value 0. Only N=0 is supported. A write with any nonzero bit is rejected without changing state. N=0 selects TTBR0 for the full 32-bit VA range and disables TTBR1 selection. |
+| DACR | CP15 `MRC/MCR p15,0,Rt,c3,c0,0`; deterministic reset 0. All 16 two-bit domains are modeled: 00 no access, 01 client, 11 manager. Reserved 10 writes are rejected. |
+
+The first-level table has 4096 four-byte entries, indexed by VA[31:20]. A
+supported entry is a section descriptor (bits[1:0]=10, bit[18]=0), mapping
+1 MiB with PA[31:20] from the descriptor and VA[19:0] as the offset. The
+supported memory type is Normal, outer and inner non-cacheable
+(TEX=001, C=0, B=0); cacheability, shareability, security, and physical
+device attributes are not otherwise modeled. `AP[2:0]` follows the VMSAv7
+model with SCTLR.AFE fixed to zero. Client domains enforce AP and XN;
+manager domains bypass these permission checks. A permitted instruction
+fetch also requires read permission.
+
+First-level fault entries (00) produce a level-one section Translation fault
+with code 5. Encoding (11) is reserved when PXN is not implemented; DDI
+0406C.d specifies that an access to it generates the same Translation fault.
+Coarse table descriptors (01) are recognized but unsupported because this
+profile implements sections only. A no-access domain produces Domain fault
+code 9. An AP or XN violation
+produces section Permission fault code 13. A synchronous external abort
+while reading the first-level descriptor produces short-descriptor level-one
+translation-walk abort code 12. DFSR includes the domain for data domain and
+permission faults; IFSR has no Domain field and contains the fault status
+only. DFSR.WnR distinguishes data writes. DFAR/IFAR contain the
+faulting virtual address. Existing alignment faults retain code 1 and are
+checked before a walk when SCTLR.A is set. Normal non-cacheable translated
+data retains the existing bounded unaligned-access behavior when A is clear.
+
+Valid coarse page-table descriptors (01), supersections, nonzero NS or
+implementation-defined section bits, unsupported section memory attributes,
+and reserved AP encodings in a Client domain are emulator-level
+unsupported cases, not synthesized guest translation faults. Ordinary host
+backing-memory errors while fetching a descriptor or final data remain
+emulator errors and do not update guest fault registers. An explicitly
+signaled external abort on the final access retains code 8. A failed store
+does not write memory or commit register writeback.
+
+The guideXOS profile does not implement PXN. A CPU that implements PXN can
+interpret first-level encoding (11) as a section with PXN set; the selected
+Cortex-A15 QEMU model has that capability. The fixture uses type-10 sections,
+so it does not compare the different type-11 behavior.
+
+There is no TLB. Every instruction and data access performs a first-level
+walk, so a descriptor write is visible on the next access. The supported
+global invalidate encoding is CP15 `MCR p15,0,Rt,c8,c7,0`; with no modeled
+TLB it has no cached entries to remove. The bounded A32 DSB SY, DMB SY, ISB
+SY and legacy CP15 barrier forms have no deferred work in the synchronous
+single-thread memory model. Guest code should still use the architectural
+ordering sequence around table changes; the operations do not claim cache,
+cycle or inter-processor effects.
+
+The translation registers are mutable architectural state appended in GXAR
+v6. Historical GXAR v1-v5 migration defaults these registers to zero,
+preserving MMU-disabled continuation.
 
 The [Arm ARM DDI 0406C.d](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e) defines SVC in A8.8.229, UDF in A8.8.248, exception entry in B1.9, MOV in A8.8.105 and exception return in B9.3.20. BranchWritePC is defined in A2. The fixed configuration selects the non-Hyp, non-Monitor paths.
 
@@ -114,6 +191,29 @@ no last-delivered class. Memory remains covered by the existing VM checkpoint
 contract.
 
 ## Serialization
+
+GXAR v6 is 224 bytes. It retains the v5 payload and appends the selected
+translation control registers. All multibyte values are little-endian.
+
+| Offset | Size | Contents |
+| ---: | ---: | --- |
+| 0 | 4 | GXAR magic |
+| 4 | 2 | Version 6 |
+| 6 | 2 | Payload length 216 |
+| 8–179 | 172 | v4 architectural state, including banks, controls and fault registers |
+| 180 | 4 | IRQ flags: bit 0 asserted, bit 1 pending, bit 2 acknowledged |
+| 184 | 4 | FIQ flags with the same bit definitions |
+| 188 | 8 | IRQ delivery count |
+| 196 | 8 | FIQ delivery count |
+| 204 | 4 | Last delivered class: 0 none, 1 IRQ, 2 FIQ |
+| 208 | 4 | TTBR0, 16 KiB aligned base |
+| 212 | 4 | TTBR1, 16 KiB aligned base |
+| 216 | 4 | TTBCR, fixed to zero |
+| 220 | 4 | DACR |
+
+GXAR v1-v5 restore with TTBR0, TTBR1, TTBCR and DACR set to zero. The MMU
+therefore remains disabled after historical snapshots migrate. The restore
+validates the appended fields before committing any state.
 
 GXAR v5 is 208 bytes. It retains the v4 payload through IFAR and appends IRQ
 and FIQ state. All multibyte values are little-endian.

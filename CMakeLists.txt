@@ -268,6 +268,7 @@ add_executable(test_arm32_foundation
     tests/test_arm32_exceptions.cpp
     tests/test_arm32_system_control.cpp
     tests/test_arm32_interrupts.cpp
+    tests/test_arm32_mmu.cpp
     ${ALL_SOURCES}
     ${HEADERS}
 )
@@ -722,6 +723,7 @@ add_test(NAME ARM32ExceptionTests COMMAND test_arm32_foundation --exceptions)
 add_test(NAME ARM32SystemControlTests COMMAND test_arm32_foundation --system-control)
 add_test(NAME ARM32MemoryTests COMMAND test_arm32_foundation --memory)
 add_test(NAME ARM32InterruptTests COMMAND test_arm32_foundation --interrupts)
+add_test(NAME ARM32MMUTests COMMAND test_arm32_foundation --mmu)
 add_test(NAME ISAPluginTests COMMAND test_isa_plugin)
 add_test(NAME NewInstructionTests COMMAND test_new_instructions)
 add_test(NAME EfiMemoryMapTests COMMAND test_efi_memory_map)
