@@ -13,6 +13,8 @@ architectural `CONTEXTIDR_EL1.PROCID` value. It does not advertise debug through
 - Starting branch: `AARCH64`.
 - Starting HEAD: `139631d6f3b2a847d46b96a295ab05a6f9aa2ccc`.
 - Starting tree: clean; branch was three commits ahead of its cached upstream.
+- R6 implementation commit: `5ce8e3e` (`Add linked AArch64 context debug execution`).
+- AARCH64-25 remains open; this commit accepts the bounded R6 feature only.
 - Historical R5 outcome remains `AARCH64_DATA_WATCHPOINT_DELIVERY_PARTIAL`.
 - R5 report: [AARCH64_25R5_DATA_WATCHPOINT_EXCEPTION_DELIVERY.md](AARCH64_25R5_DATA_WATCHPOINT_EXCEPTION_DELIVERY.md).
 - R5 evidence: `E:\CodexArtifacts\guideXOS_Hypervisor\phase-AARCH64-25R5`.
