@@ -227,8 +227,17 @@ required architectural state and VM checkpoint support are specified.
 
 ## Git handoff
 
-The X86-4 source, tests, fixture artifacts, documentation and `.phase-x86`
-change are committed together. The ordinary SSH push to `origin X86` was
-attempted without modifying authentication settings. See the final task
-handoff for the commit ID and exact remote result. The `.phase` IA-64 marker
-is unchanged.
+The X86-4 implementation, qualification tests, fixture artifacts, primary
+report, coverage matrix and `.phase-x86` change were committed as
+`c18a9c550f1661e3e6fb8a77d3fc64dfd9c5188a`. Immediately afterward,
+`git push origin X86` produced no output for about 120 seconds and was
+interrupted; the command exited 1. The cached comparison then showed one
+local commit ahead and zero behind `origin/X86`; no remote update was
+confirmed. The remote remains `git@github.com:guideX/guideXOS-Hypervisor.git`.
+No remote URL or authentication setting was changed.
+
+This Git handoff section was recorded in a separate local documentation
+follow-up commit after the push attempt; no retry was run after that
+follow-up. At final verification the working tree is clean, and the branch
+is two commits ahead and zero behind the cached `origin/X86` ref. The shared
+IA-64 `.phase` marker is unchanged.
