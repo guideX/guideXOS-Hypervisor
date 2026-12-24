@@ -1472,6 +1472,21 @@ DecodedInstruction PPC64ISAPlugin::decodeWord(uint32_t word) {
                 static_cast<uint16_t>(word & 0xFFFFU));
             instr.supported = true;
             break;
+        case OPCODE_MULLI:
+            instr.rt = static_cast<uint8_t>((word >> 21) & 0x1FU);
+            instr.ra = static_cast<uint8_t>((word >> 16) & 0x1FU);
+            instr.simm = signExtendImmediate16(
+                static_cast<uint16_t>(word & 0xFFFFU));
+#if defined(PPC64_LEGACY_MULLI_UNSUPPORTED)
+            // Phase 57 is an archival replay target. Its endpoint remains the
+            // original unsupported MULLI frontier; production targets decode it.
+            instr.kind = DecodedKind::UNSUPPORTED;
+            instr.supported = false;
+#else
+            instr.kind = DecodedKind::MULLI;
+            instr.supported = true;
+#endif
+            break;
         case OPCODE_ADDI:
             instr.kind = DecodedKind::ADDI;
             instr.rt = static_cast<uint8_t>((word >> 21) & 0x1F);
@@ -2155,6 +2170,11 @@ std::string PPC64ISAPlugin::disassembleDecoded(const DecodedInstruction& instr, 
     switch (instr.kind) {
         case DecodedKind::TDI:
             out << "tdi " << static_cast<unsigned>(instr.to)
+                << ",r" << static_cast<unsigned>(instr.ra)
+                << "," << instr.simm;
+            break;
+        case DecodedKind::MULLI:
+            out << "mulli r" << static_cast<unsigned>(instr.rt)
                 << ",r" << static_cast<unsigned>(instr.ra)
                 << "," << instr.simm;
             break;
@@ -3911,6 +3931,17 @@ ISAExecutionResult PPC64ISAPlugin::executeDecoded(IMemory& memory,
             uint64_t base = (instr.ra == 0) ? 0 : state_.gpr[instr.ra];
             int64_t exts = signExtend16(instr.simm);
             state_.gpr[instr.rt] = base + static_cast<uint64_t>(exts);
+            state_.nip = cia + INSN_WIDTH;
+            return ISAExecutionResult::CONTINUE;
+        }
+        case DecodedKind::MULLI: {
+            // MULLI reads GPR[RA] even when RA=0. The signed immediate is
+            // sign-extended to 64 bits, and unsigned arithmetic retains the
+            // architecturally defined low 64 bits without host signed overflow.
+            const uint64_t source = state_.gpr[instr.ra];
+            const uint64_t immediate = static_cast<uint64_t>(
+                signExtend16(instr.simm));
+            state_.gpr[instr.rt] = source * immediate;
             state_.nip = cia + INSN_WIDTH;
             return ISAExecutionResult::CONTINUE;
         }

@@ -1386,6 +1386,17 @@ struct AuthenticReplay {
     PPC64RegisterView mulldBefore{}, mulldAfter{};
     PPC64VirtualInterruptSnapshot mulldInterruptBefore{}, mulldInterruptAfter{};
     std::vector<std::string> mulldPreceding, mulldFollowing;
+    bool phase58MulliFetched = false, phase58MulliRetired = false;
+    uint64_t phase58MulliTotalBefore = 0, phase58MulliTotalAfter = 0;
+    uint64_t phase58MulliCyclesBefore = 0, phase58MulliCyclesAfter = 0;
+    uint64_t phase58MulliTimebaseBefore = 0, phase58MulliTimebaseAfter = 0;
+    uint64_t phase58MulliRamBefore = 0, phase58MulliRamAfter = 0;
+    uint16_t phase58MulliLPID = 0;
+    uint32_t phase58MulliRawWord = 0;
+    PPC64RegisterView phase58MulliBefore{}, phase58MulliAfter{};
+    PPC64VirtualInterruptSnapshot phase58MulliInterruptBefore{};
+    PPC64VirtualInterruptSnapshot phase58MulliInterruptAfter{};
+    std::string phase58MulliDecode;
     bool phase56MfocrfFetched = false, phase56MfocrfRetired = false;
     uint64_t phase56TotalBefore = 0, phase56CyclesBefore = 0, phase56CyclesAfter = 0;
     uint64_t phase56TimeBefore = 0, phase56TimeAfter = 0;
@@ -1450,7 +1461,8 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
                                  bool retireExtsh = false,
                                  uint64_t phase51ExtraContinuationBudget = 0,
                                  bool retireMfcr = false,
-                                 bool captureMfocrf = false) {
+                                 bool captureMfocrf = false,
+                                 bool capturePhase58Mulli = false) {
     AuthenticReplay result;
     VirtualMachine vm(static_cast<size_t>(kLinuxRamSize), 1, "PPC64",
                       platformConfig());
@@ -2583,6 +2595,23 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
                 result.mulldInterruptBefore = vm.getPPC64InterruptSnapshot();
                 result.mulldPreceding.assign(lastInstructions.begin(), lastInstructions.end());
             }
+            if (capturePhase58Mulli &&
+                before.nip == 0xC000000000BA0E4CULL &&
+                following.kind == DecodedKind::MULLI &&
+                !result.phase58MulliFetched) {
+                result.phase58MulliFetched = true;
+                result.phase58MulliRawWord = following.raw;
+                result.phase58MulliDecode = next.disassembly;
+                result.phase58MulliBefore = before;
+                result.phase58MulliTotalBefore =
+                    result.prefixRetired + result.continuationRetired;
+                result.phase58MulliLPID = cpu->getActiveLPID();
+                result.phase58MulliCyclesBefore = vm.getCyclesExecuted();
+                result.phase58MulliTimebaseBefore = vm.getPPC64Timebase();
+                result.phase58MulliRamBefore = fingerprintRam(*memory);
+                result.phase58MulliInterruptBefore =
+                    vm.getPPC64InterruptSnapshot();
+            }
             if (captureMfocrf && following.kind == DecodedKind::MFOCRF &&
                 before.nip == 0xC000000000BA0DB0ULL && !result.phase56MfocrfFetched) {
                 result.phase56MfocrfFetched = true;
@@ -2698,6 +2727,20 @@ AuthenticReplay runAuthenticLinux(const std::vector<uint8_t>& kernel,
                 context << "nip=" << hex(before.nip) << " raw=" << wordHex(following.raw)
                     << " instruction=" << next.disassembly << " next=" << hex(after.nip);
                 result.mulldFollowing.push_back(context.str());
+            }
+            if (result.phase58MulliFetched && !result.phase58MulliRetired &&
+                before.nip == 0xC000000000BA0E4CULL) {
+                result.phase58MulliAfter = after;
+                result.phase58MulliRetired =
+                    retired && after.nip == before.nip + 4U;
+                result.phase58MulliTotalAfter =
+                    result.phase58MulliTotalBefore +
+                    (result.phase58MulliRetired ? 1U : 0U);
+                result.phase58MulliCyclesAfter = vm.getCyclesExecuted();
+                result.phase58MulliTimebaseAfter = vm.getPPC64Timebase();
+                result.phase58MulliRamAfter = fingerprintRam(*memory);
+                result.phase58MulliInterruptAfter =
+                    vm.getPPC64InterruptSnapshot();
             }
             if (result.phase56MfocrfFetched && !result.phase56MfocrfRetired &&
                 before.nip == 0xC000000000BA0DB0ULL) {

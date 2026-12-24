@@ -1,0 +1,47 @@
+{
+  "mulli-authentic-state.txt": {
+    "debug_sha256": "3e5c107c104012ab90211fdc90a750de461152c95f31632af85b84faa8484049",
+    "release_sha256": "3e5c107c104012ab90211fdc90a750de461152c95f31632af85b84faa8484049",
+    "match": true
+  },
+  "continued-trace.txt": {
+    "debug_sha256": "fee74f325890aca6537a9f0b533319ed6076fb040ad25c5d7abd6c057c4cc812",
+    "release_sha256": "fee74f325890aca6537a9f0b533319ed6076fb040ad25c5d7abd6c057c4cc812",
+    "match": true
+  },
+  "mulli-checkpoint.bin": {
+    "debug_sha256": "4fd321a3213a5d2f766219a393c0c729a4c60b5f8f2d2043b31e91bb45625473",
+    "release_sha256": "4fd321a3213a5d2f766219a393c0c729a4c60b5f8f2d2043b31e91bb45625473",
+    "match": true
+  },
+  "focused-checks.txt": {
+    "debug_sha256": "532f8f1106b182fd3723acbe5030a0094234b70f0d5d266b64705d006d87ca54",
+    "release_sha256": "532f8f1106b182fd3723acbe5030a0094234b70f0d5d266b64705d006d87ca54",
+    "match": true
+  },
+  "artifact-verification.txt": {
+    "debug_sha256": "5bcb2e868d4ad746de84549a398c62038b6a5baf1e44e294d8e362943de84aa7",
+    "release_sha256": "5bcb2e868d4ad746de84549a398c62038b6a5baf1e44e294d8e362943de84aa7",
+    "match": true
+  },
+  "kernel-sha256.txt": {
+    "debug_sha256": "1b1a4a872dc0642a6952c7fdd8a8344ad1617dfa0035ef9eccf9fdfc13168cd2",
+    "release_sha256": "1b1a4a872dc0642a6952c7fdd8a8344ad1617dfa0035ef9eccf9fdfc13168cd2",
+    "match": true
+  },
+  "kernel-config-sha256.txt": {
+    "debug_sha256": "62a18908ccd83b8ee2f40a88bee1c63ad8319dec88357c78f25941ae30a43ba8",
+    "release_sha256": "62a18908ccd83b8ee2f40a88bee1c63ad8319dec88357c78f25941ae30a43ba8",
+    "match": true
+  },
+  "fdt-sha256.txt": {
+    "debug_sha256": "5723f57315ac75046521b198bd8d3b4e103f4f65b913b418661170e13c405f47",
+    "release_sha256": "5723f57315ac75046521b198bd8d3b4e103f4f65b913b418661170e13c405f47",
+    "match": true
+  },
+  "linux-elf-symbol-evidence.txt": {
+    "debug_sha256": "1b3d98192aae2dcc89e0cf34eb9e5a0d7524c56e886a446439b69440c2d229cf",
+    "release_sha256": "1b3d98192aae2dcc89e0cf34eb9e5a0d7524c56e886a446439b69440c2d229cf",
+    "match": true
+  }
+}

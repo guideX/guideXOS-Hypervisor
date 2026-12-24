@@ -1,0 +1,1346 @@
+Test project D:/dev/guideXOSHypervisor_PPC64/build/phase55-release
+      Start  1: BasicTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/ia64emu_tests.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/ia64emu_tests.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/ia64emu_tests.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/ia64emu_tests.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/ia64emu_tests.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/ia64emu_tests.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/ia64emu_tests.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/ia64emu_tests.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/ia64emu_tests.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/ia64emu_tests.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/ia64emu_tests.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/ia64emu_tests.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/ia64emu_tests.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/ia64emu_tests.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/ia64emu_tests.exe.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/ia64emu_tests.exe
+ 1/72 Test  #1: BasicTests .........................***Not Run   0.00 sec
+      Start  2: NewInstructionTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_new_instructions.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_new_instructions.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_new_instructions.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_new_instructions.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_new_instructions.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_new_instructions.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_new_instructions.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_new_instructions.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_new_instructions.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_new_instructions.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_new_instructions.exe.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_new_instructions.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_new_instructions.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_new_instructions.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_new_instructions.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_new_instructions.exe.exe
+ 2/72 Test  #2: NewInstructionTests ................***Not Run   0.00 sec
+      Start  3: EfiMemoryMapTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_efi_memory_map.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_efi_memory_map.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_efi_memory_map.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_efi_memory_map.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_efi_memory_map.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_efi_memory_map.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_efi_memory_map.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_efi_memory_map.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_efi_memory_map.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_efi_memory_map.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_efi_memory_map.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_efi_memory_map.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_efi_memory_map.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_efi_memory_map.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_efi_memory_map.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_efi_memory_map.exe.exe
+ 3/72 Test  #3: EfiMemoryMapTests ..................***Not Run   0.00 sec
+      Start  4: IA64SalTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ia64_sal.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ia64_sal.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ia64_sal.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ia64_sal.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ia64_sal.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ia64_sal.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ia64_sal.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ia64_sal.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ia64_sal.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ia64_sal.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ia64_sal.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ia64_sal.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ia64_sal.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ia64_sal.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ia64_sal.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ia64_sal.exe.exe
+ 4/72 Test  #4: IA64SalTests .......................***Not Run   0.00 sec
+      Start  5: VMCheckpointTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_vm_checkpoint.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_vm_checkpoint.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_vm_checkpoint.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_vm_checkpoint.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_vm_checkpoint.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_vm_checkpoint.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_vm_checkpoint.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_vm_checkpoint.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_vm_checkpoint.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_vm_checkpoint.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_vm_checkpoint.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_vm_checkpoint.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_vm_checkpoint.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_vm_checkpoint.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_vm_checkpoint.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_vm_checkpoint.exe.exe
+ 5/72 Test  #5: VMCheckpointTests ..................***Not Run   0.00 sec
+      Start  6: SyscallTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_syscall_dispatcher.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_syscall_dispatcher.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_syscall_dispatcher.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_syscall_dispatcher.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_syscall_dispatcher.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_syscall_dispatcher.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_syscall_dispatcher.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_syscall_dispatcher.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_syscall_dispatcher.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_syscall_dispatcher.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_syscall_dispatcher.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_syscall_dispatcher.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_syscall_dispatcher.exe.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_syscall_dispatcher.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_syscall_dispatcher.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_syscall_dispatcher.exe.exe
+ 6/72 Test  #6: SyscallTests .......................***Not Run   0.00 sec
+      Start  7: DebuggerTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_debugger.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_debugger.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_debugger.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_debugger.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_debugger.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_debugger.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_debugger.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_debugger.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_debugger.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_debugger.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_debugger.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_debugger.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_debugger.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_debugger.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_debugger.exe.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_debugger.exe
+ 7/72 Test  #7: DebuggerTests ......................***Not Run   0.00 sec
+      Start  8: ProfilerTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_profiler.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_profiler.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_profiler.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_profiler.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_profiler.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_profiler.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_profiler.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_profiler.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_profiler.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_profiler.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_profiler.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_profiler.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_profiler.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_profiler.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_profiler.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_profiler.exe.exe
+ 8/72 Test  #8: ProfilerTests ......................***Not Run   0.00 sec
+      Start  9: FuzzerTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_fuzzer.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_fuzzer.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_fuzzer.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_fuzzer.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_fuzzer.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_fuzzer.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_fuzzer.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_fuzzer.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_fuzzer.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_fuzzer.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_fuzzer.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_fuzzer.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_fuzzer.exe.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_fuzzer.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_fuzzer.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_fuzzer.exe.exe
+ 9/72 Test  #9: FuzzerTests ........................***Not Run   0.00 sec
+      Start 10: VMIsolationTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_vm_isolation.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_vm_isolation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_vm_isolation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_vm_isolation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_vm_isolation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_vm_isolation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_vm_isolation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_vm_isolation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_vm_isolation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_vm_isolation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_vm_isolation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_vm_isolation.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_vm_isolation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_vm_isolation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_vm_isolation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_vm_isolation.exe.exe
+10/72 Test #10: VMIsolationTests ...................***Not Run   0.00 sec
+      Start 11: RiscVDecoderSmokeTest
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_riscv_decoder.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_riscv_decoder.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_riscv_decoder.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_riscv_decoder.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_riscv_decoder.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_riscv_decoder.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_riscv_decoder.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_riscv_decoder.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_riscv_decoder.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_riscv_decoder.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_riscv_decoder.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_riscv_decoder.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_riscv_decoder.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_riscv_decoder.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_riscv_decoder.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_riscv_decoder.exe.exe
+11/72 Test #11: RiscVDecoderSmokeTest ..............***Not Run   0.00 sec
+      Start 12: PPC64Phase1Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase1.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase1.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase1.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase1.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase1.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase1.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase1.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase1.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase1.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase1.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase1.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase1.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase1.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase1.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase1.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase1.exe.exe
+12/72 Test #12: PPC64Phase1Tests ...................***Not Run   0.00 sec
+      Start 13: PPC64Phase2Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase2.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase2.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase2.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase2.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase2.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase2.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase2.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase2.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase2.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase2.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase2.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase2.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase2.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase2.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase2.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase2.exe.exe
+13/72 Test #13: PPC64Phase2Tests ...................***Not Run   0.00 sec
+      Start 14: PPC64Phase3Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase3.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase3.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase3.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase3.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase3.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase3.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase3.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase3.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase3.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase3.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase3.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase3.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase3.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase3.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase3.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase3.exe.exe
+14/72 Test #14: PPC64Phase3Tests ...................***Not Run   0.00 sec
+      Start 15: PPC64Phase4Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase4.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase4.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase4.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase4.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase4.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase4.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase4.exe.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase4.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase4.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase4.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase4.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase4.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase4.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase4.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase4.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase4.exe.exe
+15/72 Test #15: PPC64Phase4Tests ...................***Not Run   0.00 sec
+      Start 16: PPC64Phase5Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase5.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase5.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase5.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase5.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase5.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase5.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase5.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase5.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase5.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase5.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase5.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase5.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase5.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase5.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase5.exe.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase5.exe
+16/72 Test #16: PPC64Phase5Tests ...................***Not Run   0.00 sec
+      Start 17: PPC64Phase6Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase6.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase6.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase6.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase6.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase6.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase6.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase6.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase6.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase6.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase6.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase6.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase6.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase6.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase6.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase6.exe.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase6.exe
+17/72 Test #17: PPC64Phase6Tests ...................***Not Run   0.00 sec
+      Start 18: PPC64Phase7Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase7.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase7.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase7.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase7.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase7.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase7.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase7.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase7.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase7.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase7.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase7.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase7.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase7.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase7.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase7.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase7.exe.exe
+18/72 Test #18: PPC64Phase7Tests ...................***Not Run   0.00 sec
+      Start 19: PPC64Phase8Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase8.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase8.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase8.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase8.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase8.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase8.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase8.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase8.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase8.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase8.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase8.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase8.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase8.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase8.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase8.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase8.exe.exe
+19/72 Test #19: PPC64Phase8Tests ...................***Not Run   0.00 sec
+      Start 20: PPC64Phase9Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase9.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase9.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase9.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase9.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase9.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase9.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase9.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase9.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase9.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase9.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase9.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase9.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase9.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase9.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase9.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase9.exe.exe
+20/72 Test #20: PPC64Phase9Tests ...................***Not Run   0.00 sec
+      Start 21: PPC64Phase10Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase10.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase10.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase10.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase10.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase10.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase10.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase10.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase10.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase10.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase10.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase10.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase10.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase10.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase10.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase10.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase10.exe.exe
+21/72 Test #21: PPC64Phase10Tests ..................***Not Run   0.00 sec
+      Start 22: PPC64Phase11Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase11.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase11.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase11.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase11.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase11.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase11.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase11.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase11.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase11.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase11.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase11.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase11.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase11.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase11.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase11.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase11.exe.exe
+22/72 Test #22: PPC64Phase11Tests ..................***Not Run   0.00 sec
+      Start 23: PPC64Phase12Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase12.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase12.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase12.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase12.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase12.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase12.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase12.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase12.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase12.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase12.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase12.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase12.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase12.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase12.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase12.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase12.exe.exe
+23/72 Test #23: PPC64Phase12Tests ..................***Not Run   0.00 sec
+      Start 24: PPC64Phase13Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase13.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase13.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase13.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase13.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase13.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase13.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase13.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase13.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase13.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase13.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase13.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase13.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase13.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase13.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase13.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase13.exe.exe
+24/72 Test #24: PPC64Phase13Tests ..................***Not Run   0.00 sec
+      Start 25: PPC64Phase14Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase14.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase14.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase14.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase14.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase14.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase14.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase14.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase14.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase14.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase14.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase14.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase14.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase14.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase14.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase14.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase14.exe.exe
+25/72 Test #25: PPC64Phase14Tests ..................***Not Run   0.00 sec
+      Start 26: PPC64Phase15Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase15.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase15.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase15.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase15.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase15.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase15.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase15.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase15.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase15.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase15.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase15.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase15.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase15.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase15.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase15.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase15.exe.exe
+26/72 Test #26: PPC64Phase15Tests ..................***Not Run   0.00 sec
+      Start 27: ELFValidationTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_elf_validation.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_elf_validation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_elf_validation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_elf_validation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_elf_validation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_elf_validation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_elf_validation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_elf_validation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_elf_validation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_elf_validation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_elf_validation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_elf_validation.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_elf_validation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_elf_validation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_elf_validation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_elf_validation.exe.exe
+27/72 Test #27: ELFValidationTests .................***Not Run   0.00 sec
+      Start 28: PPC64Phase16Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase15.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase15.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase15.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase15.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase15.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase15.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase15.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase15.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase15.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase15.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase15.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase15.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase15.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase15.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase15.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase15.exe.exe
+28/72 Test #28: PPC64Phase16Tests ..................***Not Run   0.00 sec
+      Start 29: PPC64Phase17Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase17.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase17.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase17.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase17.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase17.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase17.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase17.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase17.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase17.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase17.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase17.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase17.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase17.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase17.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase17.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase17.exe.exe
+29/72 Test #29: PPC64Phase17Tests ..................***Not Run   0.00 sec
+      Start 30: PPC64Phase18Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase18.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase18.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase18.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase18.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase18.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase18.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase18.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase18.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase18.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase18.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase18.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase18.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase18.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase18.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase18.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase18.exe.exe
+30/72 Test #30: PPC64Phase18Tests ..................***Not Run   0.00 sec
+      Start 31: PPC64Phase19Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase19.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase19.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase19.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase19.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase19.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase19.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase19.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase19.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase19.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase19.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase19.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase19.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase19.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase19.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase19.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase19.exe.exe
+31/72 Test #31: PPC64Phase19Tests ..................***Not Run   0.00 sec
+      Start 32: PPC64Phase20Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase20.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase20.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase20.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase20.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase20.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase20.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase20.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase20.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase20.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase20.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase20.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase20.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase20.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase20.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase20.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase20.exe.exe
+32/72 Test #32: PPC64Phase20Tests ..................***Not Run   0.00 sec
+      Start 33: PPC64Phase21Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase21.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase21.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase21.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase21.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase21.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase21.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase21.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase21.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase21.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase21.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase21.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase21.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase21.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase21.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase21.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase21.exe.exe
+33/72 Test #33: PPC64Phase21Tests ..................***Not Run   0.00 sec
+      Start 34: PPC64Phase22Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase22.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase22.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase22.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase22.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase22.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase22.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase22.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase22.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase22.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase22.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase22.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase22.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase22.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase22.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase22.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase22.exe.exe
+34/72 Test #34: PPC64Phase22Tests ..................***Not Run   0.00 sec
+      Start 35: PPC64Phase23Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase23.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase23.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase23.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase23.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase23.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase23.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase23.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase23.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase23.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase23.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase23.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase23.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase23.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase23.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase23.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase23.exe.exe
+35/72 Test #35: PPC64Phase23Tests ..................***Not Run   0.00 sec
+      Start 36: PPC64Phase24Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase24.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase24.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase24.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase24.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase24.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase24.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase24.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase24.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase24.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase24.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase24.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase24.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase24.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase24.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase24.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase24.exe.exe
+36/72 Test #36: PPC64Phase24Tests ..................***Not Run   0.00 sec
+      Start 37: PPC64Phase25Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase25.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase25.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase25.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase25.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase25.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase25.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase25.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase25.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase25.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase25.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase25.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase25.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase25.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase25.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase25.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase25.exe.exe
+37/72 Test #37: PPC64Phase25Tests ..................***Not Run   0.00 sec
+      Start 38: PPC64Phase26Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase26.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase26.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase26.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase26.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase26.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase26.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase26.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase26.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase26.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase26.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase26.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase26.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase26.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase26.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase26.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase26.exe.exe
+38/72 Test #38: PPC64Phase26Tests ..................***Not Run   0.00 sec
+      Start 39: PPC64Phase27Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase27.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase27.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase27.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase27.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase27.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase27.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase27.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase27.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase27.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase27.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase27.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase27.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase27.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase27.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase27.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase27.exe.exe
+39/72 Test #39: PPC64Phase27Tests ..................***Not Run   0.00 sec
+      Start 40: PPC64Phase28Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase28.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase28.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase28.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase28.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase28.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase28.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase28.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase28.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase28.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase28.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase28.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase28.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase28.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase28.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase28.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase28.exe.exe
+40/72 Test #40: PPC64Phase28Tests ..................***Not Run   0.00 sec
+      Start 41: PPC64Phase29Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase29.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase29.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase29.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase29.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase29.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase29.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase29.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase29.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase29.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase29.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase29.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase29.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase29.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase29.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase29.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase29.exe.exe
+41/72 Test #41: PPC64Phase29Tests ..................***Not Run   0.00 sec
+      Start 42: PPC64Phase30Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase30.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase30.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase30.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase30.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase30.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase30.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase30.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase30.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase30.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase30.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase30.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase30.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase30.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase30.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase30.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase30.exe.exe
+42/72 Test #42: PPC64Phase30Tests ..................***Not Run   0.00 sec
+      Start 43: PPC64Phase31Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase31.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase31.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase31.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase31.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase31.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase31.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase31.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase31.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase31.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase31.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase31.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase31.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase31.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase31.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase31.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase31.exe.exe
+43/72 Test #43: PPC64Phase31Tests ..................***Not Run   0.00 sec
+      Start 44: PPC64Phase31LinuxReplayTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase31_linux.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase31_linux.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase31_linux.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase31_linux.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase31_linux.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase31_linux.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase31_linux.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase31_linux.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase31_linux.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase31_linux.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase31_linux.exe.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase31_linux.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase31_linux.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase31_linux.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase31_linux.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase31_linux.exe.exe
+44/72 Test #44: PPC64Phase31LinuxReplayTests .......***Not Run   0.00 sec
+      Start 45: PPC64Phase32Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase32.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase32.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase32.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase32.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase32.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase32.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase32.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase32.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase32.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase32.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase32.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase32.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase32.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase32.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase32.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase32.exe.exe
+45/72 Test #45: PPC64Phase32Tests ..................***Not Run   0.00 sec
+      Start 46: PPC64Phase33Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase33.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase33.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase33.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase33.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase33.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase33.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase33.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase33.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase33.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase33.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase33.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase33.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase33.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase33.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase33.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase33.exe.exe
+46/72 Test #46: PPC64Phase33Tests ..................***Not Run   0.00 sec
+      Start 47: PPC64Phase34Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase34.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase34.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase34.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase34.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase34.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase34.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase34.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase34.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase34.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase34.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase34.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase34.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase34.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase34.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase34.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase34.exe.exe
+47/72 Test #47: PPC64Phase34Tests ..................***Not Run   0.00 sec
+      Start 48: PPC64Phase35Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase35.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase35.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase35.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase35.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase35.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase35.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase35.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase35.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase35.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase35.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase35.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase35.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase35.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase35.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase35.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase35.exe.exe
+48/72 Test #48: PPC64Phase35Tests ..................***Not Run   0.00 sec
+      Start 49: PPC64Phase36Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase36.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase36.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase36.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase36.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase36.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase36.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase36.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase36.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase36.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase36.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase36.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase36.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase36.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase36.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase36.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase36.exe.exe
+49/72 Test #49: PPC64Phase36Tests ..................***Not Run   0.00 sec
+      Start 50: PPC64Phase37Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase37.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase37.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase37.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase37.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase37.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase37.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase37.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase37.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase37.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase37.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase37.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase37.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase37.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase37.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase37.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase37.exe.exe
+50/72 Test #50: PPC64Phase37Tests ..................***Not Run   0.00 sec
+      Start 51: PPC64Phase38Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase38.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase38.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase38.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase38.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase38.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase38.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase38.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase38.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase38.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase38.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase38.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase38.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase38.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase38.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase38.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase38.exe.exe
+51/72 Test #51: PPC64Phase38Tests ..................***Not Run   0.00 sec
+      Start 52: PPC64Phase39Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase39.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase39.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase39.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase39.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase39.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase39.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase39.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase39.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase39.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase39.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase39.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase39.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase39.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase39.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase39.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase39.exe.exe
+52/72 Test #52: PPC64Phase39Tests ..................***Not Run   0.00 sec
+      Start 53: PPC64Phase40Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase40.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase40.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase40.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase40.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase40.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase40.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase40.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase40.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase40.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase40.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase40.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase40.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase40.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase40.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase40.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase40.exe.exe
+53/72 Test #53: PPC64Phase40Tests ..................***Not Run   0.00 sec
+      Start 54: PPC64Phase41Tests
+54/72 Test #54: PPC64Phase41Tests ..................   Passed   15.01 sec
+      Start 55: PPC64Phase42Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase42.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase42.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase42.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase42.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase42.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase42.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase42.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase42.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase42.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase42.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase42.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase42.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase42.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase42.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase42.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase42.exe.exe
+55/72 Test #55: PPC64Phase42Tests ..................***Not Run   0.00 sec
+      Start 56: PPC64Phase43Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase43.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase43.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase43.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase43.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase43.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase43.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase43.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase43.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase43.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase43.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase43.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase43.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase43.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase43.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase43.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase43.exe.exe
+56/72 Test #56: PPC64Phase43Tests ..................***Not Run   0.00 sec
+      Start 57: PPC64Phase44Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase44.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase44.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase44.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase44.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase44.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase44.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase44.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase44.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase44.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase44.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase44.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase44.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase44.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase44.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase44.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase44.exe.exe
+57/72 Test #57: PPC64Phase44Tests ..................***Not Run   0.00 sec
+      Start 58: PPC64Phase45Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase45.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase45.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase45.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase45.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase45.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase45.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase45.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase45.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase45.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase45.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase45.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase45.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase45.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase45.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase45.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase45.exe.exe
+58/72 Test #58: PPC64Phase45Tests ..................***Not Run   0.00 sec
+      Start 59: PPC64Phase46Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase46.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase46.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase46.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase46.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase46.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase46.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase46.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase46.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase46.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase46.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase46.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase46.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase46.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase46.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase46.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase46.exe.exe
+59/72 Test #59: PPC64Phase46Tests ..................***Not Run   0.00 sec
+      Start 60: PPC64Phase47Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase47.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase47.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase47.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase47.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase47.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase47.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase47.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase47.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase47.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase47.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase47.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase47.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase47.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase47.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase47.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase47.exe.exe
+60/72 Test #60: PPC64Phase47Tests ..................***Not Run   0.00 sec
+      Start 61: PPC64Phase48Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase48.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase48.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase48.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase48.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase48.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase48.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase48.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase48.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase48.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase48.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase48.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase48.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase48.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase48.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase48.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase48.exe.exe
+61/72 Test #61: PPC64Phase48Tests ..................***Not Run   0.00 sec
+      Start 62: PPC64Phase49Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase49.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase49.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase49.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase49.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase49.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase49.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase49.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase49.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase49.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase49.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase49.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase49.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase49.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase49.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase49.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase49.exe.exe
+62/72 Test #62: PPC64Phase49Tests ..................***Not Run   0.00 sec
+      Start 63: PPC64Phase50Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase50.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase50.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase50.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase50.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase50.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase50.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase50.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase50.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase50.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase50.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase50.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase50.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase50.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase50.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase50.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase50.exe.exe
+63/72 Test #63: PPC64Phase50Tests ..................***Not Run   0.00 sec
+      Start 64: PPC64Phase51Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase51.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase51.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase51.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase51.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase51.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase51.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase51.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase51.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase51.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase51.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase51.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase51.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase51.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase51.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase51.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase51.exe.exe
+64/72 Test #64: PPC64Phase51Tests ..................***Not Run   0.00 sec
+      Start 65: PPC64Phase52Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase52.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase52.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase52.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase52.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase52.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase52.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase52.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase52.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase52.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase52.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase52.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase52.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase52.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase52.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase52.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase52.exe.exe
+65/72 Test #65: PPC64Phase52Tests ..................***Not Run   0.00 sec
+      Start 66: PPC64Phase53Tests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase53.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase53.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase53.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/test_ppc64_phase53.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase53.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/test_ppc64_phase53.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase53.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/test_ppc64_phase53.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase53.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/test_ppc64_phase53.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase53.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/test_ppc64_phase53.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase53.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/test_ppc64_phase53.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase53.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/test_ppc64_phase53.exe.exe
+66/72 Test #66: PPC64Phase53Tests ..................***Not Run   0.00 sec
+      Start 67: PPC64Phase54Tests
+67/72 Test #67: PPC64Phase54Tests ..................   Passed   23.03 sec
+      Start 68: PPC64Phase55Tests
+68/72 Test #68: PPC64Phase55Tests ..................   Passed   23.76 sec
+      Start 69: PPC64Phase56Tests
+69/72 Test #69: PPC64Phase56Tests ..................   Passed   36.27 sec
+      Start 70: PPC64Phase57Tests
+70/72 Test #70: PPC64Phase57Tests ..................   Passed   32.26 sec
+      Start 71: PPC64ConsoleRedirectedStdioSmoke
+71/72 Test #71: PPC64ConsoleRedirectedStdioSmoke ...***Failed    0.20 sec
+CMake Error at D:/dev/guideXOSHypervisor_PPC64/tests/ppc64_console_stdio_smoke.cmake:22 (message):
+  PPC64 redirected stdio demo returned no such file or directory:
+
+
+
+      Start 72: PPC64ConsoleRecoveryDemo
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/ppc64_console_demo.exe
+Looked in the following places:
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/ppc64_console_demo.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/ppc64_console_demo.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/ppc64_console_demo.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/ppc64_console_demo.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Release/ppc64_console_demo.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/ppc64_console_demo.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Debug/ppc64_console_demo.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/ppc64_console_demo.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/MinSizeRel/ppc64_console_demo.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/ppc64_console_demo.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/RelWithDebInfo/ppc64_console_demo.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/ppc64_console_demo.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Deployment/ppc64_console_demo.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/ppc64_console_demo.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-release/bin/Development/ppc64_console_demo.exe.exe
+72/72 Test #72: PPC64ConsoleRecoveryDemo ...........***Not Run   0.00 sec
+
+7% tests passed, 67 tests failed out of 72
+
+Total Test time (real) = 130.58 sec
+
+The following tests FAILED:
+	  1 - BasicTests (Not Run)
+	  2 - NewInstructionTests (Not Run)
+	  3 - EfiMemoryMapTests (Not Run)
+	  4 - IA64SalTests (Not Run)
+	  5 - VMCheckpointTests (Not Run)
+	  6 - SyscallTests (Not Run)
+	  7 - DebuggerTests (Not Run)
+	  8 - ProfilerTests (Not Run)
+	  9 - FuzzerTests (Not Run)
+	 10 - VMIsolationTests (Not Run)
+	 11 - RiscVDecoderSmokeTest (Not Run)
+	 12 - PPC64Phase1Tests (Not Run)
+	 13 - PPC64Phase2Tests (Not Run)
+	 14 - PPC64Phase3Tests (Not Run)
+	 15 - PPC64Phase4Tests (Not Run)
+	 16 - PPC64Phase5Tests (Not Run)
+	 17 - PPC64Phase6Tests (Not Run)
+	 18 - PPC64Phase7Tests (Not Run)
+	 19 - PPC64Phase8Tests (Not Run)
+	 20 - PPC64Phase9Tests (Not Run)
+	 21 - PPC64Phase10Tests (Not Run)
+	 22 - PPC64Phase11Tests (Not Run)
+	 23 - PPC64Phase12Tests (Not Run)
+	 24 - PPC64Phase13Tests (Not Run)
+	 25 - PPC64Phase14Tests (Not Run)
+	 26 - PPC64Phase15Tests (Not Run)
+	 27 - ELFValidationTests (Not Run)
+	 28 - PPC64Phase16Tests (Not Run)
+	 29 - PPC64Phase17Tests (Not Run)
+	 30 - PPC64Phase18Tests (Not Run)
+	 31 - PPC64Phase19Tests (Not Run)
+	 32 - PPC64Phase20Tests (Not Run)
+	 33 - PPC64Phase21Tests (Not Run)
+	 34 - PPC64Phase22Tests (Not Run)
+	 35 - PPC64Phase23Tests (Not Run)
+	 36 - PPC64Phase24Tests (Not Run)
+	 37 - PPC64Phase25Tests (Not Run)
+	 38 - PPC64Phase26Tests (Not Run)
+	 39 - PPC64Phase27Tests (Not Run)
+	 40 - PPC64Phase28Tests (Not Run)
+	 41 - PPC64Phase29Tests (Not Run)
+	 42 - PPC64Phase30Tests (Not Run)
+	 43 - PPC64Phase31Tests (Not Run)
+	 44 - PPC64Phase31LinuxReplayTests (Not Run)
+	 45 - PPC64Phase32Tests (Not Run)
+	 46 - PPC64Phase33Tests (Not Run)
+	 47 - PPC64Phase34Tests (Not Run)
+	 48 - PPC64Phase35Tests (Not Run)
+	 49 - PPC64Phase36Tests (Not Run)
+	 50 - PPC64Phase37Tests (Not Run)
+	 51 - PPC64Phase38Tests (Not Run)
+	 52 - PPC64Phase39Tests (Not Run)
+	 53 - PPC64Phase40Tests (Not Run)
+	 55 - PPC64Phase42Tests (Not Run)
+	 56 - PPC64Phase43Tests (Not Run)
+	 57 - PPC64Phase44Tests (Not Run)
+	 58 - PPC64Phase45Tests (Not Run)
+	 59 - PPC64Phase46Tests (Not Run)
+	 60 - PPC64Phase47Tests (Not Run)
+	 61 - PPC64Phase48Tests (Not Run)
+	 62 - PPC64Phase49Tests (Not Run)
+	 63 - PPC64Phase50Tests (Not Run)
+	 64 - PPC64Phase51Tests (Not Run)
+	 65 - PPC64Phase52Tests (Not Run)
+	 66 - PPC64Phase53Tests (Not Run)
+	 71 - PPC64ConsoleRedirectedStdioSmoke (Failed)
+	 72 - PPC64ConsoleRecoveryDemo (Not Run)
+Errors while running CTest

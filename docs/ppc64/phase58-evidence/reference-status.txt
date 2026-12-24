@@ -1,0 +1,6 @@
+Architecture reference: OpenPOWER ISA v3.1C, Book I, MULLI (primary opcode 7, signed SI, low 64-bit result, no special-register updates).
+URL: https://wiki.raptorcs.com/w/images/5/5f/OPF_PowerISA_v3.1C.pdf#page=115
+
+GNU reference: authenticated Phase 57 evidence generated with GNU PowerPC64 binutils 2.42. It decodes the authentic Linux bytes 1e 7e 00 03 at NIP 0xC000000000BA0E4C as mulli r19,r30,3.
+
+Fresh Phase 58 assembler/disassembler availability: none on this host. No PowerPC GNU assembler or objdump, QEMU PPC64 executable, or LLVM PowerPC tool was available. QEMU did not test MULLI instruction cases or the authentic Linux kernel in this phase. Phase 57's QEMU validation covered MULLD only.

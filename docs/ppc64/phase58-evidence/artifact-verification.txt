@@ -1,0 +1,8 @@
+PASS ppc64-linux-artifact-verify
+artifact_id=debian-ports-sid-linux-7.2.14-powerpc64-4k-be
+kernel_sha256=c3baf4467971e47dc8737780a17910349d6754b5c771b92d665ba12fccee50fd
+config_sha256=592aabf1a65d0ca6b112921a7e323543727466fc394e312a1ea938d30b5b8bfa
+elf=ELF64 big-endian EM_PPC64 ET_EXEC flags=0x2 entry=0xc000000000000000
+PT_LOAD[0] off=0x10000 vaddr=0xc000000000000000 paddr=0x0 filesz=0x28865e4 memsz=0x29c2158 flags=0x7 align=0x10000
+BSS[0] paddr=[0x28865e4,0x29c2158)
+required_ram_extent=0x29c2158

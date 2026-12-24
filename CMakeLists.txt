@@ -1814,9 +1814,28 @@ else()
 endif()
 add_test(NAME PPC64Phase57Tests COMMAND test_ppc64_phase57)
 set_tests_properties(PPC64Phase57Tests PROPERTIES TIMEOUT 3600)
+# MULLI D-form execution and authenticated Linux continuation.
+add_executable(test_ppc64_phase58 tests/test_ppc64_phase58.cpp
+    ${ALL_SOURCES} ${HEADERS})
+if(WIN32)
+    target_link_libraries(test_ppc64_phase58 PRIVATE ws2_32)
+endif()
+target_compile_definitions(test_ppc64_phase58 PRIVATE
+    PPC64_PHASE33_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+if(MSVC)
+    target_compile_options(test_ppc64_phase58 PRIVATE /W4 /UNDEBUG)
+else()
+    target_compile_options(test_ppc64_phase58 PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
+endif()
+add_test(NAME PPC64Phase58Tests COMMAND test_ppc64_phase58)
+set_tests_properties(PPC64Phase58Tests PROPERTIES TIMEOUT 3600)
 # Historical qualification binaries retain their original unsupported frontier.
 foreach(phase IN ITEMS 41 54 56)
     target_compile_definitions(test_ppc64_phase${phase} PRIVATE PPC64_LEGACY_MULLD_UNSUPPORTED=1)
+endforeach()
+foreach(phase IN ITEMS 54 55 56 57)
+    target_compile_definitions(test_ppc64_phase${phase} PRIVATE
+        PPC64_LEGACY_MULLI_UNSUPPORTED=1)
 endforeach()
 
 # Hosted PPC64 console demonstration; consumes real stdio through the bridge.

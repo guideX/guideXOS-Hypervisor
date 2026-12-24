@@ -1,0 +1,28 @@
+Current Phase 58 focused qualification:
+- Debug: exit 0; 232,667 reported checks, 232,665 unique Phase 58 checks, 0 failures.
+- Release: exit 0; 232,667 reported checks, 232,665 unique Phase 58 checks, 0 failures.
+- Cumulative unique focused checks through Phase 58: 2,475,247.
+
+Accepted Phase 57 full-selection regression evidence:
+- Phase 1-56 selection: 55/56 passed in Debug and 55/56 in Release.
+- Phase 57 target: passed in Debug and Release.
+- Six unavailable non-PPC64 executables: SyscallTests, DebuggerTests, ProfilerTests, FuzzerTests, VMIsolationTests, and ELFValidationTests.
+- The Phase 57 report records inherited Phase 16 exactRecovery intermittency and reproduction with the original baseline PPC64 plugin.
+
+Phase 58 Debug CTest full selection:
+- Existing build/phase55-debug tree, 72 registered tests: 65 passed, six unavailable/not run, and PPC64Phase16Tests failed; CTest exit 8.
+- The six unavailable tests were SyscallTests, DebuggerTests, ProfilerTests, FuzzerTests, VMIsolationTests, and ELFValidationTests.
+- PPC64Phase16Tests failed at exactRecovery, first mismatch byte 4103.
+- Full CTest log and exit code are preserved in regression-debug-ctest.txt and regression-debug-exit.txt.
+
+Phase 58 Release CTest attempt:
+- Existing build/phase55-release tree, 72 registered tests: five passed (Phase 41 and Phases 54-57), 66 not run because their executables were absent from this build tree, and PPC64ConsoleRedirectedStdioSmoke failed to launch the absent ppc64_console_demo.exe; CTest exit 8.
+- The Release tree's missing tests include the general tests, Phases 1-40, and Phases 42-53. This incomplete selection is not counted as a passing full Release regression.
+- An additional targeted Release CTest run from build/phase51-release passed PPC64 Phases 51, 52, and 53 (3/3, exit 0).
+- Thus the available Release regression targets checked in this phase (41, 51-57) passed; Phases 1-40 and 42-50 rely on the accepted Phase 57 full-selection evidence.
+
+Phase 16 recovery recheck (Debug, correct working directory): run exit codes 0,1,1,1,1 (1/5 passed); four failures at exactRecovery, first mismatch byte 4103. This is consistent with the inherited intermittent recovery failure.
+
+IA-64 supplemental serialization recheck: exit 3 at test_isa_plugin.cpp:1551, assertion GetGRNaTPhysical(NUM_GENERAL_REGISTERS), the known NaT serialization exception.
+
+Historical manifests verified from Phase 57 evidence: Phase 54, 321 entries; Phase 55, 602 entries; Phase 56, 914 entries; zero mismatches in each.

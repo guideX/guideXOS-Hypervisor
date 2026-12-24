@@ -268,6 +268,7 @@ constexpr int MAX_NESTED_EXCEPTIONS = 16;
 
 // Primary opcodes (bits 26-31) covered by Phase 1 + Phase 2.
 constexpr uint8_t OPCODE_TDI = 2;
+constexpr uint8_t OPCODE_MULLI = 7;
 constexpr uint8_t OPCODE_SUBFIC = 8;
 constexpr uint8_t OPCODE_ADDI = 14;
 constexpr uint8_t OPCODE_ADDIS = 15;
@@ -501,6 +502,7 @@ struct PPC64Fault {
 
 enum class DecodedKind {
     TDI,        // tdi (D-form, 64-bit signed/unsigned immediate trap tests)
+    MULLI,      // mulli (D-form, low 64-bit signed immediate product)
     ADDI,
     ADDIS,
     ORI,

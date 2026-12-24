@@ -1,0 +1,283 @@
+Test project D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug
+      Start  1: BasicTests
+ 1/72 Test  #1: BasicTests .........................   Passed    0.80 sec
+      Start  2: NewInstructionTests
+ 2/72 Test  #2: NewInstructionTests ................   Passed    2.80 sec
+      Start  3: EfiMemoryMapTests
+ 3/72 Test  #3: EfiMemoryMapTests ..................   Passed    0.49 sec
+      Start  4: IA64SalTests
+ 4/72 Test  #4: IA64SalTests .......................   Passed    0.47 sec
+      Start  5: VMCheckpointTests
+ 5/72 Test  #5: VMCheckpointTests ..................   Passed    0.67 sec
+      Start  6: SyscallTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_syscall_dispatcher.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_syscall_dispatcher.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_syscall_dispatcher.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Release/test_syscall_dispatcher.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Release/test_syscall_dispatcher.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Debug/test_syscall_dispatcher.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Debug/test_syscall_dispatcher.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/MinSizeRel/test_syscall_dispatcher.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/MinSizeRel/test_syscall_dispatcher.exe.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_syscall_dispatcher.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_debugger.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_profiler.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_fuzzer.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_vm_isolation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/RelWithDebInfo/test_syscall_dispatcher.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/RelWithDebInfo/test_syscall_dispatcher.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Deployment/test_syscall_dispatcher.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Deployment/test_syscall_dispatcher.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Development/test_syscall_dispatcher.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Development/test_syscall_dispatcher.exe.exe
+ 6/72 Test  #6: SyscallTests .......................***Not Run   0.00 sec
+      Start  7: DebuggerTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_debugger.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_debugger.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_debugger.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Release/test_debugger.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Release/test_debugger.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Debug/test_debugger.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Debug/test_debugger.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/MinSizeRel/test_debugger.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/MinSizeRel/test_debugger.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/RelWithDebInfo/test_debugger.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/RelWithDebInfo/test_debugger.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Deployment/test_debugger.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Deployment/test_debugger.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Development/test_debugger.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Development/test_debugger.exe.exe
+ 7/72 Test  #7: DebuggerTests ......................***Not Run   0.00 sec
+      Start  8: ProfilerTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_profiler.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_profiler.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_profiler.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Release/test_profiler.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Release/test_profiler.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Debug/test_profiler.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Debug/test_profiler.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/MinSizeRel/test_profiler.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/MinSizeRel/test_profiler.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/RelWithDebInfo/test_profiler.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/RelWithDebInfo/test_profiler.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Deployment/test_profiler.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Deployment/test_profiler.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Development/test_profiler.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Development/test_profiler.exe.exe
+ 8/72 Test  #8: ProfilerTests ......................***Not Run   0.00 sec
+      Start  9: FuzzerTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_fuzzer.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_fuzzer.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_fuzzer.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Release/test_fuzzer.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Release/test_fuzzer.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Debug/test_fuzzer.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Debug/test_fuzzer.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/MinSizeRel/test_fuzzer.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/MinSizeRel/test_fuzzer.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/RelWithDebInfo/test_fuzzer.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/RelWithDebInfo/test_fuzzer.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Deployment/test_fuzzer.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Deployment/test_fuzzer.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Development/test_fuzzer.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Development/test_fuzzer.exe.exe
+ 9/72 Test  #9: FuzzerTests ........................***Not Run   0.00 sec
+      Start 10: VMIsolationTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_vm_isolation.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_vm_isolation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_vm_isolation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Release/test_vm_isolation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Release/test_vm_isolation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Debug/test_vm_isolation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Debug/test_vm_isolation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/MinSizeRel/test_vm_isolation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/MinSizeRel/test_vm_isolation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/RelWithDebInfo/test_vm_isolation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/RelWithDebInfo/test_vm_isolation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Deployment/test_vm_isolation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Deployment/test_vm_isolation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Development/test_vm_isolation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Development/test_vm_isolation.exe.exe
+10/72 Test #10: VMIsolationTests ...................***Not Run   0.00 sec
+      Start 11: RiscVDecoderSmokeTest
+11/72 Test #11: RiscVDecoderSmokeTest ..............   Passed    0.84 sec
+      Start 12: PPC64Phase1Tests
+12/72 Test #12: PPC64Phase1Tests ...................   Passed    0.66 sec
+      Start 13: PPC64Phase2Tests
+13/72 Test #13: PPC64Phase2Tests ...................   Passed    0.72 sec
+      Start 14: PPC64Phase3Tests
+14/72 Test #14: PPC64Phase3Tests ...................   Passed    0.55 sec
+      Start 15: PPC64Phase4Tests
+15/72 Test #15: PPC64Phase4Tests ...................   Passed    0.50 sec
+      Start 16: PPC64Phase5Tests
+16/72 Test #16: PPC64Phase5Tests ...................   Passed    0.72 sec
+      Start 17: PPC64Phase6Tests
+17/72 Test #17: PPC64Phase6Tests ...................   Passed    1.00 sec
+      Start 18: PPC64Phase7Tests
+18/72 Test #18: PPC64Phase7Tests ...................   Passed    0.80 sec
+      Start 19: PPC64Phase8Tests
+19/72 Test #19: PPC64Phase8Tests ...................   Passed    0.92 sec
+      Start 20: PPC64Phase9Tests
+20/72 Test #20: PPC64Phase9Tests ...................   Passed   11.33 sec
+      Start 21: PPC64Phase10Tests
+21/72 Test #21: PPC64Phase10Tests ..................   Passed    5.94 sec
+      Start 22: PPC64Phase11Tests
+22/72 Test #22: PPC64Phase11Tests ..................   Passed    2.86 sec
+      Start 23: PPC64Phase12Tests
+23/72 Test #23: PPC64Phase12Tests ..................   Passed    8.41 sec
+      Start 24: PPC64Phase13Tests
+24/72 Test #24: PPC64Phase13Tests ..................   Passed    4.26 sec
+      Start 25: PPC64Phase14Tests
+25/72 Test #25: PPC64Phase14Tests ..................   Passed    3.38 sec
+      Start 26: PPC64Phase15Tests
+26/72 Test #26: PPC64Phase15Tests ..................   Passed    1.76 sec
+      Start 27: ELFValidationTests
+Could not find executable D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_elf_validation.exe
+Looked in the following places:
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_elf_validation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_elf_validation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Release/test_elf_validation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Release/test_elf_validation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Debug/test_elf_validation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Debug/test_elf_validation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/MinSizeRel/test_elf_validation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/MinSizeRel/test_elf_validation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/RelWithDebInfo/test_elf_validation.exe
+Unable to find executable: D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/test_elf_validation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/RelWithDebInfo/test_elf_validation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Deployment/test_elf_validation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Deployment/test_elf_validation.exe.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Development/test_elf_validation.exe
+D:/dev/guideXOSHypervisor_PPC64/build/phase55-debug/bin/Development/test_elf_validation.exe.exe
+27/72 Test #27: ELFValidationTests .................***Not Run   0.00 sec
+      Start 28: PPC64Phase16Tests
+28/72 Test #28: PPC64Phase16Tests ..................***Failed    4.03 sec
+Registered ISA plugin: PPC64
+Registered ISA plugin: IA-64
+[2026-12-24T11:47:35] native stdout logging started
+Log file: D:\dev\guideXOSHypervisor_PPC64\build\phase55-debug\bin\logs\native-20261224-114735.log
+[2026-12-24T11:47:35] native stderr logging started
+Log file: D:\dev\guideXOSHypervisor_PPC64\build\phase55-debug\bin\logs\native-error-20261224-114735.log
+PPC64 Phase 16 nonblocking stdout transport acceptance
+[phase16-A-through-F-bounded-output-accounting]
+[phase16-D-zero-progress-retry]
+[phase16-C-guest-retries-H_BUSY-after-reader-recovery]
+[phase16-GH-failure-cancellation-and-teardown]
+[phase16-FI-generation-and-two-VM-isolation]
+[phase16-handle-character-device-classification]
+[phase16-A-L-authentic-guest-over-real-stdio-pipes]
+[phase16-BCH-stalled-reader-recovery-and-cancel]
+[phase16-BCE-authentic-guest-stall-recovery-control-checkpoint]
+real guest recovery diagnostics: actual=8192 expected=8192 confirmed=8192 uncertain=0 handoff=0 terminal=0 state=1 worker=0 mismatch=4103
+FAIL D:/dev/guideXOSHypervisor_PPC64/tests/test_ppc64_phase16.cpp:1030: exactRecovery
+[phase16-G-real-broken-pipe]
+[phase16-L-slow-reader-child-process-pipeline]
+PPC64 Phase 16: 1522 checks, 1 failures
+
+      Start 29: PPC64Phase17Tests
+29/72 Test #29: PPC64Phase17Tests ..................   Passed    2.28 sec
+      Start 30: PPC64Phase18Tests
+30/72 Test #30: PPC64Phase18Tests ..................   Passed    1.52 sec
+      Start 31: PPC64Phase19Tests
+31/72 Test #31: PPC64Phase19Tests ..................   Passed   10.99 sec
+      Start 32: PPC64Phase20Tests
+32/72 Test #32: PPC64Phase20Tests ..................   Passed    7.28 sec
+      Start 33: PPC64Phase21Tests
+33/72 Test #33: PPC64Phase21Tests ..................   Passed    0.37 sec
+      Start 34: PPC64Phase22Tests
+34/72 Test #34: PPC64Phase22Tests ..................   Passed    5.78 sec
+      Start 35: PPC64Phase23Tests
+35/72 Test #35: PPC64Phase23Tests ..................   Passed   20.78 sec
+      Start 36: PPC64Phase24Tests
+36/72 Test #36: PPC64Phase24Tests ..................   Passed   30.52 sec
+      Start 37: PPC64Phase25Tests
+37/72 Test #37: PPC64Phase25Tests ..................   Passed   28.29 sec
+      Start 38: PPC64Phase26Tests
+38/72 Test #38: PPC64Phase26Tests ..................   Passed   30.97 sec
+      Start 39: PPC64Phase27Tests
+39/72 Test #39: PPC64Phase27Tests ..................   Passed   62.91 sec
+      Start 40: PPC64Phase28Tests
+40/72 Test #40: PPC64Phase28Tests ..................   Passed   32.14 sec
+      Start 41: PPC64Phase29Tests
+41/72 Test #41: PPC64Phase29Tests ..................   Passed  145.06 sec
+      Start 42: PPC64Phase30Tests
+42/72 Test #42: PPC64Phase30Tests ..................   Passed  117.73 sec
+      Start 43: PPC64Phase31Tests
+43/72 Test #43: PPC64Phase31Tests ..................   Passed    0.23 sec
+      Start 44: PPC64Phase31LinuxReplayTests
+44/72 Test #44: PPC64Phase31LinuxReplayTests .......   Passed  158.35 sec
+      Start 45: PPC64Phase32Tests
+45/72 Test #45: PPC64Phase32Tests ..................   Passed  182.45 sec
+      Start 46: PPC64Phase33Tests
+46/72 Test #46: PPC64Phase33Tests ..................   Passed   66.94 sec
+      Start 47: PPC64Phase34Tests
+47/72 Test #47: PPC64Phase34Tests ..................   Passed  142.78 sec
+      Start 48: PPC64Phase35Tests
+48/72 Test #48: PPC64Phase35Tests ..................   Passed  154.51 sec
+      Start 49: PPC64Phase36Tests
+49/72 Test #49: PPC64Phase36Tests ..................   Passed  185.39 sec
+      Start 50: PPC64Phase37Tests
+50/72 Test #50: PPC64Phase37Tests ..................   Passed  198.20 sec
+      Start 51: PPC64Phase38Tests
+51/72 Test #51: PPC64Phase38Tests ..................   Passed  151.45 sec
+      Start 52: PPC64Phase39Tests
+52/72 Test #52: PPC64Phase39Tests ..................   Passed  121.08 sec
+      Start 53: PPC64Phase40Tests
+53/72 Test #53: PPC64Phase40Tests ..................   Passed   83.87 sec
+      Start 54: PPC64Phase41Tests
+54/72 Test #54: PPC64Phase41Tests ..................   Passed   97.13 sec
+      Start 55: PPC64Phase42Tests
+55/72 Test #55: PPC64Phase42Tests ..................   Passed  120.49 sec
+      Start 56: PPC64Phase43Tests
+56/72 Test #56: PPC64Phase43Tests ..................   Passed   79.97 sec
+      Start 57: PPC64Phase44Tests
+57/72 Test #57: PPC64Phase44Tests ..................   Passed   82.52 sec
+      Start 58: PPC64Phase45Tests
+58/72 Test #58: PPC64Phase45Tests ..................   Passed  104.94 sec
+      Start 59: PPC64Phase46Tests
+59/72 Test #59: PPC64Phase46Tests ..................   Passed  106.04 sec
+      Start 60: PPC64Phase47Tests
+60/72 Test #60: PPC64Phase47Tests ..................   Passed  140.00 sec
+      Start 61: PPC64Phase48Tests
+61/72 Test #61: PPC64Phase48Tests ..................   Passed  138.19 sec
+      Start 62: PPC64Phase49Tests
+62/72 Test #62: PPC64Phase49Tests ..................   Passed  118.73 sec
+      Start 63: PPC64Phase50Tests
+63/72 Test #63: PPC64Phase50Tests ..................   Passed  117.61 sec
+      Start 64: PPC64Phase51Tests
+64/72 Test #64: PPC64Phase51Tests ..................   Passed  111.59 sec
+      Start 65: PPC64Phase52Tests
+65/72 Test #65: PPC64Phase52Tests ..................   Passed  104.39 sec
+      Start 66: PPC64Phase53Tests
+66/72 Test #66: PPC64Phase53Tests ..................   Passed  101.55 sec
+      Start 67: PPC64Phase54Tests
+67/72 Test #67: PPC64Phase54Tests ..................   Passed  100.07 sec
+      Start 68: PPC64Phase55Tests
+68/72 Test #68: PPC64Phase55Tests ..................   Passed   99.57 sec
+      Start 69: PPC64Phase56Tests
+69/72 Test #69: PPC64Phase56Tests ..................   Passed   97.20 sec
+      Start 70: PPC64Phase57Tests
+70/72 Test #70: PPC64Phase57Tests ..................   Passed  105.58 sec
+      Start 71: PPC64ConsoleRedirectedStdioSmoke
+71/72 Test #71: PPC64ConsoleRedirectedStdioSmoke ...   Passed    0.21 sec
+      Start 72: PPC64ConsoleRecoveryDemo
+72/72 Test #72: PPC64ConsoleRecoveryDemo ...........   Passed    0.03 sec
+
+90% tests passed, 7 tests failed out of 72
+
+Total Test time (real) = 3821.77 sec
+
+The following tests FAILED:
+	  6 - SyscallTests (Not Run)
+	  7 - DebuggerTests (Not Run)
+	  8 - ProfilerTests (Not Run)
+	  9 - FuzzerTests (Not Run)
+	 10 - VMIsolationTests (Not Run)
+	 27 - ELFValidationTests (Not Run)
+	 28 - PPC64Phase16Tests (Failed)
+Errors while running CTest
