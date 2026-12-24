@@ -157,7 +157,9 @@ private:
     static int64_t signExtend13(uint16_t value);
     bool deliverIllegalInstructionTrap();
     bool deliverPrivilegedOpcodeTrap();
+    bool deliverPrivilegedActionTrap();
     bool deliverMemAddressNotAlignedTrap();
+    ISAExecutionResult validateDataAddress(uint64_t& address, unsigned width);
     ISAExecutionResult returnFromTrap(bool done);
 
     SPARC64ISAState state_;

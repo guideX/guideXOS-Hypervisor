@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <cassert>
 #include <memory>
+#include <mutex>
 #include <utility>
 #include <map>
 #include "IMemory.h"
@@ -83,8 +84,8 @@ public:
             "Memory::read<T> only supports uint8_t, uint32_t, uint64_t"
         );
         
+        std::lock_guard<std::recursive_mutex> lock(*dataMutex_);
         checkBounds(address, sizeof(T));
-        
         T value;
         std::memcpy(&value, &data_[address], sizeof(T));
         return value;
@@ -106,14 +107,19 @@ public:
             "Memory::write<T> only supports uint8_t, uint32_t, uint64_t"
         );
         
+        std::lock_guard<std::recursive_mutex> lock(*dataMutex_);
         checkBounds(address, sizeof(T));
-        
         std::memcpy(&data_[address], &value, sizeof(T));
     }
 
     // IMemory interface implementation
     void Read(uint64_t address, uint8_t* dest, size_t size) const override;
     void Write(uint64_t address, const uint8_t* src, size_t size) override;
+    uint64_t AtomicCompareExchange(uint64_t address, unsigned width,
+                                   uint64_t expected, uint64_t replacement,
+                                   bool littleEndian) override;
+    uint64_t AtomicExchange(uint64_t address, unsigned width,
+                            uint64_t replacement, bool littleEndian) override;
     void loadBuffer(uint64_t address, const uint8_t* buffer, size_t size) override;
     void loadBuffer(uint64_t address, const std::vector<uint8_t>& buffer) override;
     size_t GetTotalSize() const override { return data_.size(); }
@@ -156,6 +162,7 @@ private:
  * @throws std::out_of_range if access is out of bounds
  */
 void checkBounds(uint64_t address, size_t size) const;
+void preflightAtomicAccess(uint64_t address, size_t size) const;
 
 /**
  * Perform MMU-aware read with permission checks and hooks
@@ -179,6 +186,8 @@ void mmuWrite(uint64_t address, const uint8_t* src, size_t size);
 std::vector<uint8_t> data_;      // Flat physical memory storage
 std::unique_ptr<MMU> mmu_;       // Memory Management Unit
  std::vector<IMemoryMappedDevice*> devices_;
+std::shared_ptr<std::recursive_mutex> dataMutex_ =
+    std::make_shared<std::recursive_mutex>();
 };
 
 // Legacy alias for compatibility

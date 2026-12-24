@@ -19,6 +19,7 @@ constexpr uint32_t kStateVersion = 3;
 constexpr uint16_t kIllegalInstructionTrap = 0x010;
 constexpr uint16_t kPrivilegedOpcodeTrap = 0x011;
 constexpr uint16_t kMemAddressNotAlignedTrap = 0x034;
+constexpr uint16_t kPrivilegedActionTrap = 0x037;
 constexpr uint64_t kUltraSparcIiRedStateVector = 0xFFFFFFFFF0000000ULL;
 constexpr uint64_t kAddressMask32 = 0xffffffffULL;
 constexpr uint64_t kUltraSparcIiVAHoleBegin = 0x0000080000000000ULL;
@@ -140,6 +141,77 @@ bool isIntegerLoad(uint8_t op3) {
 
 bool isIntegerStore(uint8_t op3) {
     return op3 == 0x04 || op3 == 0x05 || op3 == 0x06 || op3 == 0x0e;
+}
+
+bool isAlternateIntegerLoad(uint8_t op3) {
+    return op3 == 0x10 || op3 == 0x11 || op3 == 0x12 ||
+           op3 == 0x18 || op3 == 0x19 || op3 == 0x1a || op3 == 0x1b;
+}
+
+bool isAlternateIntegerStore(uint8_t op3) {
+    return op3 == 0x14 || op3 == 0x15 || op3 == 0x16 || op3 == 0x1e;
+}
+
+bool isAtomicMemoryOp(uint8_t op3) {
+    return op3 == 0x0d || op3 == 0x0f || op3 == 0x1d || op3 == 0x1f ||
+           op3 == 0x3c || op3 == 0x3e;
+}
+
+bool isAlternateASIAtomic(uint8_t op3) {
+    return op3 == 0x1d || op3 == 0x1f || op3 == 0x3c || op3 == 0x3e;
+}
+
+unsigned alternateIntegerMemoryWidth(uint8_t op3) {
+    switch (op3) {
+        case 0x11: case 0x19: case 0x15: return 1;
+        case 0x12: case 0x1a: case 0x16: return 2;
+        case 0x10: case 0x18: case 0x14: return 4;
+        case 0x1b: case 0x1e: return 8;
+        default: return 0;
+    }
+}
+
+bool isSupportedPrimaryASI(uint8_t asi) {
+    return asi == 0x80 || asi == 0x88;
+}
+
+bool isLittleEndianASI(uint8_t asi) {
+    return asi == 0x88;
+}
+
+const char* alternateMemoryMnemonic(uint8_t op3) {
+    switch (op3) {
+        case 0x10: return "lduwa";
+        case 0x11: return "lduba";
+        case 0x12: return "lduha";
+        case 0x13: return "ldda";
+        case 0x14: return "stwa";
+        case 0x15: return "stba";
+        case 0x16: return "stha";
+        case 0x17: return "stda";
+        case 0x18: return "ldswa";
+        case 0x19: return "ldsba";
+        case 0x1a: return "ldsha";
+        case 0x1b: return "ldxa";
+        case 0x1e: return "stxa";
+        default: return nullptr;
+    }
+}
+
+const char* atomicMnemonic(uint8_t op3) {
+    switch (op3) {
+        case 0x0d: return "ldstub";
+        case 0x0f: return "swap";
+        case 0x1d: return "ldstuba";
+        case 0x1f: return "swapa";
+        case 0x3c: return "casa";
+        case 0x3e: return "casxa";
+        default: return nullptr;
+    }
+}
+
+bool supportedASIPrivilege(uint8_t asi, uint16_t pstate) {
+    return (asi & 0x80U) != 0 || (pstate & SPARC64ISAState::PStatePriv) != 0;
 }
 
 unsigned integerMemoryWidth(uint8_t op3) {
@@ -298,6 +370,50 @@ std::string instructionText(const uint32_t word, uint8_t op, uint8_t op2, uint8_
     }
 
     if (op == kOpFormat3 || op == kOpLoadStore) {
+        if (op == kOpLoadStore) {
+            if (const char* mnemonic = alternateMemoryMnemonic(op3); mnemonic != nullptr) {
+                const bool store = isAlternateIntegerStore(op3) || op3 == 0x17;
+                const uint8_t rs2 = static_cast<uint8_t>(word & 0x1fU);
+                text << mnemonic << ' ';
+                if (store) text << registerName(rd) << ", ";
+                text << '[' << registerName(rs1);
+                if (immediate) {
+                    const int64_t offset = signExtend13Local(static_cast<uint16_t>(word & 0x1fffU));
+                    if (offset > 0) text << " + " << offset;
+                    else if (offset < 0) text << " - " << -offset;
+                } else if (rs2 != 0) {
+                    text << " + " << registerName(rs2);
+                }
+                text << "] " << (immediate ? "%asi" : "0x");
+                if (!immediate) text << std::hex << static_cast<unsigned>((word >> 5) & 0xffU);
+                if (!store) text << ", " << registerName(rd);
+                return text.str();
+            }
+            if (const char* mnemonic = atomicMnemonic(op3); mnemonic != nullptr) {
+                const bool alternate = isAlternateASIAtomic(op3);
+                const bool compareSwap = op3 == 0x3c || op3 == 0x3e;
+                const uint8_t rs2 = static_cast<uint8_t>(word & 0x1fU);
+                text << mnemonic << " [" << registerName(rs1);
+                if (!compareSwap && immediate) {
+                    const int64_t offset = signExtend13Local(static_cast<uint16_t>(word & 0x1fffU));
+                    if (offset > 0) text << " + " << offset;
+                    else if (offset < 0) text << " - " << -offset;
+                } else if (!compareSwap && rs2 != 0) {
+                    text << " + " << registerName(rs2);
+                }
+                text << ']';
+                if (alternate) {
+                    text << ' ' << (immediate ? "%asi" : "0x");
+                    if (!immediate) text << std::hex << static_cast<unsigned>((word >> 5) & 0xffU);
+                }
+                if (op3 == 0x3c || op3 == 0x3e) {
+                    text << ", " << registerName(rs2) << ", " << registerName(rd);
+                } else {
+                    text << ", " << registerName(rd);
+                }
+                return text.str();
+            }
+        }
         if (op3 <= 0x0b) {
             const char* mnemonic = nullptr;
             switch (op3) {
@@ -851,8 +967,31 @@ bool SPARC64ISAPlugin::deliverPrivilegedOpcodeTrap() {
     return enterSynchronousTrap(kPrivilegedOpcodeTrap);
 }
 
+bool SPARC64ISAPlugin::deliverPrivilegedActionTrap() {
+    return enterSynchronousTrap(kPrivilegedActionTrap);
+}
+
 bool SPARC64ISAPlugin::deliverMemAddressNotAlignedTrap() {
     return enterSynchronousTrap(kMemAddressNotAlignedTrap);
+}
+
+ISAExecutionResult SPARC64ISAPlugin::validateDataAddress(uint64_t& address, unsigned width) {
+    if ((state_.getPState() & SPARC64ISAState::PStateAM) != 0) {
+        address &= kAddressMask32;
+    }
+    if (width > 1 && (address & (width - 1U)) != 0) {
+        return deliverMemAddressNotAlignedTrap()
+            ? ISAExecutionResult::TRAP : ISAExecutionResult::EXCEPTION;
+    }
+    if ((state_.getPState() & SPARC64ISAState::PStateAM) == 0 &&
+        (canonicalIIiAddress(address) != address || isIIiAddressInHole(address))) {
+        std::ostringstream diagnostic;
+        diagnostic << "SPARC64 data address 0x" << std::hex << address
+                   << " is outside the supported UltraSPARC-IIi virtual-address ranges";
+        lastDiagnostic_ = diagnostic.str();
+        return ISAExecutionResult::EXCEPTION;
+    }
+    return ISAExecutionResult::CONTINUE;
 }
 
 ISAExecutionResult SPARC64ISAPlugin::returnFromTrap(bool done) {
@@ -1000,7 +1139,19 @@ ISADecodeResult SPARC64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
             (decoded_.word & 0x1fe0U) != 0) {
             defined = false;
         }
+        if (defined && decoded_.op3 == 0x0f && !decoded_.immediate &&
+            (decoded_.word & 0x1fe0U) != 0) {
+            defined = false;
+        }
+        if (defined && (decoded_.op3 == 0x3c || decoded_.op3 == 0x3e) &&
+            decoded_.immediate && (decoded_.word & 0x1fe0U) != 0) {
+            defined = false;
+        }
         if (defined && (decoded_.op3 == 0x03 || decoded_.op3 == 0x07) &&
+            (decoded_.rd & 1U) != 0) {
+            defined = false;
+        }
+        if (defined && (decoded_.op3 == 0x13 || decoded_.op3 == 0x17) &&
             (decoded_.rd & 1U) != 0) {
             defined = false;
         }
@@ -1084,6 +1235,128 @@ ISAExecutionResult SPARC64ISAPlugin::execute(IMemory& memory, const ISADecodeRes
             return ISAExecutionResult::EXCEPTION;
         }
 
+        const uint64_t nextPC = state_.getNPC();
+        state_.setPCAndNPC(nextPC, nextPC + 4U);
+        lastDiagnostic_.clear();
+        return ISAExecutionResult::CONTINUE;
+    }
+    if (decoded_.op == kOpLoadStore &&
+        (isAlternateIntegerLoad(decoded_.op3) || isAlternateIntegerStore(decoded_.op3))) {
+        const bool load = isAlternateIntegerLoad(decoded_.op3);
+        const unsigned width = alternateIntegerMemoryWidth(decoded_.op3);
+        const uint8_t asi = decoded_.immediate
+            ? state_.getASI() : static_cast<uint8_t>((word >> 5) & 0xffU);
+        if (!supportedASIPrivilege(asi, state_.getPState())) {
+            if (deliverPrivilegedActionTrap()) return ISAExecutionResult::TRAP;
+            return ISAExecutionResult::EXCEPTION;
+        }
+
+        const uint64_t base = state_.readRegister(decoded_.rs1);
+        const uint64_t offset = decoded_.immediate
+            ? static_cast<uint64_t>(signExtend13(static_cast<uint16_t>(word & 0x1fffU)))
+            : state_.readRegister(decoded_.rs2);
+        uint64_t address = base + offset;
+        const ISAExecutionResult addressResult = validateDataAddress(address, width);
+        if (addressResult != ISAExecutionResult::CONTINUE) return addressResult;
+        if (!isSupportedPrimaryASI(asi)) {
+            std::ostringstream diagnostic;
+            diagnostic << "Unsupported SPARC V9 ASI 0x" << std::hex
+                       << static_cast<unsigned>(asi)
+                       << " for alternate integer access; only primary 0x80 and primary-little 0x88 are modeled";
+            lastDiagnostic_ = diagnostic.str();
+            return ISAExecutionResult::EXCEPTION;
+        }
+
+        uint8_t bytes[8]{};
+        const bool littleEndian = isLittleEndianASI(asi);
+        try {
+            if (load) {
+                memory.Read(address, bytes, width);
+                uint64_t value = decodeIntegerMemoryValue(bytes, width, littleEndian);
+                if (decoded_.op3 == 0x18 || decoded_.op3 == 0x19 || decoded_.op3 == 0x1a) {
+                    value = signExtendMemoryValue(value, width);
+                }
+                state_.writeRegister(decoded_.rd, value);
+            } else {
+                const uint64_t source = state_.readRegister(decoded_.rd);
+                encodeIntegerMemoryValue(source, bytes, width, littleEndian);
+                memory.Write(address, bytes, width);
+            }
+        } catch (const std::exception& error) {
+            std::ostringstream diagnostic;
+            diagnostic << "SPARC64 alternate-space data access failed at 0x" << std::hex
+                       << address << " (ASI 0x" << static_cast<unsigned>(asi) << ", "
+                       << std::dec << width << " bytes): " << error.what();
+            lastDiagnostic_ = diagnostic.str();
+            return ISAExecutionResult::EXCEPTION;
+        }
+        const uint64_t nextPC = state_.getNPC();
+        state_.setPCAndNPC(nextPC, nextPC + 4U);
+        lastDiagnostic_.clear();
+        return ISAExecutionResult::CONTINUE;
+    }
+    if (decoded_.op == kOpLoadStore && isAtomicMemoryOp(decoded_.op3)) {
+        const uint8_t op3 = decoded_.op3;
+        const bool compareSwap = op3 == 0x3c || op3 == 0x3e;
+        const bool loadStoreByte = op3 == 0x0d || op3 == 0x1d;
+        const unsigned width = compareSwap ? (op3 == 0x3e ? 8U : 4U)
+                                           : (loadStoreByte ? 1U : 4U);
+        const bool alternate = isAlternateASIAtomic(op3);
+        const uint8_t asi = alternate
+            ? (decoded_.immediate ? state_.getASI()
+                                  : static_cast<uint8_t>((word >> 5) & 0xffU))
+            : 0;
+        if (alternate && !supportedASIPrivilege(asi, state_.getPState())) {
+            if (deliverPrivilegedActionTrap()) return ISAExecutionResult::TRAP;
+            return ISAExecutionResult::EXCEPTION;
+        }
+
+        // CASA/CASXA have no displacement: rs1 is the complete address.
+        // SWAP and LDSTUB use the ordinary register/immediate address form.
+        uint64_t address = state_.readRegister(decoded_.rs1);
+        if (!compareSwap) {
+            const uint64_t offset = decoded_.immediate
+                ? static_cast<uint64_t>(signExtend13(static_cast<uint16_t>(word & 0x1fffU)))
+                : state_.readRegister(decoded_.rs2);
+            address += offset;
+        }
+        const ISAExecutionResult addressResult = validateDataAddress(address, width);
+        if (addressResult != ISAExecutionResult::CONTINUE) return addressResult;
+        if (alternate && !isSupportedPrimaryASI(asi)) {
+            std::ostringstream diagnostic;
+            diagnostic << "Unsupported SPARC V9 ASI 0x" << std::hex
+                       << static_cast<unsigned>(asi)
+                       << " for atomic access; only primary 0x80 and primary-little 0x88 are modeled";
+            lastDiagnostic_ = diagnostic.str();
+            return ISAExecutionResult::EXCEPTION;
+        }
+
+        const uint16_t endianBit = state_.getTL() == 0
+            ? SPARC64ISAState::PStateCLE : SPARC64ISAState::PStateTLE;
+        const bool littleEndian = alternate
+            ? isLittleEndianASI(asi) : ((state_.getPState() & endianBit) != 0);
+        uint64_t observed = 0;
+        try {
+            if (compareSwap) {
+                // Capture expected and replacement before rd receives the old value.
+                const uint64_t expected = state_.readRegister(decoded_.rs2);
+                const uint64_t replacement = state_.readRegister(decoded_.rd);
+                observed = memory.AtomicCompareExchange(address, width, expected,
+                                                        replacement, littleEndian);
+            } else {
+                const uint64_t replacement = loadStoreByte
+                    ? 0xffULL : state_.readRegister(decoded_.rd);
+                observed = memory.AtomicExchange(address, width, replacement, littleEndian);
+            }
+        } catch (const std::exception& error) {
+            std::ostringstream diagnostic;
+            diagnostic << "SPARC64 atomic access failed at 0x" << std::hex << address;
+            if (alternate) diagnostic << " (ASI 0x" << static_cast<unsigned>(asi) << ')';
+            diagnostic << ": " << error.what();
+            lastDiagnostic_ = diagnostic.str();
+            return ISAExecutionResult::EXCEPTION;
+        }
+        state_.writeRegister(decoded_.rd, observed);
         const uint64_t nextPC = state_.getNPC();
         state_.setPCAndNPC(nextPC, nextPC + 4U);
         lastDiagnostic_.clear();

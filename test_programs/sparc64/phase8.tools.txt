@@ -1,0 +1,3 @@
+E:\CodexArtifacts\guideXOS_Hypervisor\sparc-bcc-tools\sparc-elf-as.exe: GNU assembler (GNU Binutils) 2.19.51.20090520
+E:\CodexArtifacts\guideXOS_Hypervisor\sparc-bcc-tools\sparc-elf-objcopy.exe: GNU objcopy (GNU Binutils) 2.19.51.20090520
+E:\CodexArtifacts\guideXOS_Hypervisor\sparc-bcc-tools\sparc-elf-objdump.exe: GNU objdump (GNU Binutils) 2.19.51.20090520

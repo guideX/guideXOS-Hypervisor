@@ -6,6 +6,62 @@
 
 namespace ia64 {
 
+namespace {
+
+uint64_t decodeAtomicBytes(const uint8_t* bytes, unsigned width, bool littleEndian) {
+    uint64_t value = 0;
+    if (littleEndian) {
+        for (unsigned i = 0; i < width; ++i) {
+            value |= static_cast<uint64_t>(bytes[i]) << (8U * i);
+        }
+    } else {
+        for (unsigned i = 0; i < width; ++i) {
+            value = (value << 8) | bytes[i];
+        }
+    }
+    return value;
+}
+
+void encodeAtomicBytes(uint64_t value, uint8_t* bytes, unsigned width, bool littleEndian) {
+    for (unsigned i = 0; i < width; ++i) {
+        const unsigned shift = littleEndian ? 8U * i : 8U * (width - 1U - i);
+        bytes[i] = static_cast<uint8_t>(value >> shift);
+    }
+}
+
+} // namespace
+
+uint64_t IMemory::AtomicCompareExchange(uint64_t address, unsigned width,
+                                        uint64_t expected, uint64_t replacement,
+                                        bool littleEndian) {
+    if (width != 4 && width != 8) {
+        throw std::invalid_argument("atomic compare-exchange width must be 4 or 8");
+    }
+    uint8_t bytes[8]{};
+    Read(address, bytes, width);
+    const uint64_t mask = width == 4 ? 0xffffffffULL : UINT64_MAX;
+    const uint64_t observed = decodeAtomicBytes(bytes, width, littleEndian) & mask;
+    if (observed == (expected & mask)) {
+        encodeAtomicBytes(replacement & mask, bytes, width, littleEndian);
+        Write(address, bytes, width);
+    }
+    return observed;
+}
+
+uint64_t IMemory::AtomicExchange(uint64_t address, unsigned width,
+                                 uint64_t replacement, bool littleEndian) {
+    if (width != 1 && width != 4) {
+        throw std::invalid_argument("atomic exchange width must be 1 or 4");
+    }
+    uint8_t bytes[4]{};
+    Read(address, bytes, width);
+    const uint64_t mask = width == 1 ? 0xffULL : 0xffffffffULL;
+    const uint64_t observed = decodeAtomicBytes(bytes, width, littleEndian) & mask;
+    encodeAtomicBytes(replacement & mask, bytes, width, littleEndian);
+    Write(address, bytes, width);
+    return observed;
+}
+
 Memory::Memory(size_t size, bool enableMMU, size_t pageSize)
     : data_(size, 0)
     , mmu_(std::make_unique<MMU>(pageSize, enableMMU))
@@ -23,6 +79,7 @@ Memory::Memory(size_t size, bool enableMMU, size_t pageSize)
 }
 
 void Memory::loadBuffer(uint64_t address, const uint8_t* buffer, size_t size) {
+    std::lock_guard<std::recursive_mutex> lock(*dataMutex_);
     if (size == 0) {
         return; // Nothing to load
     }
@@ -40,6 +97,7 @@ void Memory::loadBuffer(uint64_t address, const std::vector<uint8_t>& buffer) {
 }
 
 void Memory::Read(uint64_t address, uint8_t* dest, size_t size) const {
+    std::lock_guard<std::recursive_mutex> lock(*dataMutex_);
     if (size == 0) {
         return; // Nothing to read
     }
@@ -67,6 +125,7 @@ void Memory::Read(uint64_t address, uint8_t* dest, size_t size) const {
 }
 
 void Memory::Write(uint64_t address, const uint8_t* src, size_t size) {
+    std::lock_guard<std::recursive_mutex> lock(*dataMutex_);
     if (size == 0) {
         return; // Nothing to write
     }
@@ -91,6 +150,41 @@ void Memory::Write(uint64_t address, const uint8_t* src, size_t size) {
     
     // Use MMU-aware write
     mmuWrite(address, src, size);
+}
+
+uint64_t Memory::AtomicCompareExchange(uint64_t address, unsigned width,
+                                       uint64_t expected, uint64_t replacement,
+                                       bool littleEndian) {
+    std::lock_guard<std::recursive_mutex> lock(*dataMutex_);
+    if (width != 4 && width != 8) {
+        throw std::invalid_argument("atomic compare-exchange width must be 4 or 8");
+    }
+    preflightAtomicAccess(address, width);
+    uint8_t bytes[8]{};
+    Read(address, bytes, width);
+    const uint64_t mask = width == 4 ? 0xffffffffULL : UINT64_MAX;
+    const uint64_t observed = decodeAtomicBytes(bytes, width, littleEndian) & mask;
+    if (observed == (expected & mask)) {
+        encodeAtomicBytes(replacement & mask, bytes, width, littleEndian);
+        Write(address, bytes, width);
+    }
+    return observed;
+}
+
+uint64_t Memory::AtomicExchange(uint64_t address, unsigned width,
+                                uint64_t replacement, bool littleEndian) {
+    std::lock_guard<std::recursive_mutex> lock(*dataMutex_);
+    if (width != 1 && width != 4) {
+        throw std::invalid_argument("atomic exchange width must be 1 or 4");
+    }
+    preflightAtomicAccess(address, width);
+    uint8_t bytes[4]{};
+    Read(address, bytes, width);
+    const uint64_t mask = width == 1 ? 0xffULL : 0xffffffffULL;
+    const uint64_t observed = decodeAtomicBytes(bytes, width, littleEndian) & mask;
+    encodeAtomicBytes(replacement & mask, bytes, width, littleEndian);
+    Write(address, bytes, width);
+    return observed;
 }
 
 void Memory::RegisterDevice(IMemoryMappedDevice* device) {
@@ -127,10 +221,12 @@ bool Memory::UnregisterDevice(IMemoryMappedDevice* device) {
 }
 
 void Memory::Clear() {
+    std::lock_guard<std::recursive_mutex> lock(*dataMutex_);
     std::fill(data_.begin(), data_.end(), static_cast<uint8_t>(0));
 }
 
 MemorySnapshot Memory::CreateSnapshot() const {
+    std::lock_guard<std::recursive_mutex> lock(*dataMutex_);
     MemorySnapshot snapshot;
     snapshot.data = data_;
     snapshot.pageTable = mmu_->GetPageTable();
@@ -139,6 +235,7 @@ MemorySnapshot Memory::CreateSnapshot() const {
 }
 
 void Memory::RestoreSnapshot(const MemorySnapshot& snapshot) {
+    std::lock_guard<std::recursive_mutex> lock(*dataMutex_);
     if (snapshot.data.size() != data_.size()) {
         throw std::invalid_argument("Memory snapshot size mismatch");
     }
@@ -164,6 +261,26 @@ void Memory::checkBounds(uint64_t address, size_t size) const {
             << " with size 0x" << size 
             << " exceeds bounds (max: 0x" << memorySize << ")";
         throw std::out_of_range(oss.str());
+    }
+}
+
+void Memory::preflightAtomicAccess(uint64_t address, size_t size) const {
+    checkBounds(address, size);
+    const uint64_t accessEnd = address + static_cast<uint64_t>(size);
+    for (const IMemoryMappedDevice* device : devices_) {
+        if (device == nullptr || device->GetSize() == 0) continue;
+        const uint64_t deviceBase = device->GetBaseAddress();
+        const uint64_t deviceSize = static_cast<uint64_t>(device->GetSize());
+        const uint64_t deviceEnd = deviceSize > UINT64_MAX - deviceBase
+            ? UINT64_MAX : deviceBase + deviceSize;
+        if (address < deviceEnd && deviceBase < accessEnd) {
+            throw std::runtime_error("atomic access to a memory-mapped device is unsupported");
+        }
+    }
+    if (mmu_->IsEnabled()) {
+        // CAS must be writable even when the comparison fails.
+        mmu_->CheckPermissionOrThrow(address, MemoryAccessType::READ);
+        mmu_->CheckPermissionOrThrow(address, MemoryAccessType::WRITE);
     }
 }
 

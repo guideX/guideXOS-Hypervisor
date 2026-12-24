@@ -374,6 +374,8 @@ add_executable(test_sparc64_minimal_execution
     ${ALL_SOURCES}
     ${HEADERS}
 )
+find_package(Threads REQUIRED)
+target_link_libraries(test_sparc64_minimal_execution PRIVATE Threads::Threads)
 
 if(WIN32)
     target_link_libraries(test_sparc64_minimal_execution PRIVATE ws2_32)
@@ -744,6 +746,9 @@ add_test(NAME SPARC64RegisterWindows
         "${CMAKE_SOURCE_DIR}/test_programs/sparc64")
 add_test(NAME SPARC64IntegerMemory
     COMMAND test_sparc64_minimal_execution --phase7
+        "${CMAKE_SOURCE_DIR}/test_programs/sparc64")
+add_test(NAME SPARC64ASIAndAtomics
+    COMMAND test_sparc64_minimal_execution --phase8
         "${CMAKE_SOURCE_DIR}/test_programs/sparc64")
 add_test(NAME ELFValidationTests COMMAND test_elf_validation)
 

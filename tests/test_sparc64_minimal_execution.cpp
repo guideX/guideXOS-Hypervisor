@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cassert>
 #include <cstdint>
 #include <cstring>
@@ -17,6 +18,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <vector>
 
@@ -213,7 +215,15 @@ void checkUnsupportedOrReserved(uint32_t word, bool expectedDecodeValidity,
 
     const auto& state = dynamic_cast<const SPARC64ISAState&>(plugin->getState());
     if (expectedDecodeValidity) {
-        assert(!vm.step());
+        const bool stepped = vm.step();
+        if (stepped) {
+            const auto& after = dynamic_cast<const SPARC64ISAState&>(plugin->getState());
+            std::cerr << "Unexpected retirement/trap for unsupported word 0x" << std::hex
+                      << word << ": " << plugin->lastDiagnostic() << " TL="
+                      << std::dec << static_cast<unsigned>(after.getTL()) << " PC=0x"
+                      << std::hex << after.getPC() << " NPC=0x" << after.getNPC() << '\n';
+        }
+        assert(!stepped);
         assert(vm.getState() == VMState::ERROR);
         assert(state.getPC() == 0 && state.getNPC() == 4);
         assert(plugin->lastDiagnostic().find(diagnosticPrefix) != std::string::npos);
@@ -241,9 +251,8 @@ void testReservedAndUnsupportedEncodings() {
                                "Reserved or illegal SPARC V9 encoding");
     checkUnsupportedOrReserved(7U << 22, false,
                                "Reserved or illegal SPARC V9 encoding");
-    // LDUBA (op3=0x11) is defined; LDFA's neighboring op3=0x31 is reserved.
-    checkUnsupportedOrReserved(encodeLoadStore(0x11, 1, 0), true,
-                               "Valid SPARC V9 instruction is unsupported");
+    // LDUBA now follows the ASI privilege path (qualified in Phase 8);
+    // LDFA's neighboring op3=0x31 remains reserved.
     checkUnsupportedOrReserved(encodeLoadStore(0x31, 1, 0), false,
                                "Reserved or illegal SPARC V9 encoding");
 }
@@ -2036,10 +2045,15 @@ void testJmplQualification(const std::string& forwardPath, const std::string& ca
 #include "sparc64_phase5_tests.inc"
 #include "sparc64_phase6_tests.inc"
 #include "sparc64_phase7_tests.inc"
+#include "sparc64_phase8_tests.inc"
 
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--phase8") {
+        testSPARC64Phase8(argv[2]);
+        return 0;
+    }
     if (argc == 3 && std::string(argv[1]) == "--phase7") {
         testSPARC64Phase7(argv[2]);
         return 0;

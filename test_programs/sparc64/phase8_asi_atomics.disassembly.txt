@@ -1,0 +1,44 @@
+Disassembly of section .text:
+
+00000000 <.text>:
+   0:	c4 88 50 00 	lduba  [ %g1 ] #ASI_P, %g2
+   4:	c6 90 50 03 	lduha  [ %g1 + %g3 ] #ASI_P, %g3
+   8:	c8 80 50 04 	lda  [ %g1 + %g4 ] #ASI_P, %g4
+   c:	ca d8 50 05 	ldxa  [ %g1 + %g5 ] #ASI_P, %g5
+  10:	cc c8 50 06 	ldsba  [ %g1 + %g6 ] #ASI_P, %g6
+  14:	ce d0 50 07 	ldsha  [ %g1 + %g7 ] #ASI_P, %g7
+  18:	d0 c0 50 08 	ldswa  [ %g1 + %o0 ] #ASI_P, %o0
+  1c:	d2 a8 60 18 	stba  %o1, [ %g1 + 0x18 ] %asi
+  20:	d4 b0 60 1a 	stha  %o2, [ %g1 + 0x1a ] %asi
+  24:	d6 a0 60 1c 	sta  %o3, [ %g1 + 0x1c ] %asi
+  28:	d8 f0 60 20 	stxa  %o4, [ %g1 + 0x20 ] %asi
+  2c:	da 80 60 24 	lda  [ %g1 + 0x24 ] %asi, %o5
+  30:	dc 80 51 0e 	lda  [ %g1 + %sp ] #ASI_P_L, %sp
+  34:	de f8 50 14 	swapa  [ %g1 + %l4 ] #ASI_P, %o7
+  38:	e0 e8 50 15 	ldstuba  [ %g1 + %l5 ] #ASI_P, %l0
+  3c:	e2 78 60 30 	swap  [ %g1 + 0x30 ], %l1
+  40:	e4 68 60 34 	ldstub  [ %g1 + 0x34 ], %l2
+  44:	f1 e5 90 17 	cas  [ %l6 ], %l7, %i0
+  48:	f5 e5 90 19 	cas  [ %l6 ], %i1, %i2
+  4c:	fb f6 d0 1c 	casx  [ %i3 ], %i4, %i5
+  50:	ff f6 d0 1e 	casx  [ %i3 ], %fp, %i7
+	...
+ 500:	81 c0 40 00 	jmp  %g1
+ 504:	e7 e4 50 12 	cas  [ %l1 ], %l2, %l3
+ 508:	01 00 00 00 	nop
+	...
+ 540:	8e 10 20 4d 	mov  0x4d, %g7
+ 544:	01 00 00 00 	nop
+	...
+ 680:	a2 0c 7f fc 	and  %l1, -4, %l1
+ 684:	83 f0 00 00 	retry
+	...
+ 700:	e5 e4 50 10 	cas  [ %l1 ], %l0, %l2
+ 704:	80 a4 80 10 	cmp  %l2, %l0
+ 708:	12 80 00 05 	bne  0x71c
+ 70c:	01 00 00 00 	nop
+ 710:	a6 10 20 01 	mov  1, %l3	! 0x1
+ 714:	10 80 00 03 	b  0x720
+ 718:	01 00 00 00 	nop
+ 71c:	a6 10 20 02 	mov  2, %l3	! 0x2
+ 720:	01 00 00 00 	nop

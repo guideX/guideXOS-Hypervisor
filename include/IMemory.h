@@ -112,6 +112,17 @@ public:
      */
     virtual void Write(uint64_t address, const uint8_t* src, size_t size) = 0;
 
+    // Atomic integer operations used by instruction emulators. Implementations
+    // with concurrent access should override these methods so the read and
+    // conditional/write portion share the memory implementation's lock. The
+    // default is suitable for single-threaded instruction stepping only.
+    virtual uint64_t AtomicCompareExchange(uint64_t address, unsigned width,
+                                           uint64_t expected, uint64_t replacement,
+                                           bool littleEndian);
+
+    virtual uint64_t AtomicExchange(uint64_t address, unsigned width,
+                                    uint64_t replacement, bool littleEndian);
+
     // ========================================================================
     // Bulk Operations
     // ========================================================================
