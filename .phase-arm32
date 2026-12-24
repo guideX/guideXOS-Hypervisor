@@ -4,3 +4,4 @@ status=complete
 outcome=ARM32_MMU_TRANSLATION_ACCEPTED_WITH_BASELINE_EXCEPTION
 baseline_exception=Inherited IA-64 NaT assertion and nine isolated downstream failures match authenticated baseline eaef27157d3244ec5b68a5041b0c52f2abadc9de
 next_expected=ARM32-8
+sync_status=Permission denied (publickey); remote and credential configuration unchanged

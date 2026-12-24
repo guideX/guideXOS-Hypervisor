@@ -30,7 +30,7 @@ the [reference evidence](ARM32-7-reference-evidence.json) and
 | J | PASS | QEMU 11.0.0 executed the independently assembled fixture on `-M none -cpu cortex-a15 -m 64M` with its real ARM MMU. It completed in 59 single-stepped instructions and matched the production signature, mappings, physical bytes and fault log. |
 | K | PASS | Guest-configured production VM workloads ran at `0x1000` and `0x2000`, included the MMU-disabled control, programmed CP15 and table memory in guest code, and reached deterministic completion. Snapshot-restored continuations matched state and memory. |
 | L | AUTHENTICATED BASELINE EXCEPTION | Both Debug and Release passed all seven ARM32 suites with 7,674 checks. Each selected 12-test CTest slice passed 11 tests; the sole failure is the authenticated IA-64 NaT assertion. Both downstream comparisons passed 83/92 with zero differences from the authenticated baseline. |
-| M | PASS | Implementation, fixture and tests are committed locally. Evidence and closeout are recorded separately. `.phase-arm32` advances only after the acceptance results above; shared `.phase` is untouched. A normal SSH push is attempted with the existing remote and configuration. |
+| M | PASS | Implementation, fixture, tests, evidence and closeout are committed locally. `.phase-arm32` advances only after the acceptance results above; shared `.phase` is untouched. The normal SSH push returned `Permission denied (publickey)` with the existing remote and authentication configuration. |
 
 ## Selected architecture profile
 
@@ -161,6 +161,16 @@ The selected shared targets emitted existing warnings for unused
 parameters/functions, `NOMINMAX` redefinition, ignored MSVC `#pragma comment`,
 member initialization order and a GCC/libstdc++ `stringop-overread`
 diagnostic. No ARM32-specific compile warning was emitted.
+
+## Git closure
+
+Implementation commit:
+`bcd3652474f42281ff8c510014715abfb1ede80f`. The implementation, tests and
+fixture are committed separately from this evidence/marker closeout. The
+normal SSH push was attempted with the existing `origin` remote; GitHub
+returned `Permission denied (publickey)`. The remote URL and credential
+configuration were not changed. The branch remains local and ahead of
+`origin/ARM32`.
 
 ## Remaining limits and ARM32-8 direction
 
