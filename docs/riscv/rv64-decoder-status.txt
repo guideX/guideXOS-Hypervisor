@@ -1160,3 +1160,15 @@ Validation and next target:
 - No production emulator or IA-64 implementation changed. The proof covers
   live RAM-backed storage. See phase-riscv-35-report.txt and
   E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv35-artifacts.
+
+--- Phase RISCV-36: block-backed persistence investigation ---
+
+- The authentic Linux harness has no guest-visible block device. The RISC-V
+  MMIO path exposes UART, PLIC, and timer only; the Linux FDT contains no
+  storage controller. The pinned Linux config also disables CONFIG_BLOCK.
+- Existing RawDiskDevice and VirtualBlockDevice host abstractions are not
+  connected to the RISC-V guest path. RISCV-36 remains open; no disk-backed
+  filesystem or restart-persistence claim is qualified.
+- Decoder, CPU, MMU, device, Linux, OpenSBI, and IA-64 implementation sources
+  remain unchanged. See phase-riscv-36-report.txt and the fresh evidence under
+  E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv36-artifacts.

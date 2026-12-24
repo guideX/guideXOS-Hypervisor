@@ -1,0 +1,164 @@
+GuideXOS Hypervisor - Phase RISCV-36 Report
+Block-backed persistence investigation and qualification
+Date: 2026-12-24
+
+RESULT
+------
+Outcome B. RISCV-36 remains open. The existing RISC-V emulator has no
+guest-visible block device, and the pinned Linux config disables the block
+layer. No disk-backed filesystem, sync/flush path, or clean-restart
+persistence proof is available through the current integration harness.
+The work establishes the supported investigation frontier only. It does not
+claim persistence or power-loss durability.
+
+Repository and preservation
+---------------------------
+The branch was RISCV at expected starting HEAD
+7c0efb6f69f2d05d630be5810b7397967788a217. The phase marker recorded
+RISCV-35 complete and RISCV-36 next. The tracked tree was clean at start;
+the existing untracked
+tests/fixtures/riscv_linux_execve/__pycache__/ was preserved. Its SHA-256
+remains 6b1a01ebbd2d12f45ed9c8318e7f8dc26d77aa873e5451a4800e7e78d3aa70da.
+The phase marker remains at RISCV-35 complete and RISCV-36 open.
+
+The pre-audit revalidated the RISCV-33 and RISCV-34 preservation manifests
+and captured pre-run snapshots of the RISCV-33, RISCV-34, and RISCV-35
+artifact trees. The post-audit found zero manifest errors and confirmed all
+three artifact trees remained unchanged: RISCV-33 (1,038 files, 1,413
+directories), RISCV-34 (998 files, 1,421 directories), and RISCV-35
+(1,104 files, 1,436 directories). Pre and post manifests and the result are
+in the artifact directory. The RISCV-35 report's known caveat still applies:
+RISCV-34 preservation-pre.json was regenerated with matching
+contents, but its original modification time was not retained. A clean
+current recheck does not reconstruct that lost timestamp. The RISCV-28
+LastTest.log replacement remains documented. The extracted Linux source has
+62 unreadable Windows symlink entries; its verified source archive remains
+the authoritative content check.
+
+Pinned inputs
+-------------
+Linux v6.12 source commit adc218676eef25575469234709c2d87185ca223a
+OpenSBI v1.8.1 source commit 74434f255873d74e56cc50aa762d1caf24c099f8
+
+The Image, vmlinux, Linux config, Linux source archive, OpenSBI firmware
+binary and ELF, and RISCV-28/RISCV-29 child ELF hashes matched the RISCV-35
+recorded values. The copied RISCV-35 Debug and Release fixtures also match
+each other. Exact actual and expected hashes are recorded in
+E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv36-artifacts\riscv36-pinned-and-input-hashes.json.
+Pinned inputs were not changed.
+
+Storage path inventory
+----------------------
+The repository has host storage abstractions in src/storage, including
+RawDiskDevice, VirtualBlockDevice, and VirtualDiskManager. They can operate
+on host backing files and expose host-side block reads, writes, and flush
+methods. The RISC-V CPU and authentic Linux harness do not reference or
+attach those abstractions; they are not guest device models.
+
+The RISC-V production MMIO inventory is MachineMmioDevice::Uart, Plic, and
+Timer in include/riscv_cpu.h. RV64CPU::readPhysicalRaw and
+RV64CPU::writePhysicalRaw dispatch only to PLIC, UART, and timer handlers,
+then fall back to ordinary guest RAM. There is no block endpoint, DMA
+engine, or storage interrupt route. UART0 and UART1 drive PLIC sources 10
+and 12. The ACLINT timer is separate from the PLIC.
+
+The Linux FDT is derived from tests/fixtures/riscv_linux_image/platform.dts.
+The RISCV-35 generator only changes the accepted root compatible, bootargs,
+initrd range, and simple-bus properties. Linux sees guest RAM, one RV64 hart,
+ACLINT, a 96-source PLIC, and two NS16550 UARTs. It sees no virtio, PCI host,
+MMC/SDHCI, NVMe, ATA, SCSI, or other storage controller. The initramfs is
+loaded at 0x81400000 and unpacked as the RAM-backed root filesystem.
+
+The pinned Linux config SHA-256 is
+5dfc1dec7885ea79d1c6ca14262f7ff305d02ac37e74f01ee260cdd7317082ab.
+CONFIG_BLOCK is not set, while CONFIG_BLK_DEV_INITRD is enabled. Generic
+virtio, virtio-mmio, virtio-pci, and several MMC/SDHCI drivers are built, but
+CONFIG_VIRTIO_BLK is absent and the FDT advertises none of those controllers.
+With CONFIG_BLOCK disabled there is no Linux block layer for mounting a
+block-backed filesystem in this kernel.
+
+The current Linux integration CTest command accepts the kernel, vmlinux,
+config, initramfs.cpio, init.elf, and platform-initramfs.dtb. It has no disk
+image input. Existing fixture builders create initramfs archives, not
+retained writable disk images. Existing guest file tests use the unpacked
+initramfs and are not persistence evidence.
+
+There is no guest disk write cache, flush method, disk shutdown hook, or
+block-device completion path to inspect. Host-side flush methods are
+unrelated to guest syscalls. Existing Linux launcher tests stop at bounded
+U-mode completion; they do not establish a guest poweroff or storage flush.
+No abrupt-stop durability claim is made.
+
+Frontier contract
+-----------------
+Added tests/test_riscv_linux_storage_frontier.py and registered
+RiscVLinuxStorageFrontierContractTests in CMake. The contract checks the
+pinned Linux config hash and disabled block layer, the RISC-V MMIO dispatch,
+absence of RISC-V references to host storage interfaces, the FDT device
+inventory, and the initramfs-only Linux harness arguments. It prevents the
+existing RAM-backed tests from being described as block persistence.
+
+Qualification
+-------------
+The established 39-target Debug and Release target lists built successfully
+in fresh RISCV-36 build directories. Three direct IA-64 regressions
+(test_ia64_acpi, test_ia64_interrupt_controller, and
+test_ia64_processor_interrupt_block) passed in both configurations.
+
+The 38-test focused CTest selection passed 38/38 in Debug in 2674.23 seconds.
+In Release, the combined invocation passed 32 tests and exited with code -1
+after starting RiscVLinuxTtyRobustnessTests; CTest wrote no result for that
+case and did not run the final selections. The five remaining tests passed
+5/5 in a separate run, and RiscVLinuxTtyRobustnessTests passed 1/1 in an
+isolated Release retry in 2065.73 seconds. Thus every distinct test in the
+38-test selection passed, but the first combined Release invocation was
+interrupted. The full CTest inventory was not run.
+
+The RISCV-36 frontier, RISCV-35 metadata, and RISCV-34 writable fixture
+contracts passed 3/3 in Debug and Release. Authentic RISCV-35 integration
+baseline results are recorded below. They exercise the old RAM-backed
+filesystem only. No authentic block-backed integration ran because the
+current device path does not support one.
+
+RISCV-35 baseline
+-----------------
+The unchanged RISCV-35 metadata integration passed 1/1 in Debug in 2938.87
+seconds and Release in 2912.94 seconds. Both runs reported 45 guest checks,
+zero failures, 88,991,865 retired instructions, and the
+process_lifecycle_complete frontier. The guest exercised the same initramfs
+fixture and did not discover a block device. Per-configuration CTest output
+is in riscv35-baseline-Debug.log and riscv35-baseline-Release.log. Guest
+evidence is under RISCV35/Debug and RISCV35/Release.
+
+Artifacts and reproduction
+--------------------------
+Fresh artifact root:
+E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv36-artifacts
+
+The root contains per-configuration build, focused CTest, fixture contract,
+IA-64, preservation, and RISCV-35 baseline logs; exact pin and fixture
+hashes; and the historical preservation pre/post results. Existing phase
+artifacts and build directories were read-only during this work.
+
+From the repository root with the established Windows CMake/Ninja toolchain,
+configure the current-phase build directories and use the pinned paths
+recorded in CMakeLists.txt. The investigation contract can be reproduced
+directly with:
+
+  py -3 -B tests/test_riscv_linux_storage_frontier.py . E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv18-linux-source\linux-v6.12-rv64-nonefi.config
+  ctest --test-dir E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv36-artifacts\build-Debug --output-on-failure -R RiscVLinuxStorageFrontierContractTests
+  ctest --test-dir E:\CodexArtifacts\guideXOS_Hypervisor\phase-riscv36-artifacts\build-Release --output-on-failure -R RiscVLinuxStorageFrontierContractTests
+  git diff --check
+
+No QEMU run, pinned input change, production RISC-V device change, or IA-64
+implementation change was made. No historical build directory was used for
+CTest. The phase marker does not advance.
+
+Next phase recommendation
+-------------------------
+Keep RISCV-36 open. A later phase should add one real, narrowly scoped
+guest-visible block controller path and enable a supported Linux block
+driver and filesystem in a pinned configuration. Only then should a
+deterministic disk image, guest sync/flush checks, and two independently
+initialized guest runs be qualified. A clean restart must remain separate
+from any power-loss durability claim.

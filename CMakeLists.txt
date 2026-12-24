@@ -1676,6 +1676,13 @@ add_test(NAME RiscVLinuxMetadataFixtureContractTests
                  ${RISCV_LINUX_METADATA_INPUT_DIR}/$<CONFIG>
                  "${GUIDEXOS_RISCV_PHASE_ARTIFACTS_ROOT}/temporary/metadata-contract-$<CONFIG>")
 
+# RISCV-36 records the current block-storage boundary for authentic Linux.
+add_test(NAME RiscVLinuxStorageFrontierContractTests
+         COMMAND Python3::Interpreter -B
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_riscv_linux_storage_frontier.py
+                 ${CMAKE_CURRENT_SOURCE_DIR}
+                 ${RISCV_LINUX_CONFIG_PATH})
+
 foreach(riscv18_target IN ITEMS test_riscv_linux_image_loader
                                 test_riscv_linux_image_entry
                                 test_riscv_linux_startup_continuation

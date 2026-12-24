@@ -2,3 +2,5 @@ project=guideXOS_Hypervisor
 arch=riscv
 last_completed=RISCV-35
 next_expected=RISCV-36
+current=RISCV-36
+status=investigation-open
