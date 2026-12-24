@@ -1,0 +1,1015 @@
+{
+  "phase": "ARM32-7",
+  "outcome": "ARM32_MMU_TRANSLATION_ACCEPTED_WITH_BASELINE_EXCEPTION",
+  "starting_head": "a41c48f3fe36eedad60e89af594e86f04cbffd97",
+  "branch": "ARM32",
+  "scope": {
+    "regime": "A32 PL1/PL0 stage-1 VMSAv7 short-descriptor; TTBCR.N=0",
+    "mappings": "1 MiB sections only; non-identity VA-to-PA supported",
+    "descriptor_types": {
+      "00": "Fault descriptor; level-one Translation fault, status 5",
+      "01": "Coarse page-table descriptor; recognized, unsupported in the section-only implementation",
+      "10": "Section descriptor; 1 MiB mapping",
+      "11": "PXN is not implemented in guideXOS; DDI 0406C.d defines the reserved no-PXN encoding as a Translation fault, status 5"
+    },
+    "memory_attributes": "Normal, outer/inner non-cacheable TEX=001 C=0 B=0; shareability and other attributes have no modeled effect",
+    "permissions": "DACR no-access 00, Client 01, Manager 11; reserved 10 rejected. AP[2:0] with AFE fixed zero, User/privileged access checks, section XN.",
+    "tlb_policy": "No TLB; every instruction/data access walks TTBR0. Test changes a live descriptor and verifies next-access PA without TLBI.",
+    "synchronization": "TLBIALL supported as a no-op under the no-TLB policy. A32 DSB SY/DMB SY/ISB SY and enabled legacy CP15 barriers complete synchronously without modeled deferred work.",
+    "cp15_state": [
+      {
+        "register": "SCTLR.M",
+        "reset": 0,
+        "scope": "Translation enable; no fallback after set"
+      },
+      {
+        "register": "TTBR0",
+        "reset": 0,
+        "scope": "Privileged; 16 KiB aligned base-only"
+      },
+      {
+        "register": "TTBR1",
+        "reset": 0,
+        "scope": "Privileged stored state; unused with fixed N=0"
+      },
+      {
+        "register": "TTBCR",
+        "reset": 0,
+        "scope": "Privileged; only N=0 accepted"
+      },
+      {
+        "register": "DACR",
+        "reset": 0,
+        "scope": "Privileged; domain modes 00/01/11"
+      }
+    ],
+    "faults": {
+      "alignment": "DFSR status 1; checked before walk when SCTLR.A=1",
+      "translation": "DFSR/IFSR status 5",
+      "domain": "Data DFSR status 9 plus Domain; IFSR has no Domain field",
+      "permission_or_xn": "Data DFSR status 13 plus Domain; IFSR status 13",
+      "translation_walk_external_abort": "status 12",
+      "final_access_external_abort": "status 8",
+      "addresses": "DFAR/IFAR contain faulting VA; DFSR.WnR marks data writes"
+    }
+  },
+  "architecture_references": [
+    {
+      "source": "Arm Architecture Reference Manual ARMv7-A and ARMv7-R, DDI 0406C.d B3.5.1, pp. B3-1323–1324",
+      "url": "https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1324",
+      "finding": "Short-descriptor types; type 11 is a PXN section only when PXN is implemented. Without PXN, type 11 is reserved and access generates a Translation fault."
+    },
+    {
+      "source": "Arm Architecture Reference Manual DDI 0406C.d B3.5.4, p. B3-1330",
+      "url": "https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1330",
+      "finding": "N=0 uses TTBR0, disables TTBR1 selection, and uses a 16 KiB first-level table."
+    },
+    {
+      "source": "Arm Architecture Reference Manual DDI 0406C.d B3.13, p. B3-1412",
+      "url": "https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1412",
+      "finding": "Short-descriptor fault encodings and the DFSR Domain field; IFSR does not include Domain."
+    },
+    {
+      "source": "Cortex-A15 MPCore Technical Reference Manual, ID_MMFR0",
+      "url": "https://documentation-service.arm.com/static/5f042143dbdee951c1cd7f8c#page=107",
+      "finding": "The Cortex-A15 VMSA feature level includes PXN support; the fixture uses type-10 sections and does not compare type-11 behavior."
+    }
+  ],
+  "production_validation": {
+    "configurations": {
+      "debug": {
+        "build_type": "Debug",
+        "assertions": "enabled with -UNDEBUG",
+        "arm32_suites": 7,
+        "checks": {
+          "foundation": 515,
+          "banked_state": 4425,
+          "exceptions": 578,
+          "system_control": 1472,
+          "memory_and_faults": 392,
+          "interrupts": 121,
+          "mmu_translation": 171
+        },
+        "total_checks": 7674,
+        "failures": 0
+      },
+      "release": {
+        "build_type": "Release",
+        "assertions": "enabled with -UNDEBUG",
+        "arm32_suites": 7,
+        "checks": {
+          "foundation": 515,
+          "banked_state": 4425,
+          "exceptions": 578,
+          "system_control": 1472,
+          "memory_and_faults": 392,
+          "interrupts": 121,
+          "mmu_translation": 171
+        },
+        "total_checks": 7674,
+        "failures": 0
+      }
+    },
+    "workload": {
+      "placements": [
+        "0x00001000",
+        "0x00002000"
+      ],
+      "configured_by_guest": [
+        "section table stores",
+        "TTBR0",
+        "TTBR1",
+        "TTBCR",
+        "DACR",
+        "VBAR",
+        "SCTLR.M"
+      ],
+      "disabled_control": "identity read 0x00010020 -> 0xaabbccdd before SCTLR.M",
+      "translated_mapping": "VA 0x00310020 -> PA 0x00010020",
+      "physical_result": [
+        "0xaabbccdd",
+        "0xaabbccdd"
+      ],
+      "fault_log": [
+        "0x0000080d",
+        "0x00310024",
+        "0x00000019",
+        "0x00400020",
+        "0x00000005",
+        "0x00500020"
+      ],
+      "completion": "r11=0x66, r10=0x00006018, r12=0xaabbccdd, User mode",
+      "instruction_count": 59,
+      "snapshot_replay": "MMU-disabled start, enabled before first translated access, after successful load, after Permission Data Abort, after Domain Data Abort, and inside Abort handler; restored continuations match state and memory."
+    },
+    "snapshot_format": {
+      "version": 6,
+      "bytes": 224,
+      "payload_bytes": 216,
+      "appended_fields": {
+        "208": "TTBR0",
+        "212": "TTBR1",
+        "216": "TTBCR",
+        "220": "DACR"
+      },
+      "migration": "GXAR v1-v5 accepted; absent translation state defaults to zero",
+      "validation": "Malformed controls, misaligned TTBRs, unsupported TTBCR/DACR and every truncation length are rejected transactionally."
+    }
+  },
+  "independent_qemu": {
+    "reference_emulator": "QEMU emulator version 11.0.0 (v11.0.0-12122-ga4bb4b10c9)",
+    "machine": "none, Cortex-A15, 64 MiB, real ARM stage-1 short-descriptor MMU",
+    "qemu_command": [
+      "C:\\Program Files\\qemu\\qemu-system-arm.exe",
+      "-M",
+      "none",
+      "-cpu",
+      "cortex-a15",
+      "-m",
+      "64M",
+      "-nodefaults",
+      "-display",
+      "none",
+      "-monitor",
+      "none",
+      "-serial",
+      "null",
+      "-no-reboot",
+      "-device",
+      "loader,file=<independently-assembled-a32_mmu.bin>,addr=0,cpu-num=0,force-raw=on",
+      "-S",
+      "-gdb",
+      "tcp:127.0.0.1:<ephemeral-port>"
+    ],
+    "reproduction_command": "python tools/arm32_mmu_qemu_reference.py --machine none --output build-arm32-7-debug/arm32-7-qemu-mmu.json",
+    "assembler_command": [
+      "clang",
+      "--target=armv7a-none-eabi",
+      "-mcpu=cortex-a15",
+      "-c",
+      "tests/fixtures/arm32/a32_mmu.S",
+      "-o",
+      "<temporary-object>"
+    ],
+    "assembler_version": "clang version 22.1.8 (https://github.com/llvm/llvm-project ca7933e47d3a3451d81e72ac174dcb5aa28b59d1)",
+    "fixture": {
+      "source": "tests\\fixtures\\arm32\\a32_mmu.S",
+      "binary": "tests\\fixtures\\arm32\\a32_mmu.bin",
+      "bytes": 4304,
+      "source_sha256": "ca8616215d41c67b5b48db9128a7ebcb59767540820e16decbf450cbec25923b",
+      "binary_sha256": "73e5600aa7c0514f155b351f2399b64531e22c57c723f3747f256256c1b41243",
+      "disassembly": "\nC:\\Users\\guideX\\AppData\\Local\\Temp\\arm32-mmu-qemu-j1adoa1k\\a32_mmu.o:\tfile format elf32-littlearm\n\nDisassembly of section .text:\n\n00000000 <.text>:\n\t\t...\n\n00000008 <svc_vector>:\n       8: e5914000     \tldr\tr4, [r1]\n       c: e1b0f00e     \tmovs\tpc, lr\n\n00000010 <abort_vector>:\n      10: ee158f10     \tmrc\tp15, #0x0, r8, c5, c0, #0x0\n      14: ee169f10     \tmrc\tp15, #0x0, r9, c6, c0, #0x0\n      18: e48a8004     \tstr\tr8, [r10], #4\n      1c: e48a9004     \tstr\tr9, [r10], #4\n      20: e25ef004     \tsubs\tpc, lr, #4\n\t\t...\n\n00001000 <_start>:\n    1000: e3a01901     \tmov\tr1, #16384\n    1004: e59f00a0     \tldr\tr0, [pc, #0xa0]         @ 0x10ac <_start+0xac>\n    1008: e5810000     \tstr\tr0, [r1]\n    100c: e5810008     \tstr\tr0, [r1, #0x8]\n    1010: e59f0098     \tldr\tr0, [pc, #0x98]         @ 0x10b0 <_start+0xb0>\n    1014: e581000c     \tstr\tr0, [r1, #0xc]\n    1018: e59f0094     \tldr\tr0, [pc, #0x94]         @ 0x10b4 <_start+0xb4>\n    101c: e5810010     \tstr\tr0, [r1, #0x10]\n    1020: e3a00901     \tmov\tr0, #16384\n    1024: ee020f10     \tmcr\tp15, #0x0, r0, c2, c0, #0x0\n    1028: e3a00902     \tmov\tr0, #32768\n    102c: ee020f30     \tmcr\tp15, #0x0, r0, c2, c0, #0x1\n    1030: e3a00000     \tmov\tr0, #0\n    1034: ee020f50     \tmcr\tp15, #0x0, r0, c2, c0, #0x2\n    1038: e3a00001     \tmov\tr0, #1\n    103c: ee030f10     \tmcr\tp15, #0x0, r0, c3, c0, #0x0\n    1040: e3a00602     \tmov\tr0, #2097152\n    1044: ee0c0f10     \tmcr\tp15, #0x0, r0, c12, c0, #0x0\n    1048: e59f1068     \tldr\tr1, [pc, #0x68]         @ 0x10b8 <_start+0xb8>\n    104c: e59f2068     \tldr\tr2, [pc, #0x68]         @ 0x10bc <_start+0xbc>\n    1050: e59f3068     \tldr\tr3, [pc, #0x68]         @ 0x10c0 <_start+0xc0>\n    1054: e59f5068     \tldr\tr5, [pc, #0x68]         @ 0x10c4 <_start+0xc4>\n    1058: e3a0aa06     \tmov\tr10, #24576\n    105c: e59fc064     \tldr\tr12, [pc, #0x64]        @ 0x10c8 <_start+0xc8>\n    1060: e59cc000     \tldr\tr12, [r12]\n    1064: f57ff04f     \tdsb\tsy\n    1068: f57ff05f     \tdmb\tsy\n    106c: ee080f17     \tmcr\tp15, #0x0, r0, c8, c7, #0x0\n    1070: f57ff04f     \tdsb\tsy\n    1074: e59f0050     \tldr\tr0, [pc, #0x50]         @ 0x10cc <_start+0xcc>\n    1078: ee010f10     \tmcr\tp15, #0x0, r0, c1, c0, #0x0\n    107c: f57ff06f     \tisb\tsy\n    1080: e3a0705a     \tmov\tr7, #90\n    1084: ef000000     \tsvc\t#0x0\n    1088: e5824000     \tstr\tr4, [r2]\n    108c: e3a00010     \tmov\tr0, #16\n    1090: e121f000     \tmsr\tCPSR_c, r0\n    1094: e5914000     \tldr\tr4, [r1]\n    1098: e5824000     \tstr\tr4, [r2]\n    109c: e5936000     \tldr\tr6, [r3]\n    10a0: e5957000     \tldr\tr7, [r5]\n    10a4: e3a0b066     \tmov\tr11, #102\n    10a8: eafffffe     \tb\t0x10a8 <_start+0xa8>    @ imm = #-0x8\n    10ac: 02 1c 01 00  \t.word\t0x00011c02\n    10b0: 12 18 02 00  \t.word\t0x00021812\n    10b4: 22 1c 01 00  \t.word\t0x00011c22\n    10b8: 20 00 31 00  \t.word\t0x00310020\n    10bc: 24 00 31 00  \t.word\t0x00310024\n    10c0: 20 00 40 00  \t.word\t0x00400020\n    10c4: 20 00 50 00  \t.word\t0x00500020\n    10c8: 20 00 01 00  \t.word\t0x00010020\n    10cc: 79 00 c5 00  \t.word\t0x00c50079\n"
+    },
+    "guest_page_table": {
+      "ttbr0_base": "0x00004000",
+      "bytes_read_from_qemu": 16384,
+      "sha256": "6673167fa69a8d265e87a5900fa62333e1c134a854baa6a65e263c38fc7bfd36",
+      "populated_words": [
+        "0x00011c02",
+        "0x00000000",
+        "0x00011c02",
+        "0x00021812",
+        "0x00011c22"
+      ]
+    },
+    "initial_state": {
+      "cpsr": "0x000000d3",
+      "pc": "0x00001000",
+      "physical_0x10020": "0xaabbccdd"
+    },
+    "instruction_boundaries": [
+      {
+        "step": 1,
+        "pc": "0x00001004",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 2,
+        "pc": "0x00001008",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 3,
+        "pc": "0x0000100c",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 4,
+        "pc": "0x00001010",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 5,
+        "pc": "0x00001014",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 6,
+        "pc": "0x00001018",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 7,
+        "pc": "0x0000101c",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 8,
+        "pc": "0x00001020",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 9,
+        "pc": "0x00001024",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 10,
+        "pc": "0x00001028",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 11,
+        "pc": "0x0000102c",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 12,
+        "pc": "0x00001030",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 13,
+        "pc": "0x00001034",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 14,
+        "pc": "0x00001038",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 15,
+        "pc": "0x0000103c",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 16,
+        "pc": "0x00001040",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 17,
+        "pc": "0x00001044",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 18,
+        "pc": "0x00001048",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 19,
+        "pc": "0x0000104c",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 20,
+        "pc": "0x00001050",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 21,
+        "pc": "0x00001054",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 22,
+        "pc": "0x00001058",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00000000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 23,
+        "pc": "0x0000105c",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0x00000000"
+      },
+      {
+        "step": 24,
+        "pc": "0x00001060",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0x00010020"
+      },
+      {
+        "step": 25,
+        "pc": "0x00001064",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 26,
+        "pc": "0x00001068",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 27,
+        "pc": "0x0000106c",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 28,
+        "pc": "0x00001070",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 29,
+        "pc": "0x00001074",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 30,
+        "pc": "0x00001078",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 31,
+        "pc": "0x0000107c",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 32,
+        "pc": "0x00001080",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 33,
+        "pc": "0x00001084",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 34,
+        "pc": "0x00200008",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0x00000000",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 35,
+        "pc": "0x0020000c",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 36,
+        "pc": "0x00001088",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 37,
+        "pc": "0x0000108c",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 38,
+        "pc": "0x00001090",
+        "mode": "0x13",
+        "cpsr": "0x000000d3",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 39,
+        "pc": "0x00001094",
+        "mode": "0x10",
+        "cpsr": "0x00000010",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 40,
+        "pc": "0x00001098",
+        "mode": "0x10",
+        "cpsr": "0x00000010",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 41,
+        "pc": "0x00200010",
+        "mode": "0x17",
+        "cpsr": "0x00000197",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000000",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 42,
+        "pc": "0x00200014",
+        "mode": "0x17",
+        "cpsr": "0x00000197",
+        "r4": "0xaabbccdd",
+        "r8": "0x0000080d",
+        "r9": "0x00000000",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 43,
+        "pc": "0x00200018",
+        "mode": "0x17",
+        "cpsr": "0x00000197",
+        "r4": "0xaabbccdd",
+        "r8": "0x0000080d",
+        "r9": "0x00310024",
+        "r10": "0x00006000",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 44,
+        "pc": "0x0020001c",
+        "mode": "0x17",
+        "cpsr": "0x00000197",
+        "r4": "0xaabbccdd",
+        "r8": "0x0000080d",
+        "r9": "0x00310024",
+        "r10": "0x00006004",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 45,
+        "pc": "0x00200020",
+        "mode": "0x17",
+        "cpsr": "0x00000197",
+        "r4": "0xaabbccdd",
+        "r8": "0x0000080d",
+        "r9": "0x00310024",
+        "r10": "0x00006008",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 46,
+        "pc": "0x0000109c",
+        "mode": "0x10",
+        "cpsr": "0x00000010",
+        "r4": "0xaabbccdd",
+        "r8": "0x0000080d",
+        "r9": "0x00310024",
+        "r10": "0x00006008",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 47,
+        "pc": "0x00200010",
+        "mode": "0x17",
+        "cpsr": "0x00000197",
+        "r4": "0xaabbccdd",
+        "r8": "0x0000080d",
+        "r9": "0x00310024",
+        "r10": "0x00006008",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 48,
+        "pc": "0x00200014",
+        "mode": "0x17",
+        "cpsr": "0x00000197",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000019",
+        "r9": "0x00310024",
+        "r10": "0x00006008",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 49,
+        "pc": "0x00200018",
+        "mode": "0x17",
+        "cpsr": "0x00000197",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000019",
+        "r9": "0x00400020",
+        "r10": "0x00006008",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 50,
+        "pc": "0x0020001c",
+        "mode": "0x17",
+        "cpsr": "0x00000197",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000019",
+        "r9": "0x00400020",
+        "r10": "0x0000600c",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 51,
+        "pc": "0x00200020",
+        "mode": "0x17",
+        "cpsr": "0x00000197",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000019",
+        "r9": "0x00400020",
+        "r10": "0x00006010",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 52,
+        "pc": "0x000010a0",
+        "mode": "0x10",
+        "cpsr": "0x00000010",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000019",
+        "r9": "0x00400020",
+        "r10": "0x00006010",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 53,
+        "pc": "0x00200010",
+        "mode": "0x17",
+        "cpsr": "0x00000197",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000019",
+        "r9": "0x00400020",
+        "r10": "0x00006010",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 54,
+        "pc": "0x00200014",
+        "mode": "0x17",
+        "cpsr": "0x00000197",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000005",
+        "r9": "0x00400020",
+        "r10": "0x00006010",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 55,
+        "pc": "0x00200018",
+        "mode": "0x17",
+        "cpsr": "0x00000197",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000005",
+        "r9": "0x00500020",
+        "r10": "0x00006010",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 56,
+        "pc": "0x0020001c",
+        "mode": "0x17",
+        "cpsr": "0x00000197",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000005",
+        "r9": "0x00500020",
+        "r10": "0x00006014",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 57,
+        "pc": "0x00200020",
+        "mode": "0x17",
+        "cpsr": "0x00000197",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000005",
+        "r9": "0x00500020",
+        "r10": "0x00006018",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 58,
+        "pc": "0x000010a4",
+        "mode": "0x10",
+        "cpsr": "0x00000010",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000005",
+        "r9": "0x00500020",
+        "r10": "0x00006018",
+        "r11": "0x00000000",
+        "r12": "0xaabbccdd"
+      },
+      {
+        "step": 59,
+        "pc": "0x000010a8",
+        "mode": "0x10",
+        "cpsr": "0x00000010",
+        "r4": "0xaabbccdd",
+        "r8": "0x00000005",
+        "r9": "0x00500020",
+        "r10": "0x00006018",
+        "r11": "0x00000066",
+        "r12": "0xaabbccdd"
+      }
+    ],
+    "observations": {
+      "page_table_words_at_0x4000": [
+        "0x00011c02",
+        "0x00000000",
+        "0x00011c02",
+        "0x00021812",
+        "0x00011c22"
+      ],
+      "physical_words_at_0x10020": [
+        "0xaabbccdd",
+        "0xaabbccdd"
+      ],
+      "MMU_disabled_control_read_r12": "0xaabbccdd",
+      "guest_abort_log_at_0x6000": [
+        "0x0000080d",
+        "0x00310024",
+        "0x00000019",
+        "0x00400020",
+        "0x00000005",
+        "0x00500020"
+      ],
+      "completion": "r11=0x66",
+      "completed_steps": 59
+    },
+    "agreement": "QEMU executed guest-configured TTBR0 sections, non-identity data access, User AP access, permission/domain/translation abort handlers, and deterministic completion.",
+    "limitations": [
+      "TTBR1 selection is intentionally unobservable because TTBCR.N=0 selects TTBR0 for all VAs.",
+      "No TLB stale-translation behavior is claimed; production policy walks each access.",
+      "The production subset excludes coarse page tables, supersections, and cacheable/shareable attribute combinations."
+    ]
+  },
+  "regression": {
+    "combined_selected_ctest": {
+      "tests": 12,
+      "passed": 11,
+      "failed": 1,
+      "skipped": 0
+    },
+    "known_failure": {
+      "test": "ISAPluginTests",
+      "assertion": "tests/test_isa_plugin.cpp:1551 GetGRNaTPhysical(NUM_GENERAL_REGISTERS)",
+      "classification": "Inherited authenticated IA-64 NaT baseline exception"
+    },
+    "downstream": {
+      "baseline": "eaef27157d3244ec5b68a5041b0c52f2abadc9de",
+      "debug": {
+        "subtests": 92,
+        "passed": 83,
+        "failed": 9,
+        "differences": 0,
+        "missing": 0
+      },
+      "release": {
+        "subtests": 92,
+        "passed": 83,
+        "failed": 9,
+        "differences": 0,
+        "missing": 0
+      },
+      "evidence": "ARM32-7-shared-comparison.json"
+    },
+    "historical_results_preserved": {
+      "arm32_qemu_steps": [
+        21,
+        88,
+        31,
+        41
+      ],
+      "bic_steps": 12,
+      "memory_fixture": "38/40 direct matches with the two documented unaligned-access adjustments",
+      "baseline_exception_count": "One IA-64 NaT assertion and nine isolated downstream failures; all match the authenticated baseline."
+    },
+    "warnings": [
+      "No ARM32-specific compile warning was emitted.",
+      "Selected shared targets emitted existing warnings for unused parameters/functions, NOMINMAX redefinition, ignored MSVC #pragma comment, member initialization order, and a GCC/libstdc++ stringop-overread diagnostic."
+    ],
+    "not_run": "The broader, unselected CTest suite was not run."
+  },
+  "limits": [
+    "No coarse or fine page tables, large/small pages, supersections, PXN, LPAE regime, caches, security state, ASIDs, or Linux boot.",
+    "TTBR1 is stored but unselected because N=0.",
+    "QEMU's TLB and optional CPU behavior are reference-only and are not guideXOS capabilities.",
+    "Ordinary host backing errors remain emulator errors; only explicit synchronous external-abort signals become guest aborts."
+  ],
+  "implementation_commit": "bcd3652474f42281ff8c510014715abfb1ede80f"
+}
