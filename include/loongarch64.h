@@ -63,7 +63,8 @@ enum class InstructionId : uint8_t {
     MulW, MulhW, MulhWU, MulD, MulhD, MulhDU,
     DivW, DivWU, DivD, DivDU, ModW, ModWU, ModD, ModDU,
     CloW, CloD, ClzW, ClzD, CtoW, CtoD, CtzW, CtzD,
-    BstrinsW, BstrinsD, BstrpickW, BstrpickD
+    BstrinsW, BstrinsD, BstrpickW, BstrpickD,
+    ExtWB, ExtWH, BytepickW, BytepickD
 };
 
 enum class DecodeClass : uint8_t {

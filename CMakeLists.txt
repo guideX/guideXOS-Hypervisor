@@ -900,6 +900,35 @@ else()
 endif()
 add_test(NAME LoongArch64BitQualification COMMAND test_loongarch64_bits)
 
+# LOONGARCH-8 sign extension and byte selection.
+add_executable(test_loongarch64_sign_bytepick tests/test_loongarch64_sign_bytepick.cpp ${ALL_SOURCES} ${HEADERS})
+set(LA64_PHASE8_EVIDENCE_DIR "${CMAKE_BINARY_DIR}/loongarch8-evidence" CACHE PATH "LOONGARCH-8 evidence")
+file(MAKE_DIRECTORY "${LA64_PHASE8_EVIDENCE_DIR}")
+file(TO_CMAKE_PATH "${LA64_PHASE8_EVIDENCE_DIR}" LA64_PHASE8_EVIDENCE_DIR)
+target_compile_definitions(test_loongarch64_sign_bytepick PRIVATE
+    LA64_PHASE8_EVIDENCE_DIR="${LA64_PHASE8_EVIDENCE_DIR}")
+set(LA64_PHASE7_DISK_CHECKPOINT
+    "E:/CodexArtifacts/guideXOS_Hypervisor/phase-loongarch7-c71f937-20261222/debug-evidence7/bit-replay-1.vmckpt"
+    CACHE FILEPATH "Historical LOONGARCH-7 checkpoint for backward-compatibility replay")
+if(EXISTS "${LA64_PHASE7_DISK_CHECKPOINT}")
+    file(TO_CMAKE_PATH "${LA64_PHASE7_DISK_CHECKPOINT}" LA64_PHASE7_DISK_CHECKPOINT)
+    target_compile_definitions(test_loongarch64_sign_bytepick PRIVATE
+        LA64_PHASE7_DISK_CHECKPOINT="${LA64_PHASE7_DISK_CHECKPOINT}")
+endif()
+if(WIN32)
+    target_link_libraries(test_loongarch64_sign_bytepick PRIVATE ws2_32)
+endif()
+if(MSVC)
+    target_compile_options(test_loongarch64_sign_bytepick PRIVATE /W4 /UNDEBUG)
+else()
+    target_compile_options(test_loongarch64_sign_bytepick PRIVATE -Wall -Wextra -Wpedantic -UNDEBUG)
+endif()
+add_test(NAME LoongArch64SignBytepickQualification COMMAND test_loongarch64_sign_bytepick)
+if(EXISTS "${LA64_PHASE7_DISK_CHECKPOINT}")
+    set_tests_properties(LoongArch64SignBytepickQualification PROPERTIES
+        ENVIRONMENT "LA64_HISTORICAL_CHECKPOINT=${LA64_PHASE7_DISK_CHECKPOINT}")
+endif()
+
 if(MSVC)
 else()
 endif()

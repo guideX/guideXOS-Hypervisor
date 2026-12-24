@@ -22,7 +22,7 @@ struct OpcodePattern {
     uint32_t mask;
 };
 
-enum class OperandFormat { RRR, RR, FieldW, FieldD, U12, Shift5, Shift6, I20, I12, I16, Shift2 };
+enum class OperandFormat { RRR, RR, FieldW, FieldD, BytepickW, BytepickD, U12, Shift5, Shift6, I20, I12, I16, Shift2 };
 
 struct IntegerOperation {
     uint32_t value;
@@ -32,8 +32,12 @@ struct IntegerOperation {
     const char* name;
 };
 
-// GNU opcode values, checked against independently assembled fixtures.
-constexpr std::array<IntegerOperation, 68> kIntegerOperations{{
+// Opcode patterns match the LA64 decode fields in QEMU 8.2.2.
+constexpr std::array<IntegerOperation, 72> kIntegerOperations{{
+    {0x00005800u, 0xfffffc00u, InstructionId::ExtWH, OperandFormat::RR, "ext.w.h"},
+    {0x00005c00u, 0xfffffc00u, InstructionId::ExtWB, OperandFormat::RR, "ext.w.b"},
+    {0x00080000u, 0xfffe0000u, InstructionId::BytepickW, OperandFormat::BytepickW, "bytepick.w"},
+    {0x000c0000u, 0xfffc0000u, InstructionId::BytepickD, OperandFormat::BytepickD, "bytepick.d"},
     {0x00001000u, 0xfffffc00u, InstructionId::CloW, OperandFormat::RR, "clo.w"},
     {0x00001400u, 0xfffffc00u, InstructionId::ClzW, OperandFormat::RR, "clz.w"},
     {0x00001800u, 0xfffffc00u, InstructionId::CtoW, OperandFormat::RR, "cto.w"},
@@ -274,6 +278,10 @@ std::string formatInstruction(const DecodedInstruction& instruction) {
                 << ", " << static_cast<unsigned>(instruction.lsb);
         } else if (operation->format == OperandFormat::RRR) {
             out << ", r" << static_cast<unsigned>(instruction.rk);
+        } else if (operation->format == OperandFormat::BytepickW ||
+                   operation->format == OperandFormat::BytepickD) {
+            out << ", r" << static_cast<unsigned>(instruction.rk)
+                << ", " << instruction.immediate;
         } else {
             out << ", " << instruction.immediate;
         }
@@ -421,6 +429,12 @@ DecodeResult decodeInstruction(uint32_t rawWord) {
             }
             break;
         }
+        case OperandFormat::BytepickW:
+            instruction.immediate = (rawWord >> 15) & 3u;
+            break;
+        case OperandFormat::BytepickD:
+            instruction.immediate = (rawWord >> 15) & 7u;
+            break;
         case OperandFormat::U12:
             instruction.immediate = (rawWord >> 10) & 0xfffu;
             instruction.rk = 0;
@@ -799,6 +813,33 @@ ia64::ISAExecutionResult ISAPlugin::execute(
     };
 
     switch (currentInstruction_.id) {
+    case InstructionId::ExtWB:
+        value = signExtendLoad(lhs & 0xffu, 1);
+        writeResult = true;
+        break;
+    case InstructionId::ExtWH:
+        value = signExtendLoad(lhs & 0xffffu, 2);
+        writeResult = true;
+        break;
+    case InstructionId::BytepickW: {
+        const unsigned selector = static_cast<unsigned>(currentInstruction_.immediate);
+        const unsigned byteShift = 8u * selector;
+        const uint32_t second = static_cast<uint32_t>(state_.readGR(currentInstruction_.rk));
+        const uint64_t first = static_cast<uint32_t>(lhs);
+        const uint32_t picked = selector == 0 ? second
+            : (second << byteShift) | static_cast<uint32_t>(first >> (32u - byteShift));
+        value = signExtend32(picked);
+        writeResult = true;
+        break;
+    }
+    case InstructionId::BytepickD: {
+        const unsigned selector = static_cast<unsigned>(currentInstruction_.immediate);
+        const uint64_t high = state_.readGR(currentInstruction_.rk);
+        value = selector == 0 ? high
+            : (high << (8u * selector)) | (lhs >> (64u - 8u * selector));
+        writeResult = true;
+        break;
+    }
     case InstructionId::CloW: value = std::countl_one(static_cast<uint32_t>(lhs)); writeResult = true; break;
     case InstructionId::ClzW: value = std::countl_zero(static_cast<uint32_t>(lhs)); writeResult = true; break;
     case InstructionId::CtoW: value = std::countr_one(static_cast<uint32_t>(lhs)); writeResult = true; break;
