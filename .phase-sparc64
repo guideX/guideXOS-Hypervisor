@@ -29,4 +29,5 @@ history_closeout_phase6=SPARC64-6 closed with SPARC64_REGISTER_WINDOWS_ACCEPTED
 history_phase6_report=docs/sparc64/SPARC64_PHASE6_REGISTER_WINDOWS.md
 history_closeout_phase7=SPARC64-7 closed with SPARC64_INTEGER_MEMORY_ACCEPTED
 history_phase7_report=docs/sparc64/SPARC64_PHASE7_INTEGER_MEMORY.md
+history_phase7_implementation_commit=41e031b987110ba2637d7c5b32146c43dcf367ba
 history_phase7_sync=local commit only; live remote SHA unverified because SSH reported no public-key authentication method; no push or HTTPS fallback

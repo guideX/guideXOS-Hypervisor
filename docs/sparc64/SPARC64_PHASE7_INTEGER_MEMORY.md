@@ -212,8 +212,10 @@ separately so the 20-test CTest run could execute.
 ## Git closeout
 
 The implementation, fixtures, tests, report, and Phase 7 marker are committed
-locally. The local implementation commit and final closeout commit are recorded
-after the commit is created. At the start of this phase, the cached
+locally. The implementation commit is
+`41e031b987110ba2637d7c5b32146c43dcf367ba`. The final report and remote-status
+closeout are committed in the following local commit; `git rev-parse HEAD`
+identifies its SHA. At the start of this phase, the cached
 `origin/SPARC64` tracking ref matched the local baseline
 `009b1813624fdf4111dc92597cc71daf2185b162`. A live SSH ref query at closeout
 could not authenticate: TortoiseGitPlink reported that no public-key method
