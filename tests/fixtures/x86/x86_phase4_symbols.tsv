@@ -1,0 +1,13 @@
+name address
+cp_before_taken_jcc 0x00001133
+cp_before_not_taken_jcc 0x000010a8
+cp_before_call 0x00001115
+cp_after_call 0x0000111a
+cp_nested_frame 0x000011bd
+cp_before_ret 0x000011cd
+cp_before_push 0x000010d1
+cp_before_pop 0x000010fc
+cp_after_stack_write 0x000010d8
+cp_before_indirect_memory_call 0x0000116f
+cp_before_ret_imm 0x00001200
+program_end 0x00001203

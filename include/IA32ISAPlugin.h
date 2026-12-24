@@ -111,7 +111,7 @@ public:
     ~IA32ISAPlugin() override = default;
 
     std::string getName() const override { return "IA-32"; }
-    std::string getVersion() const override { return "X86-3"; }
+    std::string getVersion() const override { return "X86-4"; }
     void reset() override;
     ISADecodeResult decode(IMemory& memory) override;
     size_t getInstructionLength(IMemory& memory, uint64_t address) override;
@@ -141,7 +141,8 @@ private:
         NONE,
         NOP,
         MOV, LEA,
-        ADD, ADC, SUB, SBB, CMP, AND, OR, XOR, TEST, INC, DEC, NEG, NOT
+        ADD, ADC, SUB, SBB, CMP, AND, OR, XOR, TEST, INC, DEC, NEG, NOT,
+        JMP, JCC, CALL, RET, PUSH, POP
     };
 
     struct MemoryOperand {
@@ -169,6 +170,8 @@ private:
         Operand source;
         uint32_t instructionPointer = 0;
         size_t length = 0;
+        uint8_t condition = 0;
+        uint16_t stackAdjustment = 0;
     };
 
     struct ParseResult {

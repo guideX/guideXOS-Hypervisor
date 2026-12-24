@@ -13,5 +13,11 @@
 | NOT, NEG | `F6 /2–3`, `F7 /2–3` | Register/memory |
 | Addressing | ModR/M, SIB, disp8/16/32, `67` | 32-bit default and 16-bit effective addresses |
 | State | Eight GPRs, byte and word aliases, EIP, EFLAGS, flat segment caches | Version 1 `GX32` serialization |
+| X86-4 near JMP | `EB rel8`, `E9 rel16/rel32`, `FF /4` | Relative and register/memory indirect |
+| X86-4 Jcc | `70–7F rel8`, `0F 80–8F rel16/rel32` | All 16 conditions; flags preserved |
+| X86-4 near CALL | `E8 rel16/rel32`, `FF /2` | Relative and register/memory indirect; return address pushed |
+| X86-4 near RET | `C3`, `C2 imm16` | Operand-width pop and optional unsigned stack cleanup |
+| X86-4 PUSH | `50–57`, `68`, `6A`, `FF /6` | 16/32-bit register, immediate and memory forms |
+| X86-4 POP | `58–5F`, `8F /0` | 16/32-bit register and memory forms, including ESP timing |
 
-Wide forms default to 32 bits and accept `66` for 16 bits. Byte forms remain 8 bits. Address size is independent of operand size. Default segment selection is DS or SS. Segment overrides, LOCK execution, other opcode extensions, paging, system instructions, interrupts and long mode remain outside the execution profile. Logical operations clear the undefined AF deterministically, following X86-2. See the [X86-3 qualification](X86_PHASE3_MEMORY_OPERANDS_QUALIFICATION.md) for evidence and limits.
+The flat32 fixture defaults operand size, address size and stack-address size to 32 bits. `66` selects a 16-bit wide operand and `67` independently selects 16-bit effective-address calculation for memory operands. The SS cache has its 32-bit stack-address attribute set; stack pointer arithmetic wraps at 32 bits even when the stack operand is 16 bits. Relative branches use the post-instruction EIP and signed displacement, then wrap to the selected near operand width. Data addresses default to DS or SS based on the decoded base register. Segment overrides and far control transfers are rejected as unsupported. Interrupts, privilege transitions, paging and long mode remain outside this execution profile. Ordinary-RAM stack and control-transfer operations validate the complete access before state commit. Device memory is rejected by the checked RAM interface. Logical operations retain the X86-2 deterministic clearing of undefined AF. See the [X86-3 qualification](X86_PHASE3_MEMORY_OPERANDS_QUALIFICATION.md) and [X86-4 qualification](X86_PHASE4_CONTROL_FLOW_AND_STACK_QUALIFICATION.md) for evidence and limits.

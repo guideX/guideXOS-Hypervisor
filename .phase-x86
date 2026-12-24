@@ -1,6 +1,6 @@
 project=guideXOS_Hypervisor
 architecture=IA-32
-last_completed=X86-3
-next_expected=X86-4
-outcome=X86_MEMORY_OPERANDS_ACCEPTED
+last_completed=X86-4
+next_expected=X86-5
+outcome=X86_CONTROL_FLOW_AND_STACK_ACCEPTED
 scope=bounded-flat32-fixture

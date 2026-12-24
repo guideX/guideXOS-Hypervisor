@@ -1,0 +1,191 @@
+00001000  B902000000        mov ecx,0x2
+00001005  E987010000        jmp 0x1191
+0000100A  B964000000        mov ecx,0x64
+0000100F  B800000000        mov eax,0x0
+00001014  01C8              add eax,ecx
+00001016  49                dec ecx
+00001017  75FB              jnz 0x1014
+00001019  BF00900000        mov edi,0x9000
+0000101E  8907              mov [edi],eax
+00001020  B807000000        mov eax,0x7
+00001025  39C0              cmp eax,eax
+00001027  7002              jo 0x102b
+00001029  EB01              jmp short 0x102c
+0000102B  90                nop
+0000102C  39C0              cmp eax,eax
+0000102E  7102              jno 0x1032
+00001030  EB01              jmp short 0x1033
+00001032  90                nop
+00001033  39C0              cmp eax,eax
+00001035  7202              jc 0x1039
+00001037  EB01              jmp short 0x103a
+00001039  90                nop
+0000103A  39C0              cmp eax,eax
+0000103C  7302              jnc 0x1040
+0000103E  EB01              jmp short 0x1041
+00001040  90                nop
+00001041  39C0              cmp eax,eax
+00001043  7402              jz 0x1047
+00001045  EB01              jmp short 0x1048
+00001047  90                nop
+00001048  39C0              cmp eax,eax
+0000104A  7502              jnz 0x104e
+0000104C  EB01              jmp short 0x104f
+0000104E  90                nop
+0000104F  39C0              cmp eax,eax
+00001051  7602              jna 0x1055
+00001053  EB01              jmp short 0x1056
+00001055  90                nop
+00001056  39C0              cmp eax,eax
+00001058  7702              ja 0x105c
+0000105A  EB01              jmp short 0x105d
+0000105C  90                nop
+0000105D  39C0              cmp eax,eax
+0000105F  7802              js 0x1063
+00001061  EB01              jmp short 0x1064
+00001063  90                nop
+00001064  39C0              cmp eax,eax
+00001066  7902              jns 0x106a
+00001068  EB01              jmp short 0x106b
+0000106A  90                nop
+0000106B  39C0              cmp eax,eax
+0000106D  7A02              jpe 0x1071
+0000106F  EB01              jmp short 0x1072
+00001071  90                nop
+00001072  39C0              cmp eax,eax
+00001074  7B02              jpo 0x1078
+00001076  EB01              jmp short 0x1079
+00001078  90                nop
+00001079  39C0              cmp eax,eax
+0000107B  7C02              jl 0x107f
+0000107D  EB01              jmp short 0x1080
+0000107F  90                nop
+00001080  39C0              cmp eax,eax
+00001082  7D02              jnl 0x1086
+00001084  EB01              jmp short 0x1087
+00001086  90                nop
+00001087  39C0              cmp eax,eax
+00001089  7E02              jng 0x108d
+0000108B  EB01              jmp short 0x108e
+0000108D  90                nop
+0000108E  39C0              cmp eax,eax
+00001090  7F02              jg 0x1094
+00001092  EB01              jmp short 0x1095
+00001094  90                nop
+00001095  83F807            cmp eax,byte +0x7
+00001098  0F8402000000      jz near 0x10a0
+0000109E  EB05              jmp short 0x10a5
+000010A0  BA01000000        mov edx,0x1
+000010A5  83F808            cmp eax,byte +0x8
+000010A8  0F8400000000      jz near 0x10ae
+000010AE  B811111111        mov eax,0x11111111
+000010B3  B922222222        mov ecx,0x22222222
+000010B8  BA33333333        mov edx,0x33333333
+000010BD  BB44444444        mov ebx,0x44444444
+000010C2  BD55555555        mov ebp,0x55555555
+000010C7  BE66666666        mov esi,0x66666666
+000010CC  BF77777777        mov edi,0x77777777
+000010D1  50                push eax
+000010D2  51                push ecx
+000010D3  52                push edx
+000010D4  53                push ebx
+000010D5  55                push ebp
+000010D6  56                push esi
+000010D7  57                push edi
+000010D8  B800000000        mov eax,0x0
+000010DD  B900000000        mov ecx,0x0
+000010E2  BA00000000        mov edx,0x0
+000010E7  BB00000000        mov ebx,0x0
+000010EC  BD00000000        mov ebp,0x0
+000010F1  BE00000000        mov esi,0x0
+000010F6  BF00000000        mov edi,0x0
+000010FB  5F                pop edi
+000010FC  5E                pop esi
+000010FD  5D                pop ebp
+000010FE  5B                pop ebx
+000010FF  5A                pop edx
+00001100  59                pop ecx
+00001101  58                pop eax
+00001102  6A80              push byte -0x80
+00001104  8F0508900000      pop dword [dword 0x9008]
+0000110A  6668FF80          push word 0x80ff
+0000110E  668F050C900000    pop word [dword 0x900c]
+00001115  E884000000        call 0x119e
+0000111A  BF04900000        mov edi,0x9004
+0000111F  8907              mov [edi],eax
+00001121  B904000000        mov ecx,0x4
+00001126  E8A3000000        call 0x11ce
+0000112B  B8FFFFFFFF        mov eax,0xffffffff
+00001130  83F800            cmp eax,byte +0x0
+00001133  7C07              jl 0x113c
+00001135  BB00000000        mov ebx,0x0
+0000113A  EB05              jmp short 0x1141
+0000113C  BB01000000        mov ebx,0x1
+00001141  83F801            cmp eax,byte +0x1
+00001144  7707              ja 0x114d
+00001146  BA00000000        mov edx,0x0
+0000114B  EB05              jmp short 0x1152
+0000114D  BA01000000        mov edx,0x1
+00001152  891D0E900000      mov [dword 0x900e],ebx
+00001158  891512900000      mov [dword 0x9012],edx
+0000115E  BBE2110000        mov ebx,0x11e2
+00001163  FFD3              call ebx
+00001165  C70522900000ED11  mov dword [dword 0x9022],0x11ed
+         -0000
+0000116F  FF1522900000      call [dword 0x9022]
+00001175  6A11              push byte +0x11
+00001177  6A22              push byte +0x22
+00001179  E87A000000        call 0x11f8
+0000117E  BF1E900000        mov edi,0x901e
+00001183  8907              mov [edi],eax
+00001185  66B80002          mov ax,0x200
+00001189  66680001          push word 0x100
+0000118D  665B              pop bx
+0000118F  EB72              jmp short 0x1203
+00001191  49                dec ecx
+00001192  83F900            cmp ecx,byte +0x0
+00001195  7505              jnz 0x119c
+00001197  E96EFEFFFF        jmp 0x100a
+0000119C  EBF3              jmp short 0x1191
+0000119E  55                push ebp
+0000119F  89E5              mov ebp,esp
+000011A1  53                push ebx
+000011A2  BF00900000        mov edi,0x9000
+000011A7  8B07              mov eax,[edi]
+000011A9  83C001            add eax,byte +0x1
+000011AC  50                push eax
+000011AD  E808000000        call 0x11ba
+000011B2  83C404            add esp,byte +0x4
+000011B5  5B                pop ebx
+000011B6  89EC              mov esp,ebp
+000011B8  5D                pop ebp
+000011B9  C3                ret
+000011BA  55                push ebp
+000011BB  89E5              mov ebp,esp
+000011BD  8B4508            mov eax,[ebp+0x8]
+000011C0  83C002            add eax,byte +0x2
+000011C3  BF04900000        mov edi,0x9004
+000011C8  8907              mov [edi],eax
+000011CA  89EC              mov esp,ebp
+000011CC  5D                pop ebp
+000011CD  C3                ret
+000011CE  55                push ebp
+000011CF  89E5              mov ebp,esp
+000011D1  51                push ecx
+000011D2  83F900            cmp ecx,byte +0x0
+000011D5  7406              jz 0x11dd
+000011D7  49                dec ecx
+000011D8  E8F1FFFFFF        call 0x11ce
+000011DD  59                pop ecx
+000011DE  89EC              mov esp,ebp
+000011E0  5D                pop ebp
+000011E1  C3                ret
+000011E2  C70516900000B500  mov dword [dword 0x9016],0xb16b00b5
+         -6BB1
+000011EC  C3                ret
+000011ED  C7051A900000DEC0  mov dword [dword 0x901a],0xc0dec0de
+         -DEC0
+000011F7  C3                ret
+000011F8  8B442404          mov eax,[esp+0x4]
+000011FC  03442408          add eax,[esp+0x8]
+00001200  C20800            ret 0x8

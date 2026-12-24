@@ -59,7 +59,11 @@ bool isSupportedOpcode(uint8_t opcode) {
            (opcode >= 0x40 && opcode <= 0x4F) ||
            opcode == 0x80 || opcode == 0x81 || opcode == 0x83 ||
            opcode == 0x84 || opcode == 0x85 || opcode == 0xA8 || opcode == 0xA9 ||
-           opcode == 0xF6 || opcode == 0xF7 || opcode == 0xFE || opcode == 0xFF;
+           opcode == 0xF6 || opcode == 0xF7 || opcode == 0xFE || opcode == 0xFF ||
+           opcode == 0x0F || (opcode >= 0x50 && opcode <= 0x5F) ||
+           opcode == 0x68 || opcode == 0x6A || opcode == 0xC2 || opcode == 0xC3 ||
+           opcode == 0x8F || opcode == 0xE8 || opcode == 0xE9 || opcode == 0xEB ||
+           (opcode >= 0x70 && opcode <= 0x7F);
 }
 
 bool isArithmeticOpcode(uint8_t opcode) {
@@ -108,14 +112,41 @@ bool isKnownUnimplementedOpcode(uint8_t opcode) {
     // These encodings are unambiguously defined in legacy IA-32 mode. They are
     // deliberately identified as valid and unsupported instead of being
     // mistaken for NOPs or being labelled invalid.
-    return (opcode >= 0x50 && opcode <= 0x5F) ||
-           (opcode >= 0xA0 && opcode <= 0xAF) ||
+    return (opcode >= 0xA0 && opcode <= 0xAF) ||
            (opcode >= 0xD8 && opcode <= 0xDF) ||
-           opcode == 0x0F || opcode == 0x68 || opcode == 0x6A ||
-           opcode == 0xC2 || opcode == 0xC3 || opcode == 0xC9 ||
-           opcode == 0xCC || opcode == 0xCD || opcode == 0xE8 ||
-           opcode == 0xE9 || opcode == 0xEB || opcode == 0xF4 ||
+           opcode == 0x60 || opcode == 0x61 || opcode == 0x9C || opcode == 0x9D ||
+           opcode == 0x06 || opcode == 0x07 || opcode == 0x0E || opcode == 0x16 ||
+           opcode == 0x17 || opcode == 0x1E || opcode == 0x1F ||
+           opcode == 0xC9 || opcode == 0xCA || opcode == 0xCB ||
+           opcode == 0xCC || opcode == 0xCD ||
+           opcode == 0x9A || opcode == 0xEA || opcode == 0xF4 ||
            opcode == 0xF5 || (opcode >= 0xF8 && opcode <= 0xFD);
+}
+
+bool conditionHolds(uint8_t condition, uint32_t flags) {
+    const bool cf = (flags & kCF) != 0;
+    const bool pf = (flags & kPF) != 0;
+    const bool zf = (flags & kZF) != 0;
+    const bool sf = (flags & kSF) != 0;
+    const bool of = (flags & kOF) != 0;
+    switch (condition & 0x0FU) {
+    case 0x0: return of;
+    case 0x1: return !of;
+    case 0x2: return cf;
+    case 0x3: return !cf;
+    case 0x4: return zf;
+    case 0x5: return !zf;
+    case 0x6: return cf || zf;
+    case 0x7: return !cf && !zf;
+    case 0x8: return sf;
+    case 0x9: return !sf;
+    case 0xA: return pf;
+    case 0xB: return !pf;
+    case 0xC: return sf != of;
+    case 0xD: return sf == of;
+    case 0xE: return zf || sf != of;
+    default: return !zf && sf == of;
+    }
 }
 
 std::string hexValue(uint32_t value, unsigned width) {
@@ -530,6 +561,19 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
         return result;
     }
 
+    bool twoByteOpcode = false;
+    uint8_t secondOpcode = 0;
+    if (opcode == 0x0F) {
+        if (!fetchNext()) { fail(fetchFailure, fetchMessage); return result; }
+        secondOpcode = bytes.back();
+        twoByteOpcode = true;
+        if (secondOpcode < 0x80 || secondOpcode > 0x8F) {
+            fail(IA32DecodeStatus::VALID_UNIMPLEMENTED,
+                 "0F opcode map instruction is not implemented", true);
+            return result;
+        }
+    }
+
     DecodedInstruction instruction;
     instruction.instructionPointer = instructionPointer;
     using Kind = Operand::Kind;
@@ -581,8 +625,39 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
     unsigned immediateBytes = 0;
     bool signExtend = false, hasModRM = false, reverse = false;
     bool unimplemented = false;
+    bool unsupportedFarTransfer = false;
     instruction.width = static_cast<uint8_t>(wide);
     if (opcode == 0x90) instruction.operation = Operation::NOP;
+    else if (opcode >= 0x50 && opcode <= 0x57) {
+        instruction.operation = Operation::PUSH;
+        instruction.source = regOperand(opcode & 7U);
+    } else if (opcode >= 0x58 && opcode <= 0x5F) {
+        instruction.operation = Operation::POP;
+        instruction.destination = regOperand(opcode & 7U);
+    } else if (opcode == 0x68 || opcode == 0x6A) {
+        instruction.operation = Operation::PUSH;
+        immediateBytes = opcode == 0x6A ? 1 : wide / 8U;
+        signExtend = opcode == 0x6A;
+    } else if (opcode == 0xEB || opcode == 0xE9) {
+        instruction.operation = Operation::JMP;
+        immediateBytes = opcode == 0xEB ? 1 : wide / 8U;
+        signExtend = opcode == 0xEB;
+    } else if (opcode == 0xE8) {
+        instruction.operation = Operation::CALL;
+        immediateBytes = wide / 8U;
+    } else if (opcode >= 0x70 && opcode <= 0x7F) {
+        instruction.operation = Operation::JCC;
+        instruction.condition = opcode & 0x0FU;
+        immediateBytes = 1;
+        signExtend = true;
+    } else if (twoByteOpcode) {
+        instruction.operation = Operation::JCC;
+        instruction.condition = secondOpcode & 0x0FU;
+        immediateBytes = wide / 8U;
+    } else if (opcode == 0xC3 || opcode == 0xC2) {
+        instruction.operation = Operation::RET;
+        if (opcode == 0xC2) immediateBytes = 2;
+    }
     else if (opcode >= 0xB0 && opcode <= 0xBF) {
         instruction.operation = Operation::MOV;
         instruction.width = static_cast<uint8_t>(opcode < 0xB8 ? 8 : wide);
@@ -635,7 +710,8 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
         }
         const bool group = opcode == 0x80 || opcode == 0x81 || opcode == 0x83 ||
                            opcode == 0xF6 || opcode == 0xF7 || opcode == 0xFE ||
-                           opcode == 0xFF || opcode == 0xC6 || opcode == 0xC7;
+                           opcode == 0xFF || opcode == 0xC6 || opcode == 0xC7 ||
+                           opcode == 0x8F;
         if (opcode == 0x80 || opcode == 0x81 || opcode == 0x83) {
             instruction.operation = group1[reg];
             immediateBytes = opcode == 0x81 ? instruction.width / 8U : 1;
@@ -647,9 +723,26 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
             else if (reg == 3) instruction.operation = Operation::NEG;
             else if (reg == 1) { fail(IA32DecodeStatus::INVALID_ENCODING, "reserved Group 3 extension"); return result; }
             else unimplemented = true;
+        } else if (opcode == 0x8F) {
+            if (reg != 0) {
+                fail(IA32DecodeStatus::INVALID_ENCODING, "invalid Group 1A POP extension");
+                return result;
+            }
+            instruction.operation = Operation::POP;
         } else if (opcode == 0xFE || opcode == 0xFF) {
             if (reg <= 1) instruction.operation = reg == 0 ? Operation::INC : Operation::DEC;
-            else if (opcode == 0xFE || reg == 7 || (mod == 3 && (reg == 3 || reg == 5))) {
+            else if (opcode == 0xFF && reg == 2) instruction.operation = Operation::CALL;
+            else if (opcode == 0xFF && reg == 4) instruction.operation = Operation::JMP;
+            else if (opcode == 0xFF && reg == 6) instruction.operation = Operation::PUSH;
+            else if (opcode == 0xFF && (reg == 3 || reg == 5)) {
+                if (mod == 3) {
+                    fail(IA32DecodeStatus::INVALID_ENCODING,
+                         "far CALL/JMP requires a memory operand");
+                    return result;
+                }
+                unimplemented = true;
+                unsupportedFarTransfer = true;
+            } else if (opcode == 0xFE || reg == 7) {
                 fail(IA32DecodeStatus::INVALID_ENCODING, "invalid Group 4 or Group 5 extension"); return result;
             } else unimplemented = true;
         }
@@ -657,8 +750,13 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
         if (!decodeRM(mod, rm, rmOperand)) { fail(fetchFailure, fetchMessage); return result; }
         if (reverse) { instruction.destination = regOperand(reg); instruction.source = rmOperand; }
         else {
-            instruction.destination = rmOperand;
-            if (!group) instruction.source = regOperand(reg);
+            if (opcode == 0x8F) instruction.destination = rmOperand;
+            else if (opcode == 0xFF && (reg == 2 || reg == 4)) instruction.destination = rmOperand;
+            else if (opcode == 0xFF && reg == 6) instruction.source = rmOperand;
+            else {
+                instruction.destination = rmOperand;
+                if (!group) instruction.source = regOperand(reg);
+            }
         }
     }
     if (immediateBytes) {
@@ -667,7 +765,11 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
         imm.immediateWidth = static_cast<uint8_t>(immediateBytes * 8);
         imm.signExtended = signExtend;
         if (!readImmediate(immediateBytes, imm.immediate)) { fail(fetchFailure, fetchMessage); return result; }
-        if (signExtend && (imm.immediate & 0x80U)) imm.immediate |= 0xFFFFFF00U;
+        if (signExtend && immediateBytes == 1 && (imm.immediate & 0x80U))
+            imm.immediate |= 0xFFFFFF00U;
+        if ((instruction.operation == Operation::JMP || instruction.operation == Operation::CALL ||
+             instruction.operation == Operation::JCC) && immediateBytes == 2 &&
+            (imm.immediate & 0x8000U)) imm.immediate |= 0xFFFF0000U;
         instruction.source = imm;
     }
     if (lockPrefix) {
@@ -678,7 +780,9 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
         return result;
     }
     if (unimplemented) {
-        fail(IA32DecodeStatus::VALID_UNIMPLEMENTED, "opcode extension is not implemented", true);
+        fail(IA32DecodeStatus::VALID_UNIMPLEMENTED,
+             unsupportedFarTransfer ? "far CALL/JMP is not supported by the flat32 profile"
+                                    : "opcode extension is not implemented", true);
         return result;
     }
     instruction.length = bytes.size();
@@ -688,7 +792,8 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
     result.decoded.valid = true;
     result.decoded.instructionLength = instruction.length;
     static constexpr const char* names[] = {"", "nop", "mov", "lea", "add", "adc",
-        "sub", "sbb", "cmp", "and", "or", "xor", "test", "inc", "dec", "neg", "not"};
+        "sub", "sbb", "cmp", "and", "or", "xor", "test", "inc", "dec", "neg", "not",
+        "jmp", "jcc", "call", "ret", "push", "pop"};
     const auto format = [&](const Operand& op) -> std::string {
         if (op.kind == Kind::REGISTER) return registerName(op.reg, instruction.width, false);
         if (op.kind == Kind::IMMEDIATE) return hexValue(op.immediate, instruction.width / 4);
@@ -712,7 +817,11 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
         return out.str();
     };
     std::ostringstream out;
-    out << names[static_cast<unsigned>(instruction.operation)];
+    if (instruction.operation == Operation::JCC) {
+        static constexpr const char* conditions[] = {"o", "no", "b", "ae", "e", "ne", "be", "a",
+            "s", "ns", "p", "np", "l", "ge", "le", "g"};
+        out << 'j' << conditions[instruction.condition];
+    } else out << names[static_cast<unsigned>(instruction.operation)];
     if (instruction.destination.kind != Kind::NONE) out << " " << format(instruction.destination);
     if (instruction.source.kind != Kind::NONE) out << ", " << format(instruction.source);
     result.decoded.disassembly = out.str();
@@ -748,16 +857,30 @@ ISAExecutionResult IA32ISAPlugin::execute(IMemory& memory,
 
     const DecodedInstruction& ins = decodedInstruction_;
     using Kind = Operand::Kind;
-    const auto effectiveAddress = [&](const MemoryOperand& m) {
+    const uint32_t fallThrough = static_cast<uint32_t>(ins.instructionPointer + ins.length);
+    const uint32_t stackAddressMask =
+        (state_.segment(IA32Segment::SS).attributes & kSegmentFlagDefault32) != 0
+            ? UINT32_MAX : 0xFFFFU;
+    const auto stackRegisterValue = [&](uint32_t oldRegister, uint32_t proposedOffset) {
+        return (oldRegister & ~stackAddressMask) | (proposedOffset & stackAddressMask);
+    };
+    const auto effectiveAddress = [&](const MemoryOperand& m,
+                                      bool overrideEsp = false,
+                                      uint32_t proposedEsp = 0) {
         uint32_t value = m.displacement;
-        if (m.base >= 0) value += state_.readGPR32(m.base);
-        if (m.index >= 0) value += state_.readGPR32(m.index) * uint32_t(m.scale);
+        const auto readAddressRegister = [&](int8_t index) {
+            if (overrideEsp && index == 4) return proposedEsp;
+            return state_.readGPR32(static_cast<size_t>(index));
+        };
+        if (m.base >= 0) value += readAddressRegister(m.base);
+        if (m.index >= 0) value += readAddressRegister(m.index) * uint32_t(m.scale);
         return m.addressWidth == 16 ? value & 0xFFFFU : value;
     };
-    const auto linearAddress = [&](const MemoryOperand& m, bool write) -> uint64_t {
-        const uint32_t offset = effectiveAddress(m);
-        const auto& seg = state_.segment(m.segment);
-        const unsigned count = ins.width / 8U;
+    const auto segmentLinearAddress = [&](IA32Segment segmentIndex,
+                                          uint32_t offset,
+                                          bool write,
+                                          unsigned count) -> uint64_t {
+        const auto& seg = state_.segment(segmentIndex);
         if (!seg.valid || !(seg.accessRights & 0x80U) || !(seg.accessRights & 0x10U) ||
             (write && ((seg.accessRights & 0x08U) || !(seg.accessRights & 0x02U))) ||
             (!write && (seg.accessRights & 0x08U) && !(seg.accessRights & 0x02U)) ||
@@ -765,6 +888,24 @@ ISAExecutionResult IA32ISAPlugin::execute(IMemory& memory,
             uint64_t(seg.base) + offset + count - 1 > UINT32_MAX)
             throw std::runtime_error("data segment access exceeds the flat profile");
         return uint64_t(seg.base) + offset;
+    };
+    const auto linearAddress = [&](const MemoryOperand& m, bool write,
+                                   bool overrideEsp = false,
+                                   uint32_t proposedEsp = 0) -> uint64_t {
+        return segmentLinearAddress(m.segment,
+            effectiveAddress(m, overrideEsp, proposedEsp), write, ins.width / 8U);
+    };
+    const auto readMemoryValue = [&](uint64_t address, unsigned count) {
+        uint8_t bytes[4]{};
+        memory.ReadRam(address, bytes, count);
+        uint32_t value = 0;
+        for (unsigned i = 0; i < count; ++i) value |= uint32_t(bytes[i]) << (8U * i);
+        return value;
+    };
+    const auto writeMemoryValue = [&](uint64_t address, uint32_t value, unsigned count) {
+        uint8_t bytes[4]{};
+        for (unsigned i = 0; i < count; ++i) bytes[i] = static_cast<uint8_t>(value >> (8U * i));
+        memory.WriteRam(address, bytes, count);
     };
     const auto read = [&](const Operand& op) -> uint32_t {
         if (op.kind == Kind::IMMEDIATE) return op.immediate;
@@ -774,11 +915,7 @@ ISAExecutionResult IA32ISAPlugin::execute(IMemory& memory,
             return state_.readGPR32(op.reg);
         }
         if (op.kind == Kind::MEMORY) {
-            uint8_t bytes[4]{};
-            memory.ReadRam(linearAddress(op.memory, false), bytes, ins.width / 8U);
-            uint32_t value = 0;
-            for (unsigned i = 0; i < ins.width / 8U; ++i) value |= uint32_t(bytes[i]) << (8U * i);
-            return value;
+            return readMemoryValue(linearAddress(op.memory, false), ins.width / 8U);
         }
         throw std::logic_error("missing source operand");
     };
@@ -788,15 +925,92 @@ ISAExecutionResult IA32ISAPlugin::execute(IMemory& memory,
             else if (ins.width == 16) state_.writeGPR16(op.reg, static_cast<uint16_t>(value));
             else state_.writeGPR32(op.reg, value);
         } else if (op.kind == Kind::MEMORY) {
-            uint8_t bytes[4]{};
-            for (unsigned i = 0; i < ins.width / 8U; ++i) bytes[i] = static_cast<uint8_t>(value >> (8U * i));
-            memory.WriteRam(linearAddress(op.memory, true), bytes, ins.width / 8U);
+            writeMemoryValue(linearAddress(op.memory, true), value, ins.width / 8U);
         } else throw std::logic_error("missing destination operand");
+    };
+    const auto relativeTarget = [&]() -> uint32_t {
+        const uint32_t displacement = ins.source.immediate;
+        if (ins.width == 16) {
+            return static_cast<uint16_t>(static_cast<uint16_t>(fallThrough) +
+                                         static_cast<int16_t>(displacement));
+        }
+        return fallThrough + displacement;
+    };
+    const auto stackLinearAddress = [&](uint32_t stackOffset, bool write,
+                                        unsigned count) {
+        return segmentLinearAddress(IA32Segment::SS, stackOffset, write, count);
     };
 
     try {
         if (ins.operation == Operation::NOP) {
             // No architectural effects beyond EIP.
+        } else if (ins.operation == Operation::JMP) {
+            const uint32_t target = ins.source.kind == Kind::IMMEDIATE
+                ? relativeTarget() : read(ins.destination);
+            state_.setEIP(target);
+            return ISAExecutionResult::CONTINUE;
+        } else if (ins.operation == Operation::JCC) {
+            state_.setEIP(conditionHolds(ins.condition, state_.getEFLAGS())
+                ? relativeTarget() : fallThrough);
+            return ISAExecutionResult::CONTINUE;
+        } else if (ins.operation == Operation::CALL) {
+            // Resolve an indirect target through the pre-instruction registers,
+            // then commit the return-address store before changing CPU state.
+            const uint32_t target = ins.source.kind == Kind::IMMEDIATE
+                ? relativeTarget() : read(ins.destination);
+            const unsigned count = ins.width / 8U;
+            const uint32_t oldEspRegister = state_.readGPR32(4);
+            const uint32_t newEsp = ((oldEspRegister & stackAddressMask) - count) & stackAddressMask;
+            const uint32_t returnAddress = ins.width == 16
+                ? static_cast<uint16_t>(fallThrough) : fallThrough;
+            writeMemoryValue(stackLinearAddress(newEsp, true, count), returnAddress, count);
+            state_.writeGPR32(4, stackRegisterValue(oldEspRegister, newEsp));
+            state_.setEIP(target);
+            return ISAExecutionResult::CONTINUE;
+        } else if (ins.operation == Operation::RET) {
+            const unsigned count = ins.width / 8U;
+            const uint32_t oldEspRegister = state_.readGPR32(4);
+            const uint32_t oldEsp = oldEspRegister & stackAddressMask;
+            const uint32_t popped = readMemoryValue(stackLinearAddress(oldEsp, false, count), count);
+            const uint32_t adjustment = ins.source.kind == Kind::IMMEDIATE
+                ? ins.source.immediate & 0xFFFFU : 0U;
+            const uint32_t newEsp = (oldEsp + count + adjustment) & stackAddressMask;
+            state_.writeGPR32(4, stackRegisterValue(oldEspRegister, newEsp));
+            state_.setEIP(ins.width == 16 ? popped & 0xFFFFU : popped);
+            return ISAExecutionResult::CONTINUE;
+        } else if (ins.operation == Operation::PUSH) {
+            // Source reads and effective addresses observe the old ESP.
+            const uint32_t value = read(ins.source);
+            const unsigned count = ins.width / 8U;
+            const uint32_t oldEspRegister = state_.readGPR32(4);
+            const uint32_t newEsp = ((oldEspRegister & stackAddressMask) - count) & stackAddressMask;
+            writeMemoryValue(stackLinearAddress(newEsp, true, count), value, count);
+            state_.writeGPR32(4, stackRegisterValue(oldEspRegister, newEsp));
+            state_.setEIP(fallThrough);
+            return ISAExecutionResult::CONTINUE;
+        } else if (ins.operation == Operation::POP) {
+            const unsigned count = ins.width / 8U;
+            const uint32_t oldEspRegister = state_.readGPR32(4);
+            const uint32_t oldEsp = oldEspRegister & stackAddressMask;
+            const uint32_t value = readMemoryValue(stackLinearAddress(oldEsp, false, count), count);
+            const uint32_t newEsp = (oldEsp + count) & stackAddressMask;
+            const uint32_t newEspRegister = stackRegisterValue(oldEspRegister, newEsp);
+            if (ins.destination.kind == Kind::MEMORY) {
+                // Intel defines POP r/m's ESP-based destination address using
+                // the post-pop stack pointer. Read before writing for overlap.
+                const uint64_t target = linearAddress(ins.destination.memory, true, true, newEspRegister);
+                writeMemoryValue(target, value, count);
+                state_.writeGPR32(4, newEspRegister);
+            } else if (ins.destination.kind == Kind::REGISTER && ins.destination.reg == 4) {
+                state_.writeGPR32(4, newEspRegister);
+                if (ins.width == 16) state_.writeGPR16(4, static_cast<uint16_t>(value));
+                else state_.writeGPR32(4, value);
+            } else {
+                state_.writeGPR32(4, newEspRegister);
+                write(ins.destination, value);
+            }
+            state_.setEIP(fallThrough);
+            return ISAExecutionResult::CONTINUE;
         } else if (ins.operation == Operation::MOV) {
             const uint32_t value = read(ins.source);
             write(ins.destination, value);
@@ -854,7 +1068,7 @@ ISAExecutionResult IA32ISAPlugin::execute(IMemory& memory,
         lastDiagnostic_.message = std::string("guest data access failed: ") + error.what();
         return ISAExecutionResult::EXCEPTION;
     }
-    state_.setEIP(static_cast<uint32_t>(state_.getEIP() + ins.length));
+    state_.setEIP(fallThrough);
     return ISAExecutionResult::CONTINUE;
 }
 
@@ -906,7 +1120,9 @@ std::string IA32ISAPlugin::disassemble(IMemory& memory, uint64_t address) {
 
 bool IA32ISAPlugin::hasFeature(const std::string& feature) const {
     return feature == "IA-32" || feature == "IA-32-register-aliases" ||
-           feature == "flat32-fixture" || feature == "x86-1-mov-nop";
+           feature == "flat32-fixture" || feature == "x86-1-mov-nop" ||
+           feature == "x86-2-arithmetic-eflags" || feature == "x86-3-memory-operands" ||
+           feature == "x86-4-control-flow-stack";
 }
 
 const char* IA32ISAPlugin::statusName(IA32DecodeStatus status) {

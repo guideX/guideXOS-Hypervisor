@@ -1,0 +1,282 @@
+     1                                  BITS 32
+     2                                  ORG 0x1000
+     3
+     4                                  start:
+     5 00000000 B902000000                  mov ecx, 2
+     6 00000005 E987010000                  jmp near jump_top
+     7                                  jump_done:
+     8 0000000A B964000000                  mov ecx, 100
+     9 0000000F B800000000                  mov eax, 0
+    10                                  sum_loop:
+    11 00000014 01C8                        add eax, ecx
+    12 00000016 49                          dec ecx
+    13 00000017 75FB                        jnz sum_loop
+    14 00000019 BF[00800000]                mov edi, sum_result
+    15 0000001E 8907                        mov [edi], eax
+    16
+    17                                      ; Exercise every short condition code through the same production decoder.
+    18 00000020 B807000000                  mov eax, 7
+    19 00000025 39C0                        cmp eax, eax
+    20 00000027 7002                        jo short .o
+    21 00000029 EB01                        jmp short .o_done
+    22 0000002B 90                      .o: nop
+    23                                  .o_done:
+    24 0000002C 39C0                        cmp eax, eax
+    25 0000002E 7102                        jno short .no
+    26 00000030 EB01                        jmp short .no_done
+    27 00000032 90                      .no: nop
+    28                                  .no_done:
+    29 00000033 39C0                        cmp eax, eax
+    30 00000035 7202                        jb short .b
+    31 00000037 EB01                        jmp short .b_done
+    32 00000039 90                      .b: nop
+    33                                  .b_done:
+    34 0000003A 39C0                        cmp eax, eax
+    35 0000003C 7302                        jae short .ae
+    36 0000003E EB01                        jmp short .ae_done
+    37 00000040 90                      .ae: nop
+    38                                  .ae_done:
+    39 00000041 39C0                        cmp eax, eax
+    40 00000043 7402                        je short .e
+    41 00000045 EB01                        jmp short .e_done
+    42 00000047 90                      .e: nop
+    43                                  .e_done:
+    44 00000048 39C0                        cmp eax, eax
+    45 0000004A 7502                        jne short .ne
+    46 0000004C EB01                        jmp short .ne_done
+    47 0000004E 90                      .ne: nop
+    48                                  .ne_done:
+    49 0000004F 39C0                        cmp eax, eax
+    50 00000051 7602                        jbe short .be
+    51 00000053 EB01                        jmp short .be_done
+    52 00000055 90                      .be: nop
+    53                                  .be_done:
+    54 00000056 39C0                        cmp eax, eax
+    55 00000058 7702                        ja short .a
+    56 0000005A EB01                        jmp short .a_done
+    57 0000005C 90                      .a: nop
+    58                                  .a_done:
+    59 0000005D 39C0                        cmp eax, eax
+    60 0000005F 7802                        js short .s
+    61 00000061 EB01                        jmp short .s_done
+    62 00000063 90                      .s: nop
+    63                                  .s_done:
+    64 00000064 39C0                        cmp eax, eax
+    65 00000066 7902                        jns short .ns
+    66 00000068 EB01                        jmp short .ns_done
+    67 0000006A 90                      .ns: nop
+    68                                  .ns_done:
+    69 0000006B 39C0                        cmp eax, eax
+    70 0000006D 7A02                        jp short .p
+    71 0000006F EB01                        jmp short .p_done
+    72 00000071 90                      .p: nop
+    73                                  .p_done:
+    74 00000072 39C0                        cmp eax, eax
+    75 00000074 7B02                        jnp short .np
+    76 00000076 EB01                        jmp short .np_done
+    77 00000078 90                      .np: nop
+    78                                  .np_done:
+    79 00000079 39C0                        cmp eax, eax
+    80 0000007B 7C02                        jl short .l
+    81 0000007D EB01                        jmp short .l_done
+    82 0000007F 90                      .l: nop
+    83                                  .l_done:
+    84 00000080 39C0                        cmp eax, eax
+    85 00000082 7D02                        jge short .ge
+    86 00000084 EB01                        jmp short .ge_done
+    87 00000086 90                      .ge: nop
+    88                                  .ge_done:
+    89 00000087 39C0                        cmp eax, eax
+    90 00000089 7E02                        jle short .le
+    91 0000008B EB01                        jmp short .le_done
+    92 0000008D 90                      .le: nop
+    93                                  .le_done:
+    94 0000008E 39C0                        cmp eax, eax
+    95 00000090 7F02                        jg short .g
+    96 00000092 EB01                        jmp short .g_done
+    97 00000094 90                      .g: nop
+    98                                  .g_done:
+    99
+   100                                      ; Near Jcc encoding and fall-through are used in addition to rel8 forms.
+   101 00000095 83F807                      cmp eax, 7
+   102 00000098 0F8402000000                je near .near_taken
+   103 0000009E EB05                        jmp short .near_done
+   104                                  .near_taken:
+   105 000000A0 BA01000000                  mov edx, 1
+   106                                  .near_done:
+   107 000000A5 83F808                      cmp eax, 8
+   108                                  cp_before_not_taken_jcc:
+   109 000000A8 0F8400000000                je near .near_not_taken
+   110                                  .near_not_taken:
+   111
+   112                                      ; Register preservation by real PUSH/POP instructions.
+   113 000000AE B811111111                  mov eax, 0x11111111
+   114 000000B3 B922222222                  mov ecx, 0x22222222
+   115 000000B8 BA33333333                  mov edx, 0x33333333
+   116 000000BD BB44444444                  mov ebx, 0x44444444
+   117 000000C2 BD55555555                  mov ebp, 0x55555555
+   118 000000C7 BE66666666                  mov esi, 0x66666666
+   119 000000CC BF77777777                  mov edi, 0x77777777
+   120                                  cp_before_push:
+   121 000000D1 50                          push eax
+   122 000000D2 51                          push ecx
+   123 000000D3 52                          push edx
+   124 000000D4 53                          push ebx
+   125 000000D5 55                          push ebp
+   126 000000D6 56                          push esi
+   127 000000D7 57                          push edi
+   128                                  cp_after_stack_write:
+   129 000000D8 B800000000                  mov eax, 0
+   130 000000DD B900000000                  mov ecx, 0
+   131 000000E2 BA00000000                  mov edx, 0
+   132 000000E7 BB00000000                  mov ebx, 0
+   133 000000EC BD00000000                  mov ebp, 0
+   134 000000F1 BE00000000                  mov esi, 0
+   135 000000F6 BF00000000                  mov edi, 0
+   136 000000FB 5F                          pop edi
+   137                                  cp_before_pop:
+   138 000000FC 5E                          pop esi
+   139 000000FD 5D                          pop ebp
+   140 000000FE 5B                          pop ebx
+   141 000000FF 5A                          pop edx
+   142 00000100 59                          pop ecx
+   143 00000101 58                          pop eax
+   144
+   145                                      ; Immediate sign extension, 16-bit operands, and memory POP destination.
+   146 00000102 6A80                        push byte -128
+   147 00000104 8F05[08800000]              pop dword [imm8_result]
+   148 0000010A 6668FF80                    push word 0x80FF
+   149 0000010E 668F05[0C800000]            pop word [word_result]
+   150
+   151                                      ; Nested calls and EBP-based frames, with an argument in ordinary RAM.
+   152                                  cp_before_call:
+   153 00000115 E884000000                  call outer
+   154                                  cp_after_call:
+   155 0000011A BF[04800000]                mov edi, nested_result
+   156 0000011F 8907                        mov [edi], eax
+   157
+   158                                      ; A bounded recursive call workload exercises nested return addresses.
+   159 00000121 B904000000                  mov ecx, 4
+   160 00000126 E8A3000000                  call recurse
+   161
+   162                                      ; Signed and unsigned comparisons take separate paths.
+   163 0000012B B8FFFFFFFF                  mov eax, 0xFFFFFFFF
+   164 00000130 83F800                      cmp eax, 0
+   165                                  cp_before_taken_jcc:
+   166 00000133 7C07                        jl short signed_less
+   167 00000135 BB00000000                  mov ebx, 0
+   168 0000013A EB05                        jmp short signed_done
+   169                                  signed_less:
+   170 0000013C BB01000000                  mov ebx, 1
+   171                                  signed_done:
+   172 00000141 83F801                      cmp eax, 1
+   173 00000144 7707                        ja short unsigned_greater
+   174 00000146 BA00000000                  mov edx, 0
+   175 0000014B EB05                        jmp short unsigned_done
+   176                                  unsigned_greater:
+   177 0000014D BA01000000                  mov edx, 1
+   178                                  unsigned_done:
+   179 00000152 891D[0E800000]              mov [compare_result], ebx
+   180 00000158 8915[12800000]              mov [compare_result + 4], edx
+   181
+   182                                      ; Indirect register and memory CALL targets resolve before the stack write.
+   183 0000015E BB[E2010000]                mov ebx, indirect_register_worker
+   184 00000163 FFD3                        call ebx
+   185 00000165 C705[22800000]-             mov dword [target_pointer], indirect_memory_worker
+   185 0000016B [ED010000]
+   186                                  cp_before_indirect_memory_call:
+   187 0000016F FF15[22800000]              call dword [target_pointer]
+   188
+   189                                      ; RET imm16 removes two 32-bit arguments in the callee.
+   190 00000175 6A11                        push dword 0x11
+   191 00000177 6A22                        push dword 0x22
+   192 00000179 E87A000000                  call cleanup_args
+   193 0000017E BF[1E800000]                mov edi, cleanup_result
+   194 00000183 8907                        mov [edi], eax
+   195
+   196                                      ; Mixed 16-bit stack operands retain the independent 32-bit stack profile.
+   197 00000185 66B80002                    mov ax, 0x0200
+   198 00000189 66680001                    push word 0x100
+   199 0000018D 665B                        pop bx
+   200                                      ; External boundary is the byte immediately following this instruction.
+   201 0000018F EB72                        jmp short program_end
+   202
+   203                                  jump_top:
+   204 00000191 49                          dec ecx
+   205 00000192 83F900                      cmp ecx, 0
+   206 00000195 7505                        jne short jump_back
+   207 00000197 E96EFEFFFF                  jmp near jump_done
+   208                                  jump_back:
+   209 0000019C EBF3                        jmp short jump_top
+   210
+   211                                  outer:
+   212 0000019E 55                          push ebp
+   213 0000019F 89E5                        mov ebp, esp
+   214 000001A1 53                          push ebx
+   215 000001A2 BF[00800000]                mov edi, sum_result
+   216 000001A7 8B07                        mov eax, [edi]
+   217 000001A9 83C001                      add eax, 1
+   218 000001AC 50                          push eax
+   219 000001AD E808000000                  call inner
+   220 000001B2 83C404                      add esp, 4
+   221 000001B5 5B                          pop ebx
+   222 000001B6 89EC                        mov esp, ebp
+   223 000001B8 5D                          pop ebp
+   224 000001B9 C3                          ret
+   225
+   226                                  inner:
+   227 000001BA 55                          push ebp
+   228 000001BB 89E5                        mov ebp, esp
+   229                                  cp_nested_frame:
+   230 000001BD 8B4508                      mov eax, [ebp + 8]
+   231 000001C0 83C002                      add eax, 2
+   232 000001C3 BF[04800000]                mov edi, nested_result
+   233 000001C8 8907                        mov [edi], eax
+   234 000001CA 89EC                        mov esp, ebp
+   235 000001CC 5D                          pop ebp
+   236                                  cp_before_ret:
+   237 000001CD C3                          ret
+   238
+   239                                  recurse:
+   240 000001CE 55                          push ebp
+   241 000001CF 89E5                        mov ebp, esp
+   242 000001D1 51                          push ecx
+   243 000001D2 83F900                      cmp ecx, 0
+   244 000001D5 7406                        je short .base
+   245 000001D7 49                          dec ecx
+   246 000001D8 E8F1FFFFFF                  call recurse
+   247                                  .base:
+   248 000001DD 59                          pop ecx
+   249 000001DE 89EC                        mov esp, ebp
+   250 000001E0 5D                          pop ebp
+   251 000001E1 C3                          ret
+   252
+   253                                  indirect_register_worker:
+   254 000001E2 C705[16800000]B500-         mov dword [indirect_result], 0xB16B00B5
+   254 000001EA 6BB1
+   255 000001EC C3                          ret
+   256
+   257                                  indirect_memory_worker:
+   258 000001ED C705[1A800000]DEC0-         mov dword [indirect_result + 4], 0xC0DEC0DE
+   258 000001F5 DEC0
+   259 000001F7 C3                          ret
+   260
+   261                                  cleanup_args:
+   262 000001F8 8B442404                    mov eax, [esp + 4]
+   263 000001FC 03442408                    add eax, [esp + 8]
+   264                                  cp_before_ret_imm:
+   265 00000200 C20800                      ret 8
+   266
+   267                                  program_end:
+   268 00000203 90                          nop
+   269 00000204 EBFD                        jmp program_end
+   270
+   271 00000206 00<rep 7DFAh>           times 0x8000 - ($ - $$) db 0
+   272 00008000 00000000                sum_result:       dd 0
+   273 00008004 00000000                nested_result:    dd 0
+   274 00008008 00000000                imm8_result:      dd 0
+   275 0000800C 0000                    word_result:      dw 0
+   276 0000800E 0000000000000000        compare_result:   dd 0, 0
+   277 00008016 0000000000000000        indirect_result:  dd 0, 0
+   278 0000801E 00000000                cleanup_result:   dd 0
+   279 00008022 00000000                target_pointer:   dd 0
