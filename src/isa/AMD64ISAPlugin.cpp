@@ -379,7 +379,7 @@ std::string AMD64ISAPlugin::dumpState() const {
 }
 
 bool AMD64ISAPlugin::hasFeature(const std::string& feature) const {
-    return feature == "amd64-5-register-memory-integer" || feature == "amd64-4-immediate-integer" || feature == "amd64-3-control-flow-stack" || feature == "amd64-64bit-register-state" ||
+    return feature == "amd64-8-bit-test-modify" || feature == "amd64-5-register-memory-integer" || feature == "amd64-4-immediate-integer" || feature == "amd64-3-control-flow-stack" || feature == "amd64-64bit-register-state" ||
            feature == "amd64-1-integer-subset" || feature == "amd64-2-memory-operands";
 }
 
@@ -585,6 +585,45 @@ ISADecodeResult AMD64ISAPlugin::decodeAt(IMemory& memory, uint64_t address) {
     uint8_t secondOpcode = 0;
     if (opcode == 0x0F) {
         if (!readByte(secondOpcode)) return fail("truncated two-byte opcode or instruction fetch failed");
+        if (secondOpcode == 0xA3 || secondOpcode == 0xAB ||
+            secondOpcode == 0xB3 || secondOpcode == 0xBB || secondOpcode == 0xBA) {
+            using Op = AMD64DecodedInstruction::Operation;
+            uint8_t modrm = 0;
+            if (!readByte(modrm)) return fail("truncated bit-test ModR/M byte or instruction fetch failed");
+            const unsigned group = (modrm >> 3) & 7U;
+            const bool immediate = secondOpcode == 0xBA;
+            if (immediate && group < 4)
+                return fail("unsupported 0F BA opcode extension (only /4 through /7 are defined)");
+            const unsigned width = (rexPresent && (rex & 8U)) ? 64U : operandOverride ? 16U : 32U;
+            if (!decodeRm(modrm, width, instruction.destination)) return fail(rmError);
+            if (immediate) {
+                uint64_t bitOffset = 0;
+                if (!readImmediate(1, bitOffset))
+                    return fail("truncated bit-test immediate or instruction fetch failed");
+                instruction.source = immediateOperand(bitOffset, 8);
+                instruction.operation = group == 4 ? Op::BT : group == 5 ? Op::BTS :
+                                        group == 6 ? Op::BTR : Op::BTC;
+            } else {
+                const unsigned reg = ((modrm >> 3) & 7U) + ((rexPresent && (rex & 4U)) ? 8U : 0U);
+                instruction.source = regOperand(reg, width);
+                instruction.operation = secondOpcode == 0xA3 ? Op::BT :
+                                        secondOpcode == 0xAB ? Op::BTS :
+                                        secondOpcode == 0xB3 ? Op::BTR : Op::BTC;
+            }
+            instruction.width = static_cast<uint8_t>(width);
+            static constexpr const char* names[] = {"bt", "bts", "btr", "btc"};
+            const unsigned opIndex = instruction.operation == Op::BT ? 0U :
+                                     instruction.operation == Op::BTS ? 1U :
+                                     instruction.operation == Op::BTR ? 2U : 3U;
+            instruction.disassembly = std::string(names[opIndex]) + " " +
+                operandName(instruction.destination) + ", " + operandName(instruction.source);
+            decoded_ = instruction;
+            result.valid = true;
+            result.instructionLength = instruction.length;
+            result.disassembly = instruction.disassembly;
+            result.internalData = &*decoded_;
+            return result;
+        }
         if (secondOpcode == 0xA4 || secondOpcode == 0xA5 ||
             secondOpcode == 0xAC || secondOpcode == 0xAD) {
             using Op = AMD64DecodedInstruction::Operation;
@@ -930,6 +969,69 @@ ISAExecutionResult AMD64ISAPlugin::execute(IMemory& memory,
             } else if (instruction.operation == Op::NEG) {
                 updateArithmeticFlags(state_, Op::SUB, instruction.width, 0, lhs, value, false);
             }
+        } else if (instruction.operation == Op::BT || instruction.operation == Op::BTS ||
+                   instruction.operation == Op::BTR || instruction.operation == Op::BTC) {
+            const unsigned width = instruction.width;
+            const uint64_t mask = widthMask(width);
+            const uint64_t bitMask = width - 1U;
+            // Capture the original index before any destination write. This matters when
+            // ModR/M.reg and ModR/M.r/m name the same register.
+            const uint64_t rawOffset = readOperand(instruction.source, state_, memory, nextRip);
+            const unsigned bit = static_cast<unsigned>(rawOffset & bitMask);
+            uint64_t flags = state_.getRFLAGS();
+            uint64_t original = 0;
+            const AMD64Operand& selected = instruction.destination;
+            if (selected.kind == AMD64Operand::Kind::Memory) {
+                uint64_t address = effectiveAddress(selected.memory, state_, nextRip);
+                if (instruction.source.kind == AMD64Operand::Kind::Register) {
+                    // A signed register offset selects a storage unit relative to the
+                    // decoded base. Compute ceil(|offset|/width) for negative values,
+                    // then use unsigned modulo-2^64 address arithmetic.
+                    const unsigned offsetWidth = instruction.source.width;
+                    const uint64_t offsetMask = widthMask(offsetWidth);
+                    const uint64_t offset = rawOffset & offsetMask;
+                    const uint64_t sign = 1ULL << (offsetWidth - 1U);
+                    uint64_t units = 0;
+                    uint64_t delta = 0;
+                    if ((offset & sign) != 0) {
+                        const uint64_t magnitude = ((~offset) + 1ULL) & offsetMask;
+                        units = (magnitude + width - 1U) / width;
+                        delta = 0ULL - units * (width / 8U);
+                    } else {
+                        units = offset / width;
+                        delta = units * (width / 8U);
+                    }
+                    address += delta;
+                }
+                const size_t size = width / 8U;
+                validateLinearRange(address, size);
+                uint8_t bytes[8]{};
+                memory.Read(address, bytes, size);
+                original = 0;
+                for (size_t i = 0; i < size; ++i) original |= static_cast<uint64_t>(bytes[i]) << (8U * i);
+                const bool modifying = instruction.operation != Op::BT;
+                if (modifying) {
+                    uint64_t value = original;
+                    if (instruction.operation == Op::BTS) value |= 1ULL << bit;
+                    else if (instruction.operation == Op::BTR) value &= ~(1ULL << bit);
+                    else value ^= 1ULL << bit;
+                    for (size_t i = 0; i < size; ++i) bytes[i] = static_cast<uint8_t>(value >> (8U * i));
+                    memory.Write(address, bytes, size);
+                }
+            } else {
+                original = readOperand(selected, state_, memory, nextRip);
+                if (instruction.operation != Op::BT) {
+                    uint64_t value = original;
+                    if (instruction.operation == Op::BTS) value |= 1ULL << bit;
+                    else if (instruction.operation == Op::BTR) value &= ~(1ULL << bit);
+                    else value ^= 1ULL << bit;
+                    writeOperand(selected, state_, memory, nextRip, value & mask);
+                }
+            }
+            setFlag(flags, 1ULL, ((original >> bit) & 1ULL) != 0);
+            // CF is defined. ZF and all other non-CF bits retain the entry policy;
+            // OF/SF/AF/PF are architecturally undefined and are preserved.
+            state_.setRFLAGS(flags);
         } else if (instruction.operation == Op::SHLD || instruction.operation == Op::SHRD) {
             const unsigned width = instruction.width;
             const uint64_t mask = widthMask(width);

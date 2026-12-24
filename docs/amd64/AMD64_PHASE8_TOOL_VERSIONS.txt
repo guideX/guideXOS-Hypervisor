@@ -1,0 +1,2 @@
+NASM version 2.16.03 compiled on Mar 28 2026
+GNU objdump (Binutils for MinGW-W64 x86_64, built by Brecht Sanders, r7) 2.46.0.20260210

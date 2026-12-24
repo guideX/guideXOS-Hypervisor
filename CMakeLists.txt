@@ -525,6 +525,7 @@ add_executable(test_amd64
     tests/test_amd64_register_memory.cpp
     tests/test_amd64_shift_rotate.cpp
     tests/test_amd64_double_shift.cpp
+    tests/test_amd64_bit_test.cpp
     ${ALL_SOURCES}
     ${HEADERS}
 )
@@ -603,6 +604,30 @@ if(AMD64_NASM_EXECUTABLE)
         add_dependencies(test_amd64 amd64_phase7_native)
         target_sources(test_amd64 PRIVATE ${PHASE7_NATIVE})
         target_compile_definitions(test_amd64 PRIVATE GUIDE_XOS_AMD64_PHASE7_NATIVE=1)
+        set(PHASE8_NATIVE ${AMD64_FIXTURE_DIR}/phase8_native.obj)
+        add_custom_command(OUTPUT ${PHASE8_NATIVE}
+            COMMAND ${AMD64_NASM_EXECUTABLE} -f win64 -o ${PHASE8_NATIVE}
+                ${CMAKE_SOURCE_DIR}/tests/fixtures/amd64_phase8_native.asm
+            DEPENDS tests/fixtures/amd64_phase8_native.asm VERBATIM)
+        add_custom_target(amd64_phase8_native DEPENDS ${PHASE8_NATIVE})
+        add_dependencies(test_amd64 amd64_phase8_native)
+        target_sources(test_amd64 PRIVATE ${PHASE8_NATIVE})
+        target_compile_definitions(test_amd64 PRIVATE GUIDE_XOS_AMD64_PHASE8_NATIVE=1)
+        foreach(workload RANGE 0 6)
+            set(source ${CMAKE_SOURCE_DIR}/tests/fixtures/amd64_phase8_workloads.asm)
+            set(binary ${AMD64_FIXTURE_DIR}/phase8_${workload}.bin)
+            set(object ${AMD64_FIXTURE_DIR}/phase8_${workload}.obj)
+            add_custom_command(OUTPUT ${binary} ${object}
+                COMMAND ${AMD64_NASM_EXECUTABLE} -f bin -DAMD64_CASE=${workload} -o ${binary} ${source}
+                COMMAND ${AMD64_NASM_EXECUTABLE} -f win64 -DAMD64_NATIVE=1 -DAMD64_CASE=${workload}
+                    -o ${object} ${source}
+                DEPENDS ${source} VERBATIM)
+            list(APPEND PHASE8_WORKLOAD_OBJECTS ${object})
+            list(APPEND PHASE8_WORKLOAD_OUTPUTS ${binary} ${object})
+        endforeach()
+        add_custom_target(amd64_phase8_workloads DEPENDS ${PHASE8_WORKLOAD_OUTPUTS})
+        add_dependencies(test_amd64 amd64_phase8_workloads)
+        target_sources(test_amd64 PRIVATE ${PHASE8_WORKLOAD_OBJECTS})
         set(PHASE6_NATIVE ${AMD64_FIXTURE_DIR}/phase6_native.obj)
         add_custom_command(OUTPUT ${PHASE6_NATIVE}
             COMMAND ${AMD64_NASM_EXECUTABLE} -f win64 -o ${PHASE6_NATIVE}
@@ -711,6 +736,20 @@ if(AMD64_NASM_EXECUTABLE)
     endif()
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
+        set(PHASE8_ENCODING_DIR ${AMD64_FIXTURE_DIR}/phase8_encoding)
+        add_custom_command(OUTPUT ${PHASE8_ENCODING_DIR}/encodings.bin
+                ${PHASE8_ENCODING_DIR}/encodings.tsv ${PHASE8_ENCODING_DIR}/encodings.txt
+                ${PHASE8_ENCODING_DIR}/tool_versions.txt
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/verify_amd64_phase8_encodings.py
+                ${PHASE8_ENCODING_DIR}
+            DEPENDS tools/verify_amd64_phase8_encodings.py VERBATIM)
+        add_custom_target(amd64_phase8_encodings DEPENDS ${PHASE8_ENCODING_DIR}/encodings.bin
+            ${PHASE8_ENCODING_DIR}/encodings.tsv ${PHASE8_ENCODING_DIR}/encodings.txt
+            ${PHASE8_ENCODING_DIR}/tool_versions.txt)
+        add_dependencies(test_amd64 amd64_phase8_encodings)
+        file(TO_CMAKE_PATH "${PHASE8_ENCODING_DIR}" PHASE8_ENCODING_DIR_DEFINE)
+        target_compile_definitions(test_amd64 PRIVATE
+            GUIDE_XOS_AMD64_PHASE8_ENCODING_DIR="${PHASE8_ENCODING_DIR_DEFINE}")
         set(PHASE7_ENCODING_DIR ${AMD64_FIXTURE_DIR}/phase7_encoding)
         add_custom_command(OUTPUT ${PHASE7_ENCODING_DIR}/encodings.bin
                 ${PHASE7_ENCODING_DIR}/encodings.tsv ${PHASE7_ENCODING_DIR}/encodings.txt
