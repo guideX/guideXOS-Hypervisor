@@ -4,6 +4,7 @@
 #include <bit>
 #include <iomanip>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 
@@ -11,9 +12,21 @@ namespace ia64 {
 namespace {
 
 constexpr uint32_t kCr0ProtectedModeEnable = 1U;
+constexpr uint32_t kCr0IntelFamily06Reset = 0x60000010U;
+constexpr uint32_t kEdxIntelFamily06Reset = 0x00000611U;
 constexpr uint8_t kSegmentFlagDefault32 = 1U << 2;
 constexpr uint8_t kSegmentFlagGranularity = 1U << 3;
 constexpr size_t kMaximumInstructionLength = 15;
+
+class SegmentLimitError final : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
+
+class InvalidSegmentStateError final : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
 
 void put16(std::vector<uint8_t>& bytes, size_t& offset, uint16_t value) {
     bytes[offset++] = static_cast<uint8_t>(value);
@@ -214,6 +227,57 @@ bool IA32ISAState::configureFlat32Fixture(uint32_t entryPoint, uint32_t stackPoi
     return true;
 }
 
+bool IA32ISAState::configureRealAddressFixture(
+    uint32_t entryPoint,
+    uint32_t stackPointer,
+    const std::array<uint16_t, kSegmentCount>& selectors) {
+    if (entryPoint > 0xFFFFU || stackPointer > 0xFFFFU) return false;
+    reset();
+    profile_ = IA32ExecutionProfile::REAL_ADDRESS;
+    cr0_ = 0;
+    eip_ = static_cast<uint16_t>(entryPoint);
+    gpr_[4] = (gpr_[4] & 0xFFFF0000U) | static_cast<uint16_t>(stackPointer);
+
+    for (size_t index = 0; index < segments_.size(); ++index) {
+        IA32SegmentState& segmentState = segments_[index];
+        segmentState.selector = selectors[index];
+        segmentState.base = static_cast<uint32_t>(selectors[index]) << 4;
+        segmentState.effectiveLimit = 0xFFFFU;
+        segmentState.accessRights = index == static_cast<size_t>(IA32Segment::CS)
+            ? 0x009BU : 0x0093U;
+        segmentState.attributes = 0;
+        segmentState.valid = true;
+    }
+    return true;
+}
+
+void IA32ISAState::resetToIntelFamily06() {
+    reset();
+    profile_ = IA32ExecutionProfile::REAL_ADDRESS;
+    cr0_ = kCr0IntelFamily06Reset;
+    eip_ = 0xFFF0U;
+    gpr_[2] = kEdxIntelFamily06Reset;
+    eflags_ = kEflagsReservedOne;
+
+    const auto install = [](IA32SegmentState& segmentState,
+                            uint16_t selector,
+                            uint32_t base,
+                            uint16_t accessRights) {
+        segmentState.selector = selector;
+        segmentState.base = base;
+        segmentState.effectiveLimit = 0xFFFFU;
+        segmentState.accessRights = accessRights;
+        segmentState.attributes = 0;
+        segmentState.valid = true;
+    };
+    install(segments_[static_cast<size_t>(IA32Segment::ES)], 0, 0, 0x0093U);
+    install(segments_[static_cast<size_t>(IA32Segment::CS)], 0xF000U, 0xFFFF0000U, 0x009BU);
+    install(segments_[static_cast<size_t>(IA32Segment::SS)], 0, 0, 0x0093U);
+    install(segments_[static_cast<size_t>(IA32Segment::DS)], 0, 0, 0x0093U);
+    install(segments_[static_cast<size_t>(IA32Segment::FS)], 0, 0, 0x0093U);
+    install(segments_[static_cast<size_t>(IA32Segment::GS)], 0, 0, 0x0093U);
+}
+
 void IA32ISAState::setEFLAGS(uint32_t value) {
     eflags_ = (value & kEflagsAllowedMask) | kEflagsReservedOne;
 }
@@ -382,6 +446,20 @@ void IA32ISAState::deserialize(const uint8_t* buffer) {
             }
         }
     }
+    if (parsed.profile_ == IA32ExecutionProfile::REAL_ADDRESS) {
+        if (parsed.eip_ > 0xFFFFU || (parsed.cr0_ & kCr0ProtectedModeEnable) != 0) {
+            throw std::invalid_argument("Invalid real-address CR0 or EIP value");
+        }
+        for (size_t index = 0; index < parsed.segments_.size(); ++index) {
+            const IA32SegmentState& segmentState = parsed.segments_[index];
+            const bool code = index == static_cast<size_t>(IA32Segment::CS);
+            const uint16_t expectedAccess = code ? 0x009BU : 0x0093U;
+            if (!segmentState.valid || segmentState.effectiveLimit > 0xFFFFU ||
+                segmentState.accessRights != expectedAccess || segmentState.attributes != 0) {
+                throw std::invalid_argument("Invalid real-address hidden segment state");
+            }
+        }
+    }
     *this = parsed;
 }
 
@@ -409,20 +487,34 @@ void IA32ISAPlugin::reset() {
     lastDiagnostic_ = IA32DecodeDiagnostic{};
 }
 
+void IA32ISAPlugin::resetToIntelFamily06() {
+    state_.resetToIntelFamily06();
+    decodedInstruction_ = DecodedInstruction{};
+    lastDiagnostic_ = IA32DecodeDiagnostic{};
+}
+
 IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t address) const {
     ParseResult result;
     result.decoded.instructionAddress = address;
     result.diagnostic.instructionPointer = address;
 
-    if (state_.getExecutionProfile() != IA32ExecutionProfile::FLAT32_FIXTURE) {
+    const IA32ExecutionProfile profile = state_.getExecutionProfile();
+    if (profile != IA32ExecutionProfile::FLAT32_FIXTURE &&
+        profile != IA32ExecutionProfile::REAL_ADDRESS) {
         result.diagnostic.status = IA32DecodeStatus::UNINITIALIZED_PROFILE;
-        result.diagnostic.message = "execution requires the explicitly configured flat32 fixture";
+        result.diagnostic.message = "execution requires an explicitly configured IA-32 profile";
         result.decoded.disassembly = result.diagnostic.message;
         return result;
     }
     if (address > std::numeric_limits<uint32_t>::max()) {
         result.diagnostic.status = IA32DecodeStatus::SEGMENT_LIMIT;
         result.diagnostic.message = "EIP exceeds the 32-bit code offset";
+        result.decoded.disassembly = result.diagnostic.message;
+        return result;
+    }
+    if (profile == IA32ExecutionProfile::REAL_ADDRESS && address > 0xFFFFU) {
+        result.diagnostic.status = IA32DecodeStatus::INVALID_SEGMENT_STATE;
+        result.diagnostic.message = "real-address EIP exceeds the 16-bit code offset";
         result.decoded.disassembly = result.diagnostic.message;
         return result;
     }
@@ -437,6 +529,7 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
     }
 
     const uint32_t instructionPointer = static_cast<uint32_t>(address);
+    const bool default32 = (cs.attributes & kSegmentFlagDefault32) != 0;
     std::vector<uint8_t> bytes;
     bytes.reserve(kMaximumInstructionLength);
     IA32DecodeStatus fetchFailure = IA32DecodeStatus::OK;
@@ -448,7 +541,8 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
             fetchMessage = "instruction requires more than the architectural 15-byte maximum";
             return false;
         }
-        const uint64_t offset = static_cast<uint64_t>(instructionPointer) + bytes.size();
+        const uint64_t rawOffset = static_cast<uint64_t>(instructionPointer) + bytes.size();
+        const uint64_t offset = default32 ? rawOffset : (rawOffset & 0xFFFFU);
         if (offset > cs.effectiveLimit || offset > std::numeric_limits<uint32_t>::max()) {
             fetchFailure = IA32DecodeStatus::SEGMENT_LIMIT;
             fetchMessage = "instruction fetch crosses the CS limit";
@@ -460,8 +554,8 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
             return false;
         }
         const uint64_t linearAddress = static_cast<uint64_t>(cs.base) + offset;
-        const uint64_t totalSize = static_cast<uint64_t>(memory.GetTotalSize());
-        if (linearAddress >= totalSize) {
+        if (profile == IA32ExecutionProfile::FLAT32_FIXTURE &&
+            linearAddress >= static_cast<uint64_t>(memory.GetTotalSize())) {
             fetchFailure = bytes.empty() ? IA32DecodeStatus::FETCH_FAULT
                                          : IA32DecodeStatus::TRUNCATED_INSTRUCTION;
             fetchMessage = "instruction byte is outside guest memory";
@@ -491,12 +585,14 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
         result.decoded.disassembly = message;
     };
 
-    bool operand16 = false;
-    bool address16 = false;
+    bool operandOverride = false;
+    bool addressOverride = false;
     bool repeatedOperandPrefix = false;
+    bool repeatedAddressPrefix = false;
     bool unsupportedPrefix = false;
     bool lockPrefix = false;
     bool otherUnsupportedPrefix = false;
+    std::optional<IA32Segment> segmentOverride;
     uint8_t opcode = 0;
     while (true) {
         if (!fetchNext()) {
@@ -506,11 +602,26 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
         opcode = bytes.back();
         if (!isRecognizedPrefix(opcode)) break;
         if (opcode == 0x66) {
-            if (operand16) repeatedOperandPrefix = true;
-            operand16 = true;
+            if (operandOverride) repeatedOperandPrefix = true;
+            operandOverride = true;
         } else if (opcode == 0x67) {
-            if (address16) otherUnsupportedPrefix = unsupportedPrefix = true;
-            address16 = true;
+            if (addressOverride) repeatedAddressPrefix = true;
+            addressOverride = true;
+        } else if (isSegmentPrefix(opcode)) {
+            if (profile == IA32ExecutionProfile::REAL_ADDRESS) {
+                switch (opcode) {
+                case 0x26: segmentOverride = IA32Segment::ES; break;
+                case 0x2E: segmentOverride = IA32Segment::CS; break;
+                case 0x36: segmentOverride = IA32Segment::SS; break;
+                case 0x3E: segmentOverride = IA32Segment::DS; break;
+                case 0x64: segmentOverride = IA32Segment::FS; break;
+                case 0x65: segmentOverride = IA32Segment::GS; break;
+                default: break;
+                }
+            } else {
+                unsupportedPrefix = true;
+                otherUnsupportedPrefix = true;
+            }
         } else {
             unsupportedPrefix = true;
             lockPrefix = lockPrefix || opcode == 0xF0;
@@ -529,7 +640,7 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
     if (!isSupportedOpcode(opcode)) {
         result.diagnostic.length = 0;
         result.decoded.instructionLength = 0;
-        if (unsupportedPrefix || repeatedOperandPrefix) {
+        if (unsupportedPrefix || repeatedOperandPrefix || repeatedAddressPrefix) {
             result.diagnostic.status = IA32DecodeStatus::UNSUPPORTED_PREFIX;
             result.diagnostic.message = "unsupported or repeated legacy prefix";
             result.decoded.valid = false;
@@ -554,6 +665,11 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
              "multiple operand-size override prefixes are not implemented");
         return result;
     }
+    if (repeatedAddressPrefix) {
+        fail(IA32DecodeStatus::UNSUPPORTED_PREFIX,
+             "multiple address-size override prefixes are not implemented");
+        return result;
+    }
 
     if (unsupportedPrefix && !(lockPrefix && !otherUnsupportedPrefix && isArithmeticOpcode(opcode))) {
         fail(IA32DecodeStatus::UNSUPPORTED_PREFIX,
@@ -576,6 +692,8 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
 
     DecodedInstruction instruction;
     instruction.instructionPointer = instructionPointer;
+    const bool operand16 = default32 ? operandOverride : !operandOverride;
+    const bool address16 = default32 ? addressOverride : !addressOverride;
     using Kind = Operand::Kind;
     const auto regOperand = [](uint8_t reg) {
         Operand op; op.kind = Kind::REGISTER; op.reg = reg; return op;
@@ -748,6 +866,10 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
         }
         Operand rmOperand;
         if (!decodeRM(mod, rm, rmOperand)) { fail(fetchFailure, fetchMessage); return result; }
+        if (segmentOverride && instruction.operation != Operation::LEA &&
+            rmOperand.kind == Kind::MEMORY) {
+            rmOperand.memory.segment = *segmentOverride;
+        }
         if (reverse) { instruction.destination = regOperand(reg); instruction.source = rmOperand; }
         else {
             if (opcode == 0x8F) instruction.destination = rmOperand;
@@ -758,6 +880,11 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
                 if (!group) instruction.source = regOperand(reg);
             }
         }
+    }
+    if (segmentOverride && !memoryOperand) {
+        fail(IA32DecodeStatus::UNSUPPORTED_PREFIX,
+             "segment override requires a memory data operand in the real-address profile");
+        return result;
     }
     if (immediateBytes) {
         Operand imm;
@@ -800,7 +927,8 @@ IA32ISAPlugin::ParseResult IA32ISAPlugin::parse(IMemory& memory, uint64_t addres
         if (op.kind != Kind::MEMORY) return {};
         const auto& m = op.memory;
         std::ostringstream out;
-        out << (m.segment == IA32Segment::SS ? "ss:[" : "ds:[");
+        static constexpr const char* segmentNames[] = {"es", "cs", "ss", "ds", "fs", "gs"};
+        out << segmentNames[static_cast<size_t>(m.segment)] << ":[";
         bool term = false;
         if (m.base >= 0) { out << registerName(m.base, m.addressWidth, false); term = true; }
         if (m.index >= 0) {
@@ -857,7 +985,11 @@ ISAExecutionResult IA32ISAPlugin::execute(IMemory& memory,
 
     const DecodedInstruction& ins = decodedInstruction_;
     using Kind = Operand::Kind;
-    const uint32_t fallThrough = static_cast<uint32_t>(ins.instructionPointer + ins.length);
+    const uint32_t codeOffsetMask =
+        (state_.segment(IA32Segment::CS).attributes & kSegmentFlagDefault32) != 0
+            ? UINT32_MAX : 0xFFFFU;
+    const uint32_t fallThrough = (ins.instructionPointer + static_cast<uint32_t>(ins.length)) &
+                                 codeOffsetMask;
     const uint32_t stackAddressMask =
         (state_.segment(IA32Segment::SS).attributes & kSegmentFlagDefault32) != 0
             ? UINT32_MAX : 0xFFFFU;
@@ -881,12 +1013,31 @@ ISAExecutionResult IA32ISAPlugin::execute(IMemory& memory,
                                           bool write,
                                           unsigned count) -> uint64_t {
         const auto& seg = state_.segment(segmentIndex);
-        if (!seg.valid || !(seg.accessRights & 0x80U) || !(seg.accessRights & 0x10U) ||
-            (write && ((seg.accessRights & 0x08U) || !(seg.accessRights & 0x02U))) ||
-            (!write && (seg.accessRights & 0x08U) && !(seg.accessRights & 0x02U)) ||
-            uint64_t(offset) + count - 1 > seg.effectiveLimit ||
-            uint64_t(seg.base) + offset + count - 1 > UINT32_MAX)
-            throw std::runtime_error("data segment access exceeds the flat profile");
+        if (!seg.valid || !(seg.accessRights & 0x80U) || !(seg.accessRights & 0x10U)) {
+            if (state_.getExecutionProfile() == IA32ExecutionProfile::REAL_ADDRESS)
+                throw InvalidSegmentStateError("selected segment cache is invalid or not present");
+            throw std::runtime_error("selected segment cache is invalid or not present");
+        }
+        if ((write && ((seg.accessRights & 0x08U) || !(seg.accessRights & 0x02U))) ||
+            (!write && (seg.accessRights & 0x08U) && !(seg.accessRights & 0x02U))) {
+            std::ostringstream detail;
+            detail << "selected segment does not permit the requested access (segment="
+                   << static_cast<unsigned>(segmentIndex) << ", rights=0x" << std::hex
+                   << seg.accessRights << ", write=" << write << ")";
+            if (state_.getExecutionProfile() == IA32ExecutionProfile::REAL_ADDRESS)
+                throw InvalidSegmentStateError(detail.str());
+            throw std::runtime_error(detail.str());
+        }
+        if (count == 0 || uint64_t(offset) + count - 1 > seg.effectiveLimit) {
+            if (state_.getExecutionProfile() == IA32ExecutionProfile::REAL_ADDRESS)
+                throw SegmentLimitError("complete operand range exceeds its segment limit");
+            throw std::runtime_error("complete operand range exceeds its segment limit");
+        }
+        if (uint64_t(seg.base) + offset + count - 1 > UINT32_MAX) {
+            if (state_.getExecutionProfile() == IA32ExecutionProfile::REAL_ADDRESS)
+                throw SegmentLimitError("segment base plus operand range exceeds IA-32 linear address width");
+            throw std::runtime_error("segment base plus operand range exceeds IA-32 linear address width");
+        }
         return uint64_t(seg.base) + offset;
     };
     const auto linearAddress = [&](const MemoryOperand& m, bool write,
@@ -1063,6 +1214,14 @@ ISAExecutionResult IA32ISAPlugin::execute(IMemory& memory,
                 state_.setEFLAGS((oldFlags & ~changed) | (flags & changed));
             }
         }
+    } catch (const SegmentLimitError& error) {
+        lastDiagnostic_.status = IA32DecodeStatus::SEGMENT_LIMIT;
+        lastDiagnostic_.message = error.what();
+        return ISAExecutionResult::EXCEPTION;
+    } catch (const InvalidSegmentStateError& error) {
+        lastDiagnostic_.status = IA32DecodeStatus::INVALID_SEGMENT_STATE;
+        lastDiagnostic_.message = error.what();
+        return ISAExecutionResult::EXCEPTION;
     } catch (const std::exception& error) {
         lastDiagnostic_.status = IA32DecodeStatus::DATA_FAULT;
         lastDiagnostic_.message = std::string("guest data access failed: ") + error.what();
@@ -1122,7 +1281,8 @@ bool IA32ISAPlugin::hasFeature(const std::string& feature) const {
     return feature == "IA-32" || feature == "IA-32-register-aliases" ||
            feature == "flat32-fixture" || feature == "x86-1-mov-nop" ||
            feature == "x86-2-arithmetic-eflags" || feature == "x86-3-memory-operands" ||
-           feature == "x86-4-control-flow-stack";
+           feature == "x86-4-control-flow-stack" ||
+           feature == "x86-5-real-address-reset";
 }
 
 const char* IA32ISAPlugin::statusName(IA32DecodeStatus status) {
@@ -1138,6 +1298,7 @@ const char* IA32ISAPlugin::statusName(IA32DecodeStatus status) {
     case IA32DecodeStatus::FETCH_FAULT: return "fetch-fault";
     case IA32DecodeStatus::DATA_FAULT: return "data-fault";
     case IA32DecodeStatus::SEGMENT_LIMIT: return "segment-limit";
+    case IA32DecodeStatus::INVALID_SEGMENT_STATE: return "invalid-segment-state";
     case IA32DecodeStatus::UNINITIALIZED_PROFILE: return "uninitialized-profile";
     }
     return "unknown-status";

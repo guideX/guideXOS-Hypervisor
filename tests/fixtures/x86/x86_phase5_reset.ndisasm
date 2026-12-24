@@ -1,0 +1,4 @@
+FFFFFFF0  B83412            mov ax,0x1234
+FFFFFFF3  BB1000            mov bx,0x10
+FFFFFFF6  BE0200            mov si,0x2
+FFFFFFF9  8900              mov [bx+si],ax

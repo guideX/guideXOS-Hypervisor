@@ -54,6 +54,11 @@ public:
     void reset() override;
 
     bool configureFlat32Fixture(uint32_t entryPoint, uint32_t stackPointer);
+    bool configureRealAddressFixture(
+        uint32_t entryPoint,
+        uint32_t stackPointer,
+        const std::array<uint16_t, kSegmentCount>& selectors = {});
+    void resetToIntelFamily06();
     IA32ExecutionProfile getExecutionProfile() const { return profile_; }
     uint32_t getCR0() const { return cr0_; }
     uint32_t getEIP() const { return eip_; }
@@ -95,6 +100,7 @@ enum class IA32DecodeStatus : uint8_t {
     FETCH_FAULT,
     DATA_FAULT,
     SEGMENT_LIMIT,
+    INVALID_SEGMENT_STATE,
     UNINITIALIZED_PROFILE
 };
 
@@ -111,8 +117,9 @@ public:
     ~IA32ISAPlugin() override = default;
 
     std::string getName() const override { return "IA-32"; }
-    std::string getVersion() const override { return "X86-4"; }
+    std::string getVersion() const override { return "X86-5"; }
     void reset() override;
+    void resetToIntelFamily06();
     ISADecodeResult decode(IMemory& memory) override;
     size_t getInstructionLength(IMemory& memory, uint64_t address) override;
     ISAExecutionResult execute(IMemory& memory,

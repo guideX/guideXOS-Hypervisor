@@ -1,6 +1,7 @@
 #include "IA32ISAPlugin.h"
 #include "ia32_arithmetic_qualification.h"
 #include "ia32_control_flow_qualification.h"
+#include "ia32_real_mode_qualification.h"
 #include "ia32_memory_qualification.h"
 #include "ISAPluginRegistry.h"
 #include "VirtualMachine.h"
@@ -30,6 +31,12 @@
 #endif
 #ifndef GUIDEXOS_IA32_PHASE4_SYMBOLS
 #error GUIDEXOS_IA32_PHASE4_SYMBOLS must name the X86-4 checkpoint symbols
+#endif
+#ifndef GUIDEXOS_IA32_PHASE5_BINARY
+#error GUIDEXOS_IA32_PHASE5_BINARY must name the X86-5 reset fixture
+#endif
+#ifndef GUIDEXOS_IA32_PHASE5_TRACE
+#error GUIDEXOS_IA32_PHASE5_TRACE must name the X86-5 Unicorn trace
 #endif
 
 namespace {
@@ -535,8 +542,10 @@ void testX86Phase4ProductionFixture() {
     auto* firstPlugin = dynamic_cast<IA32ISAPlugin*>(first.getCPUContext(0)->isaPlugin.get());
     auto* secondPlugin = dynamic_cast<IA32ISAPlugin*>(second.getCPUContext(0)->isaPlugin.get());
     require(firstPlugin != nullptr && secondPlugin != nullptr, "X86-4 production ISA registration failed");
-    require(firstPlugin->getVersion() == "X86-4" && firstPlugin->hasFeature("x86-4-control-flow-stack"),
-            "registered production plugin does not advertise X86-4");
+    require(firstPlugin->getVersion() == "X86-5" &&
+            firstPlugin->hasFeature("x86-4-control-flow-stack") &&
+            firstPlugin->hasFeature("x86-5-real-address-reset"),
+            "registered production plugin does not advertise X86-5");
 
     const std::array<const char*, 11> checkpointNames = {
         "cp_before_taken_jcc", "cp_before_not_taken_jcc", "cp_before_call", "cp_after_call",
@@ -740,14 +749,16 @@ int main() {
         ia32_memory_qualification::qualify(GUIDEXOS_IA32_PHASE2_DIR);
         testX86Phase4ProductionFixture();
         ia32_control_flow_qualification::qualify();
+        ia32_real_mode_qualification::qualify(GUIDEXOS_IA32_PHASE5_BINARY,
+                                              GUIDEXOS_IA32_PHASE5_TRACE);
         std::cout << "IA-32 arithmetic cases=" << ia32_qualification::cases
                   << " checks=" << ia32_qualification::checks << " seed=0x86A2C0DE\n";
         std::cout << "IA-32 control-flow cases=" << ia32_control_flow_qualification::cases
                   << " checks=" << ia32_control_flow_qualification::checks << "\n";
-        std::cout << "IA-32 X86-4 state, decode, semantics and VM qualification passed\n";
+        std::cout << "IA-32 X86-1 through X86-5 state, decode, semantics and VM qualification passed\n";
         return 0;
     } catch (const std::exception& exception) {
-        std::cerr << "IA-32 X86-4 qualification failed: " << exception.what() << "\n";
+        std::cerr << "IA-32 X86-1 through X86-5 qualification failed: " << exception.what() << "\n";
         return 1;
     }
 }

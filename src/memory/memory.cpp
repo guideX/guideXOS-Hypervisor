@@ -1,6 +1,7 @@
 #include "memory.h"
 #include "BootStageTrace.h"
 #include <algorithm>
+#include <limits>
 #include <sstream>
 #include <iomanip>
 
@@ -97,7 +98,13 @@ std::vector<Memory::RamSpan> Memory::resolveRam(uint64_t address, size_t size,
                                                 MemoryAccessType access) const {
     std::vector<RamSpan> spans;
     if (size == 0) return spans;
-    checkBounds(address, size);
+    if (static_cast<uint64_t>(size - 1) > std::numeric_limits<uint64_t>::max() - address) {
+        throw std::out_of_range("checked RAM access wraps the virtual address space");
+    }
+    // With translation enabled, the guest virtual address need not be inside
+    // the physical RAM backing vector. Bounds are checked on each translated
+    // physical span below. Keep the direct-memory case bounded as before.
+    if (!mmu_->IsEnabled()) checkBounds(address, size);
     for (IMemoryMappedDevice* device : devices_) {
         if (!device) continue;
         const uint64_t base = device->GetBaseAddress();

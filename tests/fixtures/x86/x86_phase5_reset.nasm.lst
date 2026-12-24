@@ -1,0 +1,8 @@
+     1                                  BITS 16
+     2                                  ORG 0xFFFFFFF0
+     3
+     4                                  reset_entry:
+     5 00000000 B83412                      mov ax, 0x1234
+     6 00000003 BB1000                      mov bx, 0x0010
+     7 00000006 BE0200                      mov si, 0x0002
+     8 00000009 8900                        mov [bx + si], ax

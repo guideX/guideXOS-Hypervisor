@@ -382,6 +382,8 @@ target_compile_definitions(test_ia32_execution PRIVATE
     GUIDEXOS_IA32_PHASE4_BINARY=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/x86/x86_phase4.bin\"
     GUIDEXOS_IA32_PHASE4_TRACE=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/x86/x86_phase4.tsv\"
     GUIDEXOS_IA32_PHASE4_SYMBOLS=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/x86/x86_phase4_symbols.tsv\"
+    GUIDEXOS_IA32_PHASE5_BINARY=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/x86/x86_phase5_reset.bin\"
+    GUIDEXOS_IA32_PHASE5_TRACE=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/x86/x86_phase5_reset.tsv\"
 )
 
 if(WIN32)
