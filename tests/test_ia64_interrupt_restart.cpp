@@ -85,7 +85,7 @@ uint64_t readQword(const Memory& memory, uint64_t address) {
 void installInterruptHandler(Memory& memory) {
     // The handler's only operation is the real decoded rfi in a B-unit slot.
     writeBundle(memory, kInterruptHandler, 0x11,
-                {kNopM, 0, kRfi});
+                {kNopM, kAuthenticLinuxNopI, kRfi});
 }
 
 void initializeInterrupts(IA64ISAPlugin& plugin, CPUState& cpu) {
@@ -124,9 +124,9 @@ void runResumeSlotCase(size_t interruptedSlot) {
     Memory memory(1U << 20);
     installInterruptHandler(memory);
     writeBundle(memory, kLoadBundle, 0x01,
-                {kNopM, 0, 0});
+                {kNopM, kAuthenticLinuxNopI, kAuthenticLinuxNopI});
     writeBundle(memory, kLoadBundle + 0x10, 0x01,
-                {kNopM, 0, 0});
+                {kNopM, kAuthenticLinuxNopI, kAuthenticLinuxNopI});
 
     CPUState& cpu = plugin.getCPUState();
     initializeInterrupts(plugin, cpu);
@@ -240,7 +240,7 @@ CopyResult runMempolicyCopy(bool interruptAfterLoad,
                 decodedSelfCtop.GetBranchTarget() == kStageBundle,
             "authentic br.ctop encoding did not form the stage-loop back edge");
     writeBundle(memory, kStageBundle, 0x11,
-                {kNopM, 0, selfCtop});
+                {kNopM, kAuthenticLinuxNopI, selfCtop});
 
     const auto authenticStore = makeBundle(
         0x1D, {kAuthenticLinuxStore, kAuthenticLinuxNopF,
@@ -251,7 +251,8 @@ CopyResult runMempolicyCopy(bool interruptAfterLoad,
     require(authenticStore == expectedStoreBytes,
             "Linux memcpy store fixture does not match the authenticated bundle bytes");
     memory.Write(kStoreBundle, authenticStore.data(), authenticStore.size());
-    writeBundle(memory, kAfterCopyBundle, 0x01, {kNopM, 0, 0});
+    writeBundle(memory, kAfterCopyBundle, 0x01,
+                {kNopM, kAuthenticLinuxNopI, kAuthenticLinuxNopI});
 
     // task_struct.mempolicy is the first qword; the adjacent pref_node_fork
     // field contributes this sentinel to the second qword on the R32 replay.
@@ -397,9 +398,11 @@ void testUserMaskFaultRestart() {
     constexpr uint64_t reservedRum = 0x28000047ULL; // rum 1, p7
     constexpr uint64_t validRum = 0x28000207ULL;    // rum 8, p7
     constexpr uint64_t vector = kInterruptVectorBase + 0x5400;
-    writeBundle(memory, kLoadBundle, 0x09, {kNopM, reservedRum, 0});
-    writeBundle(memory, kLoadBundle + 16, 0x01, {0x2108000200ULL, 0, 0});
-    writeBundle(memory, vector, 0x11, {kNopM, 0, kRfi});
+    writeBundle(memory, kLoadBundle, 0x09,
+                {kNopM, reservedRum, kAuthenticLinuxNopI});
+    writeBundle(memory, kLoadBundle + 16, 0x01,
+                {0x2108000200ULL, kAuthenticLinuxNopI, kAuthenticLinuxNopI});
+    writeBundle(memory, vector, 0x11, {kNopM, kAuthenticLinuxNopI, kRfi});
     const uint64_t psr = IA64_PSR_IC | IA64_PSR_I | 0x3e;
     cpu.SetPSR(psr);
     cpu.SetIP(kLoadBundle);
@@ -423,7 +426,8 @@ void testUserMaskFaultRestart() {
             cpu.GetCR(IA64_CR_IPSR) == (psr | (1ULL << 41)) &&
             cpu.GetCR(IA64_CR_ISR) == ((1ULL << 41) | 0x30),
             "reserved mask saves the original slot and fault code");
-    writeBundle(memory, kLoadBundle, 0x09, {kNopM, validRum, 0});
+    writeBundle(memory, kLoadBundle, 0x09,
+                {kNopM, validRum, kAuthenticLinuxNopI});
     for (int i = 0; i < 3; ++i)
         require(plugin.step(memory) == ISAExecutionResult::CONTINUE, "fault handler rfi");
     require(cpu.GetIP() == kLoadBundle && plugin.getCurrentSlot() == 1 &&

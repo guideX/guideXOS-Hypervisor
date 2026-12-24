@@ -21,6 +21,17 @@
 
 using namespace ia64;
 
+namespace ia64 {
+struct IA64ISAPluginCheckpointTestAccess {
+    static void allowDiagnosticWrite(IA64ISAPlugin& plugin) {
+        plugin.efiHandoffCheckpointConsumed_ = true;
+    }
+    static void capturePredicateSnapshot(IA64ISAPlugin& plugin) {
+        plugin.capturePredicateGroupSnapshot();
+    }
+};
+}
+
 class SparseMemory : public IMemory {
 public:
     void Read(uint64_t address, uint8_t* dest, size_t size) const override {
@@ -2754,10 +2765,11 @@ void testIA64NopIDecode() {
     std::cout << "Testing IA-64 nop decode variants...\n";
 
     InstructionDecoder decoder;
-    InstructionEx nopI = decoder.DecodeSlot(0x4000000000ULL, UnitType::I_UNIT, 0x18d0);
+    constexpr uint64_t encodedNopI = 0x08000000ULL;
+    InstructionEx nopI = decoder.DecodeSlot(encodedNopI, UnitType::I_UNIT, 0x18d0);
 
     assert(nopI.GetType() == InstructionType::NOP);
-    assert(nopI.GetRawBits() == 0x4000000000ULL);
+    assert(nopI.GetRawBits() == encodedNopI);
     assert(nopI.GetDisassembly() == "nop");
 
     InstructionEx nopB = decoder.DecodeSlot(0x4000000000ULL, UnitType::B_UNIT, 0x18d0);
@@ -4000,7 +4012,19 @@ void testIA64PluginFetchBundleRedirectsDescriptorToCode() {
     uint64_t descriptorGp = 0x238000;
     memory.Write(0x4000, reinterpret_cast<const uint8_t*>(&descriptorCode), sizeof(descriptorCode));
     memory.Write(0x4008, reinterpret_cast<const uint8_t*>(&descriptorGp), sizeof(descriptorGp));
-    uint8_t codeBundle[16] = {};
+    uint8_t codeBundle[16] = {0x01}; // MII: nop.m, nop.i, nop.i
+    const auto putSlot = [&](unsigned firstBit, uint64_t raw) {
+        for (unsigned bit = 0; bit < 41; ++bit) {
+            if (((raw >> bit) & 1ULL) != 0) {
+                const unsigned bundleBit = firstBit + bit;
+                codeBundle[bundleBit / 8] |=
+                    static_cast<uint8_t>(1U << (bundleBit % 8));
+            }
+        }
+    };
+    putSlot(5, 1ULL << 27);
+    putSlot(46, 0x08000000ULL);
+    putSlot(87, 0x08000000ULL);
     memory.Write(0x2000, codeBundle, sizeof(codeBundle));
 
     InstructionDecoder decoder;
@@ -4027,7 +4051,7 @@ void testIA64PluginFetchBundlePreservesSyntheticFirmwareBundle() {
     // then br.ret b0.  In particular, an all-zero M slot would decode as the
     // genuine break 0 that stopped R23.
     constexpr uint64_t nopM = 1ULL << 27;
-    constexpr uint64_t nopI = 0x4000000000ULL;
+    constexpr uint64_t nopI = 0x08000000ULL;
     constexpr uint64_t brRetB0 = 0x108000100ULL;
     constexpr uint64_t bundleWord0 =
         0x10ULL | (nopM << 5) | ((nopI & 0x3FFFFULL) << 46);
@@ -6642,7 +6666,7 @@ void testIA64BreakMDecodeAndFaultDelivery() {
                static_cast<uint64_t>(predicate & 0x3FU);
     };
     constexpr uint64_t nopM = 1ULL << 27; // M-unit x4=1 form, distinct from break.m
-    constexpr uint64_t nopI = 0x4000000000ULL;
+    constexpr uint64_t nopI = 0x08000000ULL;
     constexpr uint64_t kIipSentinel = 0xA000;
     constexpr uint64_t kIpsrSentinel = 0x1122334455667788ULL;
     constexpr uint64_t kIsrSentinel = 0x8877665544332211ULL;
@@ -6737,15 +6761,26 @@ void testIA64BreakMDecodeAndFaultDelivery() {
     pluginState.currentSlot_ = 0;
     pluginState.bundleValid_ = false;
     memory.Write(0x1300, slotOneBreakBundle.data(), slotOneBreakBundle.size());
+    constexpr uint64_t kIipaSentinel = 0xAABBCCDDEEFF0011ULL;
+    cpu.SetCR(IA64_CR_IIP, kIipSentinel);
+    cpu.SetCR(IA64_CR_IIPA, kIipaSentinel);
+    cpu.SetCR(IA64_CR_IPSR, kIpsrSentinel);
+    cpu.SetCR(IA64_CR_ISR, kIsrSentinel);
+    cpu.SetCR(IA64_CR_IIM, kIimSentinel);
+    cpu.SetCR(23, kIfsSentinel);
+    require(plugin.step(memory) == ISAExecutionResult::CONTINUE &&
+                pluginState.currentSlot_ == 1 && cpu.GetIP() == 0x1300,
+            "the M-unit prefix must retire before a PSR.ic-clear break.m");
     const ISAExecutionResult collectionDisabledResult = plugin.step(memory);
-    require(collectionDisabledResult == ISAExecutionResult::CONTINUE && cpu.GetIP() == 0x1300,
-            "break.m with PSR.ic clear must not take a break instruction fault");
-    require(pluginState.currentSlot_ == 1 && cpu.GetCR(IA64_CR_IIP) == kIipSentinel &&
+    require(collectionDisabledResult == ISAExecutionResult::CONTINUE && cpu.GetIP() == 0x5C00,
+            "break.m with PSR.ic clear must still enter the break instruction vector");
+    require(pluginState.currentSlot_ == 0 && cpu.GetCR(IA64_CR_IIP) == kIipSentinel &&
+                cpu.GetCR(IA64_CR_IIPA) == kIipaSentinel &&
                 cpu.GetCR(IA64_CR_IPSR) == kIpsrSentinel &&
-                cpu.GetCR(IA64_CR_ISR) == kIsrSentinel &&
+                cpu.GetCR(IA64_CR_ISR) == ((1ULL << 41) | (1ULL << 39)) &&
                 cpu.GetCR(IA64_CR_IIM) == kIimSentinel &&
                 cpu.GetCR(23) == kIfsSentinel,
-            "break.m with PSR.ic clear must retire without changing interruption state");
+            "PSR.ic-clear break.m must preserve uncollected resources and set ISR.ni/ei");
 
     const InstructionEx decodedNopM = decoder.DecodeInstruction(nopM, UnitType::M_UNIT);
     require(decodedNopM.GetType() == InstructionType::NOP,
@@ -6828,6 +6863,251 @@ void testIA64BreakMDecodeAndFaultDelivery() {
                 cpu.GetCR(IA64_CR_ISR) == (2ULL << 41) &&
                 cpu.GetCR(IA64_CR_IIM) == xBreakImmediate,
             "slot-two break.x must save IIP, ri, ei, and its immediate");
+}
+
+void testIA64BreakIDecodeAndFaultDelivery() {
+    auto require = [](bool condition, const char* message) {
+        if (!condition) throw std::runtime_error(message);
+    };
+
+    InstructionDecoder decoder;
+    auto makeBreakI = [](uint32_t immediate, uint8_t predicate = 0) {
+        return (static_cast<uint64_t>(immediate & 0xFFFFFU) << 6) |
+               (static_cast<uint64_t>((immediate >> 20) & 1U) << 36) |
+               static_cast<uint64_t>(predicate & 0x3FU);
+    };
+    auto encodeBundle = [](uint8_t templateType, const std::array<uint64_t, 3>& slots) {
+        std::array<uint8_t, 16> bundle{};
+        auto setBits = [&bundle](size_t firstBit, uint64_t value, size_t bitCount) {
+            for (size_t bit = 0; bit < bitCount; ++bit) {
+                if (((value >> bit) & 1ULL) != 0) {
+                    const size_t targetBit = firstBit + bit;
+                    bundle[targetBit / 8] |= static_cast<uint8_t>(1U << (targetBit % 8));
+                }
+            }
+        };
+        setBits(0, templateType, 5);
+        setBits(5, slots[0], 41);
+        setBits(46, slots[1], 41);
+        setBits(87, slots[2], 41);
+        return bundle;
+    };
+
+    for (const uint32_t immediate : {0U, 1U, 0x54321U, 0x100000U, 0x1FFFFFU}) {
+        const InstructionEx decoded = decoder.DecodeInstruction(
+            makeBreakI(immediate), UnitType::I_UNIT);
+        require(decoded.GetType() == InstructionType::BREAK &&
+                    decoded.GetUnit() == UnitType::I_UNIT &&
+                    decoded.HasImmediate() && decoded.GetImmediate() == immediate,
+                "I19 break.i must decode its complete dispersed imm21 as an I-unit BREAK");
+    }
+    const InstructionEx predicateDecode = decoder.DecodeInstruction(
+        makeBreakI(0x100000U, 17U), UnitType::I_UNIT);
+    require(predicateDecode.GetPredicate() == 17,
+            "I19 break.i must retain its qualifying predicate field");
+
+    constexpr uint64_t nopI = 0x08000000ULL;
+    constexpr uint64_t hintI = 0x0C000000ULL;
+    constexpr uint64_t neighboringX6 = 0x10000000ULL;
+    constexpr uint64_t chkSI = 1ULL << 33;
+    require(decoder.DecodeInstruction(nopI, UnitType::I_UNIT).GetType() ==
+                InstructionType::NOP,
+            "I18 nop.i must remain distinct from I19 break.i");
+    require(decoder.DecodeInstruction(hintI, UnitType::I_UNIT).GetType() !=
+                InstructionType::BREAK,
+            "I18 hint.i must not be mistaken for I19 break.i");
+    require(decoder.DecodeInstruction(chkSI, UnitType::I_UNIT).GetType() !=
+                InstructionType::BREAK,
+            "neighboring I-unit opcode extensions must not be mistaken for break.i");
+    require(decoder.DecodeInstruction(neighboringX6, UnitType::I_UNIT).GetType() !=
+                InstructionType::BREAK,
+            "other I19-family x6 values must not be mistaken for break.i");
+
+    // Keep fixture bundles in the synthetic EFI region so fetchBundle does
+    // not reinterpret an instruction bundle as an IA-64 function descriptor.
+    constexpr uint64_t breakIP = 0x1FE01000;
+    constexpr uint64_t handlerIP = 0x1FE02000;
+    constexpr uint64_t immediate = 0x100000;
+    constexpr uint64_t kIipSentinel = 0xA000;
+    constexpr uint64_t kIipaSentinel = 0xAABBCCDDEEFF0011ULL;
+    constexpr uint64_t kIfaSentinel = 0xABCDEF0123456789ULL;
+    constexpr uint64_t kItirSentinel = 0x123456789ABCDEF0ULL;
+    constexpr uint64_t kIhaSentinel = 0x55AA55AA55AA55AAULL;
+    constexpr uint64_t kIpsrSentinel = 0x1122334455667788ULL;
+    constexpr uint64_t kIsrSentinel = 0x8877665544332211ULL;
+    constexpr uint64_t kIimSentinel = 0x123456ULL;
+    constexpr uint64_t kIfsSentinel = (1ULL << 63) | 0x55ULL;
+    constexpr uint64_t kNopM = 1ULL << 27;
+    constexpr uint64_t kRfi = 0x40000000ULL;
+    constexpr uint64_t kRestartSlotMask = 3ULL << 41;
+
+    SparseMemory memory;
+    IA64ISAPlugin plugin(decoder);
+    plugin.setInterruptVectorBase(handlerIP - IA64_BREAK_INSTRUCTION_VECTOR_OFFSET);
+    IA64ISAState& pluginState = dynamic_cast<IA64ISAState&>(plugin.getState());
+    CPUState& cpu = pluginState.getCPUState();
+    const auto breakBundle = encodeBundle(
+        0x00, {kNopM, nopI, makeBreakI(immediate, 1)}); // MII, break.i in slot 2
+    constexpr uint64_t kNopB = 0x4000000000ULL;
+    const auto handlerBundle = encodeBundle(0x11, {kNopM, kNopB, kRfi}); // MBB, rfi in slot 2
+    memory.Write(breakIP, breakBundle.data(), breakBundle.size());
+    memory.Write(handlerIP, handlerBundle.data(), handlerBundle.size());
+    const auto memoryBeforeFault = memory.snapshot();
+
+    const uint64_t interruptedPsr = IA64_PSR_IC | IA64_PSR_I | IA64_PSR_BN_MASK | 3ULL;
+    const uint64_t savedPsr = (interruptedPsr & ~kRestartSlotMask) | (2ULL << 41);
+    cpu.SetIP(breakIP);
+    cpu.SetPSR(interruptedPsr);
+    cpu.SetCR(0, 3ULL); // DCR.be=1 and DCR.pp=1 select vector-entry PSR defaults.
+    cpu.SetPR(1, true);
+    IA64ISAPluginCheckpointTestAccess::capturePredicateSnapshot(plugin);
+    cpu.SetGR(8, 0x8877665544332211ULL);
+    cpu.SetGR(15, 0x1020304050607080ULL);
+    cpu.SetCR(IA64_CR_IIP, kIipSentinel);
+    cpu.SetCR(20, kIfaSentinel);
+    cpu.SetCR(21, kItirSentinel);
+    cpu.SetCR(25, kIhaSentinel);
+    cpu.SetCR(IA64_CR_IPSR, kIpsrSentinel);
+    cpu.SetCR(IA64_CR_ISR, kIsrSentinel);
+    cpu.SetCR(IA64_CR_IIM, kIimSentinel);
+    cpu.SetCR(23, kIfsSentinel);
+
+    require(plugin.step(memory) == ISAExecutionResult::CONTINUE &&
+                plugin.step(memory) == ISAExecutionResult::CONTINUE &&
+                pluginState.currentSlot_ == 2 && cpu.GetIP() == breakIP,
+            "MII prefix slots must advance to authentic break.i slot 2");
+    require(cpu.GetCR(IA64_CR_IIPA) == breakIP,
+            "successfully executed slots must establish IIPA before the slot-two break fault");
+    require(plugin.step(memory) == ISAExecutionResult::CONTINUE &&
+                cpu.GetIP() == handlerIP && pluginState.currentSlot_ == 0,
+            "predicated break.i 0x100000 must enter the guest break vector, not the host syscall hook");
+    require(cpu.GetCR(IA64_CR_IIP) == breakIP &&
+                cpu.GetCR(IA64_CR_IIPA) == breakIP &&
+                cpu.GetCR(IA64_CR_IPSR) == savedPsr &&
+                cpu.GetCR(IA64_CR_ISR) == (2ULL << 41) &&
+                cpu.GetCR(IA64_CR_IIM) == immediate &&
+                cpu.GetCR(20) == kIfaSentinel &&
+                cpu.GetCR(21) == kItirSentinel &&
+                cpu.GetCR(25) == kIhaSentinel,
+            "break.i vector entry must save IIP, IIPA, IPSR.RI, ISR.ei, and IIM");
+    require(cpu.GetPSR() == (2ULL | (1ULL << 21)) &&
+                cpu.GetCR(23) == (kIfsSentinel & ~(1ULL << 63)),
+            "break.i vector entry must apply architectural PSR defaults and clear IFS.v");
+    require(cpu.GetGR(8) == 0x8877665544332211ULL &&
+                cpu.GetGR(15) == 0x1020304050607080ULL &&
+                memory.snapshot() == memoryBeforeFault,
+            "break.i fault delivery must not partially commit unrelated registers or memory");
+
+    IA64ISAPluginCheckpointTestAccess::allowDiagnosticWrite(plugin);
+    const std::vector<uint8_t> faultCheckpoint = plugin.serializeCheckpointState();
+    require(!faultCheckpoint.empty(),
+            "break.i handler state must be eligible for architectural checkpoint serialization");
+    IA64ISAPlugin restored(decoder);
+    require(restored.deserializeCheckpointState(faultCheckpoint),
+            "break.i fault checkpoint must restore successfully");
+    const auto assertSameFaultState = [&]() {
+        const CPUState& restoredCpu = restored.getCPUState();
+        require(restored.getPC() == cpu.GetIP() && restored.getCurrentSlot() == pluginState.currentSlot_ &&
+                    restoredCpu.GetPSR() == cpu.GetPSR() &&
+                    restoredCpu.GetCR(IA64_CR_IIP) == cpu.GetCR(IA64_CR_IIP) &&
+                    restoredCpu.GetCR(IA64_CR_IIPA) == cpu.GetCR(IA64_CR_IIPA) &&
+                    restoredCpu.GetCR(IA64_CR_IPSR) == cpu.GetCR(IA64_CR_IPSR) &&
+                    restoredCpu.GetCR(IA64_CR_ISR) == cpu.GetCR(IA64_CR_ISR) &&
+                    restoredCpu.GetCR(IA64_CR_IIM) == cpu.GetCR(IA64_CR_IIM),
+                "restored break.i checkpoint must preserve the full pending fault state");
+    };
+    assertSameFaultState();
+
+    for (size_t step = 0; step < 3; ++step) {
+        require(plugin.step(memory) == ISAExecutionResult::CONTINUE &&
+                    restored.step(memory) == ISAExecutionResult::CONTINUE,
+                "rfi handler continuation must remain deterministic after checkpoint restore");
+    }
+    require(cpu.GetIP() == breakIP && pluginState.currentSlot_ == 2 &&
+                cpu.GetPSR() == savedPsr &&
+                restored.getPC() == breakIP && restored.getCurrentSlot() == 2 &&
+                restored.getCPUState().GetPSR() == savedPsr,
+            "rfi must restore the faulting break.i bundle and exact slot for restart");
+    require(plugin.step(memory) == ISAExecutionResult::CONTINUE &&
+                restored.step(memory) == ISAExecutionResult::CONTINUE,
+            "restarted break.i must deterministically deliver the same guest fault");
+    assertSameFaultState();
+    require(plugin.serializeCheckpointState() == restored.serializeCheckpointState(),
+            "checkpointed break.i restart must produce identical serialized continuation state");
+
+    SparseMemory predicatedMemory;
+    IA64ISAPlugin predicatedPlugin(decoder);
+    predicatedPlugin.setInterruptVectorBase(handlerIP - IA64_BREAK_INSTRUCTION_VECTOR_OFFSET);
+    IA64ISAState& predicatedState = dynamic_cast<IA64ISAState&>(predicatedPlugin.getState());
+    CPUState& predicatedCpu = predicatedState.getCPUState();
+    const auto predicatedBundle = encodeBundle(
+        0x00, {kNopM, nopI, makeBreakI(immediate, 1)});
+    predicatedMemory.Write(breakIP, predicatedBundle.data(), predicatedBundle.size());
+    predicatedCpu.SetIP(breakIP);
+    predicatedCpu.SetPSR(IA64_PSR_IC);
+    predicatedCpu.SetPR(1, false);
+    IA64ISAPluginCheckpointTestAccess::capturePredicateSnapshot(predicatedPlugin);
+    predicatedCpu.SetGR(15, 0xAABBCCDDEEFF0011ULL);
+    predicatedCpu.SetCR(IA64_CR_IIP, kIipSentinel);
+    predicatedCpu.SetCR(20, kIfaSentinel);
+    predicatedCpu.SetCR(21, kItirSentinel);
+    predicatedCpu.SetCR(25, kIhaSentinel);
+    predicatedCpu.SetCR(IA64_CR_IPSR, kIpsrSentinel);
+    predicatedCpu.SetCR(IA64_CR_ISR, kIsrSentinel);
+    predicatedCpu.SetCR(IA64_CR_IIM, kIimSentinel);
+    predicatedCpu.SetCR(23, kIfsSentinel);
+    const auto predicatedMemoryBefore = predicatedMemory.snapshot();
+    require(predicatedPlugin.step(predicatedMemory) == ISAExecutionResult::CONTINUE &&
+                predicatedPlugin.step(predicatedMemory) == ISAExecutionResult::CONTINUE &&
+                predicatedPlugin.step(predicatedMemory) == ISAExecutionResult::CONTINUE,
+            "false-predicate break.i must retire without delivering the break fault");
+    require(predicatedCpu.GetIP() == breakIP + 16 && predicatedState.currentSlot_ == 0 &&
+                predicatedCpu.GetPSR() == IA64_PSR_IC &&
+                predicatedCpu.GetCR(IA64_CR_IIP) == kIipSentinel &&
+                predicatedCpu.GetCR(IA64_CR_IIPA) == breakIP &&
+                predicatedCpu.GetCR(IA64_CR_IPSR) == kIpsrSentinel &&
+                predicatedCpu.GetCR(IA64_CR_ISR) == kIsrSentinel &&
+                predicatedCpu.GetCR(IA64_CR_IIM) == kIimSentinel &&
+                predicatedCpu.GetCR(20) == kIfaSentinel &&
+                predicatedCpu.GetCR(21) == kItirSentinel &&
+                predicatedCpu.GetCR(25) == kIhaSentinel &&
+                predicatedCpu.GetCR(23) == kIfsSentinel &&
+                predicatedCpu.GetGR(15) == 0xAABBCCDDEEFF0011ULL &&
+                predicatedMemory.snapshot() == predicatedMemoryBefore,
+            "false-predicate break.i must preserve interruption and unrelated state");
+
+    SparseMemory uncollectedMemory;
+    IA64ISAPlugin uncollectedPlugin(decoder);
+    uncollectedPlugin.setInterruptVectorBase(handlerIP - IA64_BREAK_INSTRUCTION_VECTOR_OFFSET);
+    IA64ISAState& uncollectedState =
+        dynamic_cast<IA64ISAState&>(uncollectedPlugin.getState());
+    CPUState& uncollectedCpu = uncollectedState.getCPUState();
+    const auto uncollectedBundle = encodeBundle(
+        0x00, {kNopM, nopI, makeBreakI(immediate, 1)});
+    uncollectedMemory.Write(breakIP, uncollectedBundle.data(), uncollectedBundle.size());
+    uncollectedCpu.SetIP(breakIP);
+    uncollectedCpu.SetPSR(0);
+    uncollectedCpu.SetPR(1, true);
+    IA64ISAPluginCheckpointTestAccess::capturePredicateSnapshot(uncollectedPlugin);
+    uncollectedCpu.SetCR(IA64_CR_IIP, kIipSentinel);
+    uncollectedCpu.SetCR(IA64_CR_IIPA, kIipaSentinel);
+    uncollectedCpu.SetCR(IA64_CR_IPSR, kIpsrSentinel);
+    uncollectedCpu.SetCR(IA64_CR_ISR, kIsrSentinel);
+    uncollectedCpu.SetCR(IA64_CR_IIM, kIimSentinel);
+    uncollectedCpu.SetCR(23, kIfsSentinel);
+    require(uncollectedPlugin.step(uncollectedMemory) == ISAExecutionResult::CONTINUE &&
+                uncollectedPlugin.step(uncollectedMemory) == ISAExecutionResult::CONTINUE &&
+                uncollectedPlugin.step(uncollectedMemory) == ISAExecutionResult::CONTINUE &&
+                uncollectedCpu.GetIP() == handlerIP,
+            "true-predicate break.i must fault through the vector when PSR.ic is clear");
+    require(uncollectedCpu.GetCR(IA64_CR_IIP) == kIipSentinel &&
+                uncollectedCpu.GetCR(IA64_CR_IIPA) == kIipaSentinel &&
+                uncollectedCpu.GetCR(IA64_CR_IPSR) == kIpsrSentinel &&
+                uncollectedCpu.GetCR(IA64_CR_ISR) == ((2ULL << 41) | (1ULL << 39)) &&
+                uncollectedCpu.GetCR(IA64_CR_IIM) == kIimSentinel &&
+                uncollectedCpu.GetCR(23) == kIfsSentinel &&
+                uncollectedCpu.GetPSR() == 0,
+            "PSR.ic-clear break.i must preserve uncollected resources and set ISR.ni/ei");
 }
 
 void testIA64XUnitDecodeMatrix() {
@@ -7130,21 +7410,30 @@ void testIA64XUnitDecodeMatrix() {
         if (expectFault) {
             require(result == ISAExecutionResult::CONTINUE && cpu.GetIP() == kIvBase + 0x2C00,
                     "qualified break.x must enter the Break Instruction vector");
-            require(cpu.GetCR(IA64_CR_IIP) == kBundleIp &&
-                        ((cpu.GetCR(IA64_CR_IPSR) >> 41) & 0x3ULL) == 2 &&
-                        cpu.GetCR(IA64_CR_ISR) == (2ULL << 41),
-                    "break.x must save IIP, IPSR.ri, and ISR.ei for slot 2");
-            require(cpu.GetCR(IA64_CR_IIM) == immediate,
-                    "break.x must place only imm62[20:0] in IIM, independent of the L-slot upper 41 bits");
-            require(cpu.GetCR(23) == kIfsSentinel && cpu.GetPSR() == 0,
-                    "break.x interruption entry must clear IFS.v and the enabled interruption PSR bits");
+            if (collectionEnabled) {
+                require(cpu.GetCR(IA64_CR_IIP) == kBundleIp &&
+                            ((cpu.GetCR(IA64_CR_IPSR) >> 41) & 0x3ULL) == 2 &&
+                            cpu.GetCR(IA64_CR_ISR) == (2ULL << 41),
+                        "break.x must save IIP, IPSR.ri, and ISR.ei for slot 2");
+                require(cpu.GetCR(IA64_CR_IIM) == immediate,
+                        "break.x must place only imm62[20:0] in IIM, independent of the L-slot upper 41 bits");
+                require(cpu.GetCR(23) == kIfsSentinel && cpu.GetPSR() == 0,
+                        "break.x interruption entry must clear IFS.v and the enabled interruption PSR bits");
+            } else {
+                require(cpu.GetCR(IA64_CR_IIP) == kIipSentinel &&
+                            cpu.GetCR(IA64_CR_IPSR) == kIpsrSentinel &&
+                            cpu.GetCR(IA64_CR_IIM) == kIimSentinel &&
+                            cpu.GetCR(IA64_CR_ISR) == ((2ULL << 41) | (1ULL << 39)) &&
+                            cpu.GetCR(23) == ((1ULL << 63) | kIfsSentinel) && cpu.GetPSR() == 0,
+                        "PSR.ic-clear break.x must vector with ISR.ni and preserve uncollected interruption resources");
+            }
             require(memory.snapshot() == memoryBefore,
                     "break.x fault delivery must not change guest memory");
         } else {
             const CpuSnapshot after = snapshotCpu(cpu);
             require(result == ISAExecutionResult::CONTINUE && cpu.GetIP() == kBundleIp + 16 &&
                         pluginState.currentSlot_ == 0 && !pluginState.bundleValid_,
-                    "predicated-off or collection-disabled break.x must retire normally");
+                    "predicated-off break.x must retire normally");
             require(sameArchitecturalState(before, after) && cpu.GetAR(44) == itcBefore &&
                         cpu.GetCR(IA64_CR_IIP) == kIipSentinel &&
                         cpu.GetCR(IA64_CR_IPSR) == kIpsrSentinel &&
@@ -7162,8 +7451,8 @@ void testIA64XUnitDecodeMatrix() {
                  0x154321U, 0x123456789AULL, 0, true, true, true);
     runBreakCase("predicated-off break.x must not raise a fault",
                  0x54321U, 0x1555555555ULL, 6, false, true, false);
-    runBreakCase("break.x with PSR.ic clear must not raise a fault",
-                 0x12345U, 0x0FEDCBA987ULL, 0, true, false, false);
+    runBreakCase("break.x with PSR.ic clear must still raise a fault",
+                 0x12345U, 0x0FEDCBA987ULL, 0, true, false, true);
 
     constexpr uint64_t kMovlImmediate = 0xD123456789ABCDEFULL;
     constexpr uint8_t kMovlDestination = 17;
@@ -7299,6 +7588,7 @@ void testIA64XUnitDecodeMatrix() {
 
     // Preserve R20/R21's neighboring unit-family checks in this focused target.
     testIA64BreakMDecodeAndFaultDelivery();
+    testIA64BreakIDecodeAndFaultDelivery();
     std::cout << "[PASS] IA-64 X-unit decode/execution qualification matrix\n";
 }
 
@@ -7346,6 +7636,7 @@ int main(int argc, char** argv) {
     try {
         if (argc > 1 && std::string(argv[1]) == "breakfault") {
             testIA64BreakMDecodeAndFaultDelivery();
+            testIA64BreakIDecodeAndFaultDelivery();
             return 0;
         }
         if (argc > 1 && std::string(argv[1]) == "xunit") {

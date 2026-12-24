@@ -238,19 +238,19 @@ struct TraceEntry {
 };
 
 void emitM(IMemory& memory, uint64_t ip, uint64_t instruction) {
-    writeBundle(memory, ip, kMiiStop, instruction, 0, 0);
+    writeBundle(memory, ip, kMiiStop, instruction, 0x08000000ULL, 0x08000000ULL);
 }
 
 void emitI(IMemory& memory, uint64_t ip, uint64_t instruction) {
-    writeBundle(memory, ip, kMiiStop, 0, instruction, 0);
+    writeBundle(memory, ip, kMiiStop, 1ULL << 27, instruction, 0x08000000ULL);
 }
 
 void emitB(IMemory& memory, uint64_t ip, uint64_t instruction) {
-    writeBundle(memory, ip, kMibStop, 0, 0, instruction);
+    writeBundle(memory, ip, kMibStop, 1ULL << 27, 0x08000000ULL, instruction);
 }
 
 void emitNop(IMemory& memory, uint64_t ip) {
-    writeBundle(memory, ip, kMiiStop, 0, 0, 0);
+    writeBundle(memory, ip, kMiiStop, 1ULL << 27, 0x08000000ULL, 0x08000000ULL);
 }
 
 void emitNestedFunction(IMemory& memory) {
@@ -259,6 +259,8 @@ void emitNestedFunction(IMemory& memory) {
     emitM(memory, kNested + 0x00, alloc(37, 6, 4));
     emitI(memory, kNested + 0x10, movGR(34, 26));
     emitI(memory, kNested + 0x20, movGR(35, 27));
+    emitNop(memory, kNested + 0x30);
+    emitNop(memory, kNested + 0x40);
     emitB(memory, kNested + 0x50,
           directBranch(5, 1, kNested + 0x50, kSwitcher));
     emitM(memory, kNested + 0x60, store8(28, 34, 8));
@@ -729,6 +731,15 @@ void testGuestDrivenSingleCPUContextSwitch() {
     }
 
     if (!reachedACompletion) {
+        for (const TraceEntry& row : trace) {
+            if (row.nextIP == 0x2C00 && row.ip != 0x2C00) {
+                std::cerr << "first transition to break vector: ip=" << hex(row.ip)
+                          << " slot=" << row.slot << " raw=" << hex(row.raw)
+                          << " type=" << static_cast<unsigned>(row.type)
+                          << " insn=\"" << row.disassembly << "\"\n";
+                break;
+            }
+        }
         dumpTrace(trace);
         std::ostringstream context;
         context << "A did not reach its second post-call continuation";

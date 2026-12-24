@@ -33,6 +33,7 @@ constexpr size_t IA64_CR_IVA = 2;
 constexpr size_t IA64_CR_IPSR = 16;
 constexpr size_t IA64_CR_ISR = 17;
 constexpr size_t IA64_CR_IIP = 19;
+constexpr size_t IA64_CR_IIPA = 22;
 constexpr size_t IA64_CR_IIM = 24;
 constexpr size_t IA64_CR_LID = 64;
 constexpr size_t IA64_CR_IVR = 65;

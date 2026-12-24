@@ -24,6 +24,8 @@ constexpr uint64_t kGuestRamSize = 1U << 20;
 constexpr uint8_t kMiiStop = 0x01;
 constexpr uint8_t kMibStop = 0x11;
 constexpr uint64_t kSlotMask = (1ULL << 41) - 1;
+constexpr uint64_t kNopM = 1ULL << 27;
+constexpr uint64_t kNopI = 0x08000000ULL;
 
 void require(bool condition, const std::string& message) {
     if (!condition) throw std::runtime_error(message);
@@ -64,15 +66,15 @@ void writeBundle(IMemory& memory,
 }
 
 void emitM(IMemory& memory, uint64_t ip, uint64_t instruction) {
-    writeBundle(memory, ip, kMiiStop, instruction);
+    writeBundle(memory, ip, kMiiStop, instruction, kNopI, kNopI);
 }
 
 void emitI(IMemory& memory, uint64_t ip, uint64_t instruction) {
-    writeBundle(memory, ip, kMiiStop, 0, instruction);
+    writeBundle(memory, ip, kMiiStop, kNopM, instruction, kNopI);
 }
 
 void emitB(IMemory& memory, uint64_t ip, uint64_t instruction) {
-    writeBundle(memory, ip, kMibStop, 0, 0, instruction);
+    writeBundle(memory, ip, kMibStop, kNopM, kNopI, instruction);
 }
 
 uint64_t alloc(uint8_t destination, uint8_t sof, uint8_t sol) {

@@ -103,8 +103,19 @@ int main() {
         // Stage a synthetic MIB bundle whose third slot is rfi (raw slot
         // 0x40000000) and restore the interrupted IIP/IPSR.
         constexpr uint64_t rfiBundleAddress = 0x1FE00000ULL;
-        const uint8_t rfiBundle[16] = {0x10, 0, 0, 0, 0, 0, 0, 0,
-                                       0, 0, 0, 0, 0, 0, 0x20, 0};
+        uint8_t rfiBundle[16] = {0x10};
+        const auto putSlot = [&](unsigned firstBit, uint64_t raw) {
+            for (unsigned bit = 0; bit < 41; ++bit) {
+                if (((raw >> bit) & 1ULL) != 0) {
+                    const unsigned bundleBit = firstBit + bit;
+                    rfiBundle[bundleBit / 8] |=
+                        static_cast<uint8_t>(1U << (bundleBit % 8));
+                }
+            }
+        };
+        putSlot(5, 1ULL << 27);       // nop.m
+        putSlot(46, 0x08000000ULL);   // nop.i in the L slot
+        putSlot(87, 0x40000000ULL);   // rfi in the B slot
         frameMemory.Write(rfiBundleAddress, rfiBundle, sizeof(rfiBundle));
         framePlugin.getCPUState().SetIP(rfiBundleAddress);
         framePlugin.getCPUState().SetCR(19, 0x1FE00020ULL);

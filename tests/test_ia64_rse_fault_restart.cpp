@@ -36,6 +36,7 @@ constexpr uint64_t kIsrWrite = 1ULL << 33;
 constexpr uint8_t kMiiStop = 0x01;
 constexpr uint8_t kMibStop = 0x11;
 constexpr uint64_t kNopM = 1ULL << 27;
+constexpr uint64_t kNopI = 0x08000000ULL;
 constexpr uint64_t kSlotMask = (1ULL << 41) - 1;
 
 void require(bool condition, const std::string& message) {
@@ -69,11 +70,11 @@ void writeBundle(IMemory& memory,
 }
 
 void emitM(IMemory& memory, uint64_t ip, uint64_t instruction) {
-    writeBundle(memory, ip, kMiiStop, instruction);
+    writeBundle(memory, ip, kMiiStop, instruction, kNopI, kNopI);
 }
 
 void emitB(IMemory& memory, uint64_t ip, uint64_t instruction) {
-    writeBundle(memory, ip, kMibStop, kNopM, 0, instruction);
+    writeBundle(memory, ip, kMibStop, kNopM, kNopI, instruction);
 }
 
 uint64_t alloc(uint8_t destination, uint8_t sof, uint8_t sol) {

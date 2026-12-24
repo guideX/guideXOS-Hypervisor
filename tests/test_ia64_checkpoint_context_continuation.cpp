@@ -82,19 +82,20 @@ void emitBundle(IMemory& memory, uint64_t ip, uint8_t templ,
 }
 
 void emitM(IMemory& memory, uint64_t ip, uint64_t instruction) {
-    emitBundle(memory, ip, kMiiStop, instruction, 0, 0);
+    emitBundle(memory, ip, kMiiStop, instruction, 0x08000000ULL, 0x08000000ULL);
 }
 
 void emitI(IMemory& memory, uint64_t ip, uint64_t instruction) {
-    emitBundle(memory, ip, kMiiStop, 0, instruction, 0);
+    emitBundle(memory, ip, kMiiStop, 1ULL << 27, instruction, 0x08000000ULL);
 }
 
 void emitB(IMemory& memory, uint64_t ip, uint64_t instruction) {
-    emitBundle(memory, ip, kMibStop, 0, 0, instruction);
+    emitBundle(memory, ip, kMibStop, 1ULL << 27, 0x08000000ULL, instruction);
 }
 
 void emitNop(IMemory& memory, uint64_t ip) {
-    emitBundle(memory, ip, kMiiStop);
+    emitBundle(memory, ip, kMiiStop,
+               1ULL << 27, 0x08000000ULL, 0x08000000ULL);
 }
 
 uint64_t movToAR(uint8_t ar, uint8_t source) {

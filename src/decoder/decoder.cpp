@@ -4409,7 +4409,21 @@ InstructionEx InstructionDecoder::DecodeSlot(uint64_t slotBits, UnitType unitTyp
                 return result;
             }
 
-            if (major == 0x0 && x3 == 0x0 && (x6 == 0x00 || x6 == 0x01)) {
+            // I19 break.i shares major/x3 with nop.i, but uses x6=0.  Decode
+            // it before the I18 nop/hint family so its split imm21 field and
+            // qualifying predicate reach the architectural break-fault path.
+            if (major == 0x0 && x3 == 0x0 && x6 == 0x00) {
+                const uint64_t immediate =
+                    ((slotBits >> 6) & 0xFFFFFULL) |
+                    (((slotBits >> 36) & 0x1ULL) << 20);
+                result = InstructionEx(InstructionType::BREAK, UnitType::I_UNIT);
+                result.SetPredicate(static_cast<uint8_t>(slotBits & 0x3F));
+                result.SetImmediate(immediate);
+                result.SetRawBits(slotBits);
+                return result;
+            }
+
+            if (major == 0x0 && x3 == 0x0 && x6 == 0x01) {
                 result = InstructionEx(InstructionType::NOP, UnitType::I_UNIT);
                 result.SetPredicate(static_cast<uint8_t>(slotBits & 0x3F));
                 result.SetRawBits(slotBits);

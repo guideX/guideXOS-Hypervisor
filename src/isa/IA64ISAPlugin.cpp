@@ -3592,6 +3592,18 @@ ISAExecutionResult IA64ISAPlugin::execute(IMemory& memory, const ISADecodeResult
         return ISAExecutionResult::EXCEPTION;
     }
 
+    const uint64_t instructionPsrBefore = state_.getCPUState().GetPSR();
+    const uint64_t instructionBundleIP =
+        canonicalizeKernelInstructionPointer(decodeResult.instructionAddress) & ~0xFULL;
+    const auto recordSuccessfulInstructionAddress = [&]() {
+        // IIPA records the last successful bundle when PSR.ic was set before
+        // execution. It is an architectural control register and is already
+        // covered by CPUState checkpoint serialization.
+        if ((instructionPsrBefore & IA64_PSR_IC) != 0) {
+            state_.getCPUState().SetCR(IA64_CR_IIPA, instructionBundleIP);
+        }
+    };
+
     const bool instructionTrace = shouldEmitInstructionTrace();
     if (shouldEmitPlacementTelemetry()) {
         ++placementStepCount_;
@@ -3912,15 +3924,44 @@ ISAExecutionResult IA64ISAPlugin::execute(IMemory& memory, const ISADecodeResult
         if (cachedInstruction_.GetType() == InstructionType::BREAK) {
             CPUState& cpu = state_.getCPUState();
             const uint8_t predicate = cachedInstruction_.GetPredicate();
-            const bool predicateTrue = predicate == 0 || cpu.GetPR(predicate);
-            if (predicateTrue && (cpu.GetPSR() & IA64_PSR_IC) != 0) {
+            const bool predicateTrue = predicate == 0 ||
+                state_.predicateGroupSnapshot_[predicate];
+            if (predicateTrue) {
+                // PSR.ic controls interruption-resource collection, not
+                // whether the Break Instruction fault is taken.
                 const uint64_t immediate = cachedInstruction_.HasImmediate()
                     ? cachedInstruction_.GetImmediate()
                     : 0;
-                if (immediate == 0x100000) {
-                    if (syscallDispatcher_) {
-                        syscallDispatcher_->DispatchSyscall(cpu, memory);
-                    }
+                if (cachedInstruction_.GetUnit() == UnitType::I_UNIT &&
+                    immediate == 0x100000) {
+                    std::ostringstream decodeTrace;
+                    decodeTrace << "ip=" << BootStageTrace::Hex(decodeResult.instructionAddress)
+                                << " template=" << static_cast<unsigned>(
+                                       state_.currentBundle_.templateType)
+                                << " bundle=" << readHexBytesPreview(
+                                       memory, decodeResult.instructionAddress, 16)
+                                << " slot=" << state_.currentSlot_
+                                << " unit=I"
+                                << " raw41=" << BootStageTrace::Hex(
+                                       cachedInstruction_.GetRawBits())
+                                << " predicate=p" << static_cast<unsigned>(predicate)
+                                << " predicate_true=" << (predicateTrue ? 1 : 0)
+                                << " decoded_immediate=" << BootStageTrace::Hex(immediate);
+                    BootStageTrace::EventOnce(
+                        "IA64_BREAK_INSTRUCTION_DECODE", decodeTrace.str());
+                }
+                // Keep the optional host syscall compatibility hook distinct
+                // from guest I-unit break.i.  I19 is always delivered through
+                // the guest Break Instruction vector, including Linux's
+                // break.i 0x100000.  The legacy host hook is limited to an
+                // explicit dispatcher attached to the X-unit compatibility
+                // form; it is not architectural exception delivery.
+                if (immediate == 0x100000 &&
+                    cachedInstruction_.GetUnit() == UnitType::X_UNIT &&
+                    (cpu.GetPSR() & IA64_PSR_IC) != 0 &&
+                    syscallDispatcher_ != nullptr) {
+                    syscallDispatcher_->DispatchSyscall(cpu, memory);
+                    recordSuccessfulInstructionAddress();
 
                     // System calls use the established direct dispatch path.
                     state_.currentSlot_++;
@@ -3946,6 +3987,7 @@ ISAExecutionResult IA64ISAPlugin::execute(IMemory& memory, const ISADecodeResult
                 hasCachedInstruction_ = false;
                 return ISAExecutionResult::CONTINUE;
             }
+            recordSuccessfulInstructionAddress();
             const uint64_t normalizedIP = normalizeRfiEntryIP(cpu.GetIP());
             const size_t restoredSlot = static_cast<size_t>((restoredPSR >> 41) & 0x3ULL);
             cpu.SetIP(normalizedIP);
@@ -5863,6 +5905,7 @@ ISAExecutionResult IA64ISAPlugin::execute(IMemory& memory, const ISADecodeResult
                           << "if zeroGuidHandleProtocolCalls is nonzero, protocol GUID data/addressing "
                           << "is suspect before device-path/file I/O."
                           << std::endl;
+                recordSuccessfulInstructionAddress();
                 state_.bundleValid_ = false;
                 hasCachedInstruction_ = false;
                 return ISAExecutionResult::HALT;
@@ -6061,6 +6104,7 @@ ISAExecutionResult IA64ISAPlugin::execute(IMemory& memory, const ISADecodeResult
                 hasCachedInstruction_ = false;
                 return ISAExecutionResult::EXCEPTION;
             }
+            recordSuccessfulInstructionAddress();
             state_.getCPUState().SetIP(branchEntryIP);
             state_.bundleValid_ = false;
             state_.currentSlot_ = 0;
@@ -6089,6 +6133,7 @@ ISAExecutionResult IA64ISAPlugin::execute(IMemory& memory, const ISADecodeResult
         }
         
         // Advance to next instruction (non-branch)
+        recordSuccessfulInstructionAddress();
         const size_t executedSlot = state_.currentSlot_;
         state_.currentSlot_++;
         if (executedSlot < state_.currentBundle_.stopAfterSlot.size() &&
@@ -9686,6 +9731,7 @@ void IA64ISAPlugin::enterInstructionFault(const IA64InstructionFault& fault) {
 void IA64ISAPlugin::enterBreakInstructionFault(uint64_t immediate) {
     CPUState& cpu = state_.getCPUState();
     const uint64_t interruptedPsr = cpu.GetPSR();
+    const bool interruptionCollection = (interruptedPsr & IA64_PSR_IC) != 0;
     const size_t interruptedSlot = state_.currentSlot_ & 0x3U;
     const uint64_t savedPsr =
         (interruptedPsr & ~(3ULL << 41)) |
@@ -9693,14 +9739,24 @@ void IA64ISAPlugin::enterBreakInstructionFault(uint64_t immediate) {
     const uint64_t faultingBundle =
         canonicalizeKernelInstructionPointer(cpu.GetIP()) & ~0xFULL;
 
-    cpu.SetCR(IA64_CR_IIP, faultingBundle);
-    cpu.SetCR(IA64_CR_IPSR, savedPsr);
-    // ISR.ei identifies the excepting slot and matches IPSR.ri for faults.
-    cpu.SetCR(IA64_CR_ISR, static_cast<uint64_t>(interruptedSlot) << 41);
-    cpu.SetCR(IA64_CR_IIM, immediate & 0x1FFFFFULL);
-    cpu.SetCR(23, cpu.GetCR(23) & ~(1ULL << 63));
-    cpu.SetPSR(savedPsr & ~(IA64_PSR_IC | IA64_PSR_I |
-                            (3ULL << 41) | IA64_PSR_BN_MASK));
+    if (interruptionCollection) {
+        cpu.SetCR(IA64_CR_IIP, faultingBundle);
+        cpu.SetCR(IA64_CR_IPSR, savedPsr);
+        cpu.SetCR(IA64_CR_IIM, immediate & 0x1FFFFFULL);
+        cpu.SetCR(23, cpu.GetCR(23) & ~(1ULL << 63));
+    }
+    // ISR.ei identifies the excepting slot.  ISR.ni is set when PSR.ic was
+    // clear; interruption resources other than ISR are then preserved.
+    cpu.SetCR(IA64_CR_ISR,
+              (static_cast<uint64_t>(interruptedSlot) << 41) |
+                  (interruptionCollection ? 0 : (1ULL << 39)));
+
+    constexpr uint64_t preservedPsrFields = (1ULL << 2) | (1ULL << 4) |
+        (1ULL << 5) | (1ULL << 15) | (1ULL << 17) | (1ULL << 27) |
+        (1ULL << 35) | (1ULL << 36);
+    const uint64_t dcr = cpu.GetCR(0);
+    cpu.SetPSR((interruptedPsr & preservedPsrFields) |
+               (dcr & 2ULL) | ((dcr & 1ULL) << 21));
 
     const uint64_t vectorBase = cpu.GetCR(IA64_CR_IVA) != 0
         ? cpu.GetCR(IA64_CR_IVA)
@@ -9717,8 +9773,13 @@ void IA64ISAPlugin::enterBreakInstructionFault(uint64_t immediate) {
     trace << "ip=" << BootStageTrace::Hex(faultingBundle)
           << " vector=" << BootStageTrace::Hex(IA64_BREAK_INSTRUCTION_VECTOR_OFFSET)
           << " handler=" << BootStageTrace::Hex(handlerAddress)
+          << " collected=" << (interruptionCollection ? 1 : 0)
+          << " iip=" << BootStageTrace::Hex(cpu.GetCR(IA64_CR_IIP))
+          << " iipa=" << BootStageTrace::Hex(cpu.GetCR(IA64_CR_IIPA))
+          << " ipsr=" << BootStageTrace::Hex(cpu.GetCR(IA64_CR_IPSR))
           << " iim=" << BootStageTrace::Hex(immediate & 0x1FFFFFULL)
           << " isr=" << BootStageTrace::Hex(cpu.GetCR(IA64_CR_ISR))
+          << " psr=" << BootStageTrace::Hex(cpu.GetPSR())
           << " slot=" << interruptedSlot;
     BootStageTrace::Event("IA64_BREAK_INSTRUCTION_FAULT", trace.str());
 }

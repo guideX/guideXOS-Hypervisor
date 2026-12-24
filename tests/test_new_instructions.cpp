@@ -3522,8 +3522,8 @@ void test_application_register_moves() {
                 filler_m_nop.GetType() == InstructionType::NOP);
     assert_equal("Final-loop M nop predicate", 6, filler_m_nop.GetPredicate());
 
-    InstructionEx filler_i_nop = decoder.DecodeSlot(0x0ULL, UnitType::I_UNIT, 0x42008);
-    assert_true("Final-loop zero I nop should decode",
+    InstructionEx filler_i_nop = decoder.DecodeSlot(0x08000000ULL, UnitType::I_UNIT, 0x42008);
+    assert_true("Final-loop nop.i encoding should decode",
                 filler_i_nop.GetType() == InstructionType::NOP);
 
     std::cout << "  ? Application register moves passed" << std::endl;
