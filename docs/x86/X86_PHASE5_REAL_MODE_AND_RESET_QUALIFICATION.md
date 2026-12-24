@@ -268,6 +268,16 @@ models independently qualified.
 ## Final Git status
 
 Starting HEAD was `5c55ae81e56ed8ea311a46695f9208d3cf50dba3`. The X86-5
-implementation, fixtures, tests, documentation, coverage matrix, and phase
-marker are committed locally. The final commit ID and ordinary SSH push result
-are recorded in the completion summary for this report.
+implementation commit is `7a7fcc0605d83e0b7ab250a1332e224be37103be`
+(`X86-5: add real-address reset foundation`). At the final handoff, branch
+`X86` has a clean worktree. The cached `origin/X86` ref remains
+`4bde3f0f228eb8cdea06d19c0079257cd020a558`; before this documentation-only
+handoff record, local `X86` was three commits ahead of that cached ref.
+
+The ordinary `git push origin X86` produced no output for 120 seconds and was
+stopped with exit status 1. A follow-up `git ls-remote origin refs/heads/X86`
+also produced no output for 30 seconds and was stopped with exit status 1.
+Remote synchronization is unconfirmed; the cached ref is not a live remote
+observation. This final status record is a documentation-only commit on top of
+the implementation commit. The full ending HEAD is reported in the completion
+message.
