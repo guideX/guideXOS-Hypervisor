@@ -2,4 +2,4 @@ project=guideXOS_Hypervisor
 architecture=SPARC-V8
 last_completed=SPARC8-4
 next_expected=SPARC8-5
-outcome=SPARC8_ICC_AND_INTEGER_BRANCHES_ACCEPTED
+outcome=SPARC8_LONG_STREAM_INTEGRATION_PARTIAL

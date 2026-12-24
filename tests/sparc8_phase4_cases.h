@@ -709,4 +709,4 @@ void testProductionBranchRecoveryFixture() {
           "guest handler skips its branch delay instruction without changing registers");
     check(vm.stepCPU(0) && state.readRegister(2) == 0x55,
           "guest recovery continues at the independently assembled branch target");
-}\n
+}

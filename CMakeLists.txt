@@ -388,11 +388,7 @@ endif()
 # Watchpoint test
 add_executable(test_watchpoint
     tests/test_watchpoint.cpp
-    ${CORE_SOURCES}
-    ${DECODER_SOURCES}
-    ${MEMORY_SOURCES}
-    ${LOADER_SOURCES}
-    ${ABI_SOURCES}
+    ${ALL_SOURCES}
     ${HEADERS}
 )
 
@@ -431,9 +427,7 @@ endif()
 # ELF validation / loader regression test
 add_executable(test_elf_validation
     tests/test_elf_validation.cpp
-    ${LOADER_SOURCES}
-    ${MEMORY_SOURCES}
-    ${CORE_SOURCES}
+    ${ALL_SOURCES}
     ${HEADERS}
 )
 
