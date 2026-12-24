@@ -20,12 +20,12 @@ MFCR has bit 11 clear. RT occupies bits 6-10 and FXM bits 12-19 in
 Power ISA numbering. FXM 0x80 selects CR0 and 0x01 selects CR7.
 
 For a one-hot mask the selected CR nibble stays in its corresponding
-low-word position. The implementation clears all other RT bits, including
-the upper 32 bits. This is a deterministic choice for the remaining bits,
-which the ISA describes as undefined. With zero or multiple FXM bits the
-entire RT value is undefined. This implementation preserves the old RT,
-matching the existing MTOCRF no-op policy for undefined masks. Such
-instructions retire once and advance NIP by four. Slash fields 20 and 31
+low-word position. The Power ISA algorithm specifies zero for all other RT
+bits, including the upper 32 bits, and the implementation follows that
+result. With zero or multiple FXM bits the entire RT value is undefined;
+the emulator preserves the old RT, matching the existing MTOCRF no-op
+policy. These instructions retire once and advance NIP by four. Slash
+fields 20 and 31
 are ignored, consistent with the existing MFCR decoder policy. CR, XER
 and unrelated state are preserved. No checkpoint layout changed.
 
